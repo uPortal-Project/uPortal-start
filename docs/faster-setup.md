@@ -1,6 +1,7 @@
 # Faster setup in containers and CI
 
-What takes the time when a portal is set up and started, and the settings that shorten it. The
+What takes the time when a portal is set up and started, the settings that shorten it, and what a stop
+does to running requests. The
 times are from uPortal 6.0 on PostgreSQL 18, with all bundled portlets. Measure your own: slower
 processors change them more than anything else.
 
@@ -30,6 +31,34 @@ less than 1 s. More memory at the start and more deploy threads in `server.xml` 
 * **Turn off the cluster's cache messages on a single server.** Set
   `org.apereo.portal.cache.cluster.enabled=false` in `uPortal.properties`. It made the start of the
   import tool about 1 s shorter. The start of Tomcat wasn't measured with it. Never set it on a server that shares its database with another.
+
+## Stop
+
+When Tomcat gets SIGTERM, it closes its port at once, so a load balancer sends new requests to
+another server. Running requests have up to 20 s to finish. Then the portal stops, which takes about
+2 to 5 s more. `gracefulStopAwaitMillis` on the `Service` in `etc/tomcat/conf/server.xml` sets the 20
+s. It works only with `bindOnInit="false"` on the `Connector`, so set that on a connector that you add.
+
+**Allow at least 30 s before the process is killed.** After a kill, running requests get no answer.
+
+| Where | Setting | Default |
+| --- | --- | --- |
+| Kubernetes | `terminationGracePeriodSeconds` | 30 |
+| Amazon ECS and Fargate | `stopTimeout` of the container | 30 |
+| Docker | `docker stop --time 30` | 10, too short |
+| Docker Compose | `stop_grace_period: 30s` | 10, too short |
+| systemd | `TimeoutStopSec` | 90 |
+
+* A connection that is open and idle counts as running. Tomcat closes it 20 s after its last request.
+  So a stop behind a load balancer, or with the portal open in a browser, can take the whole 20 s.
+  Without open connections it takes about 2 s.
+* Kubernetes can send a server requests for a moment after SIGTERM. A `preStop` hook that sleeps for 5 s
+  covers that. Add its time to `terminationGracePeriodSeconds`.
+* A user who isn't signed in on the other servers has to sign in again, unless the sessions are in
+  Redis.
+* `./gradlew tomcatStop` waits until Tomcat has ended, for up to 60 s.
+* Tomcat opens its port only when every webapp has started. Until then a connection is refused, and
+  before it waited.
 
 ## The jars that Tomcat doesn't scan
 

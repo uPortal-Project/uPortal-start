@@ -277,6 +277,10 @@ You can stop the Tomcat server using with this command:
 ```console
     $ ./gradlew tomcatStop
 ```
+
+Running requests can take up to 20 s to finish first.  See "Stop" in
+[docs/faster-setup.md](docs/faster-setup.md) for what that means for containers.
+
 ### First Time Running uPortal via uPortal-start
 
 Assuming all the defaults were left untouched:
