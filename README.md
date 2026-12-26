@@ -253,6 +253,9 @@ You probably want to perform this task against the production portal database ex
 the beginning).  In the case of non-production deployments, however, using `dataInit` for a full
 "database reset" is fairly common.
 
+:warning:  Stop every portal that uses the database before you run `dataInit`.  It drops the tables
+that a running portal reads, and it doesn't tell the portal to empty its caches, as `dataImport` does.
+
 To set up portals often, such as in containers or CI, see
 [docs/faster-setup.md](docs/faster-setup.md).
 

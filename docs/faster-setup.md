@@ -16,7 +16,7 @@ less than 1 s. More memory at the start and more deploy threads in `server.xml` 
 
 * **Restore a dump in place of `dataInit`.** Run `dataInit` once when you build your image or your
   test data, dump the database with its own tool, and restore the dump for each new environment.
-  `pg_restore` took 0.8 s. Make a new dump when uPortal's version or your data changes.
+  `pg_restore` took 0.8 s for uPortal's own tables. Make a new dump when uPortal's version or your data changes.
 * **Deploy when you build the image.** The web image of `docker/Dockerfile` holds the deployed
   Tomcat, so its containers start without Gradle.
 * **Leave out the portlets that you don't use.** Take their `include` lines out of
@@ -38,7 +38,23 @@ initializers. `etc/tomcat/conf/catalina.properties` names the libraries that hav
 `tomcat.util.scan.StandardJarScanFilter.jarsToSkip`. Your own jars are not on the list and work as
 before.
 
-If `jarScanCheck` fails, one of the jars on the list has something that Tomcat needs, such as a tag
-library. Add the jar that the message names to `jarsToScan`, further down in the same file.
+`jarScanCheck` fails when one of the jars on the list has something that Tomcat needs, such as a tag
+library. `check`, `tomcatDeploy` and `deployPortletApp` run it. Add the jar that the message names to
+`jarsToScan`, further down in the same file, and run `./gradlew tomcatConfig`, which copies the file
+into the installed Tomcat. The check reads that copy too, and says so when it is the one that is
+wrong.
 
-A Tomcat that is installed already gets the list from `./gradlew tomcatConfig`.
+The check knows servlet and WebSocket annotations, WebSocket endpoints, Spring's initializers, web
+fragments, tag libraries and pages in `META-INF/resources`. It doesn't know the classes that another
+initializer asks for with `@HandlesTypes`, such as the resources of Jersey. If your webapp has such an
+initializer, look for those classes in the jars on the list yourself.
+
+### When you upgrade
+
+A deploy that worked before can fail in `jarScanCheck`. Tomcat's own list, at the top of the same
+property, is checked too, so the check can find a jar that Tomcat always skipped. Add the jar to
+`jarsToScan` in that case as well. Its tag library or fragment then takes effect, maybe for the first
+time.
+
+If you have your own `catalina.properties`, take the new names over. Without them the portal works and
+starts as slowly as before.
