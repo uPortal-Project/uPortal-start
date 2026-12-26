@@ -33,7 +33,8 @@ docker run -d -p 8080:8080 --memory 2g \
   read-only file system is optional. Without the index directory uPortal doesn't start, while Tomcat runs
   on and answers 404.
 * **User.** The image runs as user 1000. Any other user works too.
-* **Memory.** Give it 2 GB or more. The heap gets half of the container's memory, and the portal needs
+* **Memory.** 2 GB is the least, enough to try it out. Give it 3 or 4 GB in production: with 12 people for
+  some minutes, one instance used 1.76 of 2 GB. The heap gets half of the container's memory, and the portal needs
   about 700 MB beside the heap. With 1 GB it was killed at its start. `-Xmx` in `CATALINA_OPTS` sets a
   heap size of your own.
 * **Logs.** The files in `/tomcat/logs` are gone with the container, and with `--tmpfs` they count as
