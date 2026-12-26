@@ -1,0 +1,184 @@
+# uPortal with several instances on Kubernetes.  docs/several-instances.md explains it, and
+# tests/scaling/scale.sh runs this file with these changes:  the name of the image, less memory, a
+# smaller heap and fewer processors for each instance, and no autoscaler.  So the numbers for
+# resources and for the autoscaler below are a start that nobody has measured.
+#
+# The instances run as a user without rights (securityContext).  That user has to be able to read all
+# of /tomcat in the image.  docker/Dockerfile doesn't see to that yet:  write
+# "COPY --chmod=u=rwX,go=rX .gradle/tomcat tomcat" in yours, or remove the securityContext.
+#
+# Before you apply it, create the secret with your settings (global.properties, uPortal.properties
+# and the other files of portal.home), and have a database with uPortal's data and a Valkey or Redis
+# server that both are named there:
+#
+#   kubectl create secret generic uportal-settings --from-file=<your portal.home>
+#
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: uportal
+  labels: {app: uportal}
+spec:
+  # The HorizontalPodAutoscaler below sets the number of replicas
+  selector:
+    matchLabels: {app: uportal}
+  strategy:
+    rollingUpdate:
+      # A new version starts before an old instance goes
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels: {app: uportal}
+    spec:
+      # 15 s of preStop, then up to 20 s for running requests, then up to 5 s to stop
+      terminationGracePeriodSeconds: 50
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      # The portal doesn't use the API of Kubernetes
+      automountServiceAccountToken: false
+      containers:
+        - name: uportal
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          image: registry.example.edu/uportal:6.0.0
+          env:
+            - name: PORTAL_HOME
+              value: /settings
+            - name: CATALINA_OPTS
+              value: -Xms1g -Xmx1g
+            # A user stays signed in when an instance goes
+            - name: ORG_APEREO_PORTAL_SESSION_STORETYPE
+              value: redis
+          ports:
+            - {name: http, containerPort: 8080}
+            - {name: cluster, containerPort: 7800}
+            - {name: cluster-check, containerPort: 7900}
+          resources:
+            # A start takes all the processors it gets.  So there is no limit for them
+            requests: {cpu: "1", memory: 2Gi}
+            limits: {memory: 2Gi}
+          # Tomcat opens its port when the portal has started.  Allows 5 minutes for that
+          startupProbe:
+            httpGet: {path: /uPortal/health-check/live, port: http}
+            periodSeconds: 2
+            failureThreshold: 150
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet: {path: /uPortal/health-check/ready, port: http}
+            # An instance that stops has to be out within the 15 s of preStop
+            periodSeconds: 3
+            failureThreshold: 2
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: {path: /uPortal/health-check/live, port: http}
+            periodSeconds: 10
+            failureThreshold: 6
+            timeoutSeconds: 5
+          lifecycle:
+            preStop:
+              # Tomcat closes its port as soon as it is told to stop.  With this file the instance
+              # isn't ready any more, and the load balancer sends its users to another one first
+              exec:
+                command: [sh, -c, "touch /tomcat/temp/uportal-is-stopping; sleep 15"]
+          volumeMounts:
+            - {name: settings, mountPath: /settings, readOnly: true}
+            # Everything that the portal writes
+            - {name: written, mountPath: /tomcat/temp, subPath: temp}
+            - {name: written, mountPath: /tomcat/work, subPath: work}
+            - {name: written, mountPath: /tomcat/logs, subPath: logs}
+            - {name: written, mountPath: /tomcat/webapps/uPortal/WEB-INF/index, subPath: index}
+      volumes:
+        - name: settings
+          secret: {secretName: uportal-settings}
+        - name: written
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: uportal
+  annotations:
+    # For Traefik: a browser stays with its instance, because portlets keep their sessions there.
+    # Other ingress controllers have a setting of their own
+    traefik.ingress.kubernetes.io/service.sticky.cookie: "true"
+    traefik.ingress.kubernetes.io/service.sticky.cookie.name: uportal-instance
+    traefik.ingress.kubernetes.io/service.sticky.cookie.httponly: "true"
+spec:
+  selector: {app: uportal}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: uportal
+spec:
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: uportal, port: {name: http}}
+---
+# Only the instances reach each other's cluster ports.  Everyone may use the HTTP port
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: uportal
+spec:
+  podSelector:
+    matchLabels: {app: uportal}
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - {port: http}
+    - from:
+        - podSelector:
+            matchLabels: {app: uportal}
+      ports:
+        - {port: cluster}
+        - {port: cluster-check}
+---
+# When nodes are emptied, one instance at a time goes
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: uportal
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: {app: uportal}
+---
+# Needs the metrics server.  The database has to allow the connections of maxReplicas + 1 instances
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: uportal
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: uportal}
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: 70}
+  behavior:
+    scaleUp:
+      # A starting instance uses all of its processors.  Wait until it serves users before the next
+      # decision
+      stabilizationWindowSeconds: 60
+      policies:
+        - {type: Pods, value: 2, periodSeconds: 120}
+    scaleDown:
+      stabilizationWindowSeconds: 600
+      policies:
+        - {type: Pods, value: 1, periodSeconds: 300}

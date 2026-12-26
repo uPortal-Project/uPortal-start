@@ -1,0 +1,73 @@
+# uPortal with several instances on one machine, with Docker Compose 2.30 or later.  It is for trying
+# things out: a machine that fails takes every instance with it.  See docs/several-instances.md.
+#
+#   docker compose -f docs/scaling/compose.yaml up -d --scale uportal=2
+#   docker compose -f docs/scaling/compose.yaml up -d --scale uportal=3 --no-recreate
+#
+# Settings: UPORTAL_IMAGE (your own image of uPortal 6.0 or later, because older ones have no
+# /health-check/ready), UPORTAL_SETTINGS (a directory with your portal.home, whose files name the
+# servers postgres and valkey), PORT (8080).  Fill the database first:
+#
+#   docker compose -f docs/scaling/compose.yaml up -d postgres
+#   etc/db/dump.sh init postgresql uportal-scaling-postgres-1 -- -PdbVendor=postgres-18
+#
+name: uportal-scaling
+services:
+  uportal:
+    image: ${UPORTAL_IMAGE:?set it to an image of uPortal 6.0 or later}
+    environment:
+      PORTAL_HOME: /settings
+      CATALINA_OPTS: -Xms512m -Xmx768m
+      # A user stays signed in when an instance goes
+      ORG_APEREO_PORTAL_SESSION_STORETYPE: redis
+    volumes:
+      - ${UPORTAL_SETTINGS:?set it to a directory with your portal.home}:/settings:ro
+    # Traefik sends requests only to healthy containers
+    healthcheck:
+      test: wget --quiet --tries=1 --spider http://localhost:8080/uPortal/health-check/ready
+      start_period: 5m
+      start_interval: 2s
+      interval: 3s
+      timeout: 5s
+      retries: 2
+    # Tomcat closes its port as soon as it is told to stop.  With this file the instance isn't ready any
+    # more, and Traefik sends its users to another one first
+    pre_stop:
+      - command: sh -c "touch /tomcat/temp/uportal-is-stopping; sleep 15"
+    # Then up to 20 s for running requests
+    stop_grace_period: 40s
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.uportal.rule: PathPrefix(`/`)
+      traefik.http.services.uportal.loadbalancer.server.port: "8080"
+      # A browser stays with its instance, because portlets keep their sessions there
+      traefik.http.services.uportal.loadbalancer.sticky.cookie.name: uportal-instance
+      traefik.http.services.uportal.loadbalancer.sticky.cookie.httponly: "true"
+    depends_on: [postgres, valkey]
+
+  traefik:
+    image: traefik:v3.7.5@sha256:e4d98158c01ad752fc1071d4e9573788747230d902cdde00a772516e692d07c9
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --entrypoints.http.address=:80
+    ports:
+      - ${PORT:-8080}:80
+    volumes:
+      # Traefik finds the instances through Docker.  Whoever controls Traefik can then control Docker
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+  postgres:
+    image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+    command: -c max_connections=300
+    environment:
+      POSTGRES_DB: uportal
+      POSTGRES_USER: uportal
+      POSTGRES_PASSWORD: uportal
+    ports:
+      # For dataInit, which runs outside.  The port of tests/db/vendors/postgres-18.properties
+      - 127.0.0.1:15418:5432
+
+  valkey:
+    image: valkey/valkey:9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
+    command: valkey-server --save ''

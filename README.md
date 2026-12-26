@@ -259,6 +259,9 @@ that a running portal reads, and it doesn't tell the portal to empty its caches,
 To set up portals often, such as in containers or CI, see
 [docs/faster-setup.md](docs/faster-setup.md).
 
+To run the portal on several servers or containers, see
+[docs/several-instances.md](docs/several-instances.md).
+
 ### How To Start Tomcat
 
 Once you have deployed uPortal technology, you will need to start the Tomcat server before you can

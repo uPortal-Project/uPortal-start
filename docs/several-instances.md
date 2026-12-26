@@ -1,0 +1,186 @@
+# Running several instances
+
+How to run uPortal 6.0 on more than one server or container, and add and remove some while people use
+it. A test runs the settings for Kubernetes, with fewer resources. Docker Compose was tried by hand. The
+settings for Amazon ECS weren't run.
+
+## Shared parts
+
+| Part | Setting |
+| --- | --- |
+| The database | the same `hibernate.connection.*` on each instance |
+| The sessions | Valkey or Redis. Without it, the users of an instance that goes have to sign in again |
+| The cache removals | the cluster ports 7800 and 7900 between the instances |
+| `portal.home` | the same files on each instance |
+
+**Cluster.** The instances find each other through the table `JGROUPSPING` in the database. That
+works where a network has no multicast, and without rights in Kubernetes. Open the TCP ports 7800 and 7900 between
+the instances and to nothing else. `uPortal.cacheManager.jgroups.tcp.bind_port` and
+`uPortal.cacheManager.jgroups.fd_sock.start_port` change them. Each instance tells the others its own
+address. `uPortal.cacheManager.jgroups.bind_addr` chooses one if it has several, such as
+`SITE_LOCAL` for the first private one. An address that is translated on the way doesn't work.
+
+**Sessions.** Set the environment variable `ORG_APEREO_PORTAL_SESSION_STORETYPE=redis`, and the server in
+`uPortal.properties`:
+
+```properties
+org.apereo.portal.session.redis.host=valkey.example.edu
+org.apereo.portal.session.redis.port=6379
+```
+
+* uPortal's tests run with Valkey 9.2.2 and Redis 7.2.17. `uPortal-session/README.md` in uPortal has the
+  settings for hosted services and the limits.
+* Keep a browser on its instance all the same (sticky sessions). The portlets of other web
+  applications have their sessions in the memory of that instance. When it goes, the user stays signed
+  in, but a form that is half filled in such a portlet is lost.
+* Valkey is then needed for every page. Run it with a replica, or use a hosted service.
+
+## The checks
+
+| Address | Use it for |
+| --- | --- |
+| `/uPortal/health-check/ready` | the load balancer: send users here or not |
+| `/uPortal/health-check/live` | the platform: restart this instance or not |
+
+* **Don't restart on `ready`.** It fails while the database is away, and a restart doesn't repair that.
+* **The first question for `ready` starts a warm-up.** Give it an account, because the first sign-in is
+  the slowest request (`org.apereo.portal.warmup.userName` and `.password`).
+* **Tomcat opens its port when the portal has started.** Before that, a connection is refused. Allow 5
+  minutes, or more on less than one processor.
+
+## Stopping an instance
+
+1. Create the file `uportal-is-stopping` in Tomcat's `temp` directory. `ready` answers 503 from then on.
+2. Wait until the load balancer has asked again and sends the users elsewhere.
+3. Send SIGTERM. Tomcat closes its port and gives running requests up to 20 s (`docs/faster-setup.md`,
+   "Stop").
+
+The examples do the first two steps in a hook. Without them, the load balancer sends requests to a port
+that is closed: in the test below 42 of 3,616 requests failed.
+
+## Writable paths
+
+The portal also runs as a user without rights and with a read-only root file system. It was tested with
+`docker run --user 1000 --read-only` and these paths writable:
+
+| Path in the image | What is written there |
+| --- | --- |
+| `/tomcat/temp` | temporary files, and the stop file |
+| `/tomcat/work` | compiled pages |
+| `/tomcat/logs` | the logs |
+| `/tomcat/webapps/uPortal/WEB-INF/index` | the search index |
+
+The user has to be able to read all of `/tomcat`. `portal.home` can be read-only. The demo image also
+writes its database to `.gradle/hsqldb`, from a dump that it only reads.
+
+## Kubernetes
+
+[scaling/kubernetes.yaml](scaling/kubernetes.yaml) has everything but the database and Valkey: the
+deployment with its probes, a service with sticky sessions for Traefik, a network policy for the cluster
+ports, a disruption budget and an autoscaler. Before you apply it:
+
+1. Build your image with `./gradlew dockerBuildImageWeb`, push it, and put its name into the file.
+2. `kubectl create secret generic uportal-settings --from-file=<your portal.home>`
+3. Another ingress controller than Traefik has its own setting for sticky sessions.
+
+* The instances run as a user without rights, with a read-only root file system. The user has to be able
+  to read all of `/tomcat`. The head of the file says how your image does that.
+* The numbers for processors, memory and the autoscaler are a start. The test ran with less, and
+  without the autoscaler.
+* There is no limit for processors, because a start uses all that it gets. A limit of 1 makes a start
+  take 100 s in place of 32 s.
+* New nodes have to pull the image first. It has about 1.2 GB with all bundled portlets. Leave out
+  the ones that you don't use.
+
+## Amazon ECS and Fargate
+
+[scaling/ecs-task-definition.json](scaling/ecs-task-definition.json) is a task definition. It is written
+from the documentation of AWS and **wasn't run**. Try it before you rely on it. The service needs:
+
+| Setting | Value |
+| --- | --- |
+| Network mode | `awsvpc`, so that each task has an address of its own |
+| Security group of the tasks | 8080 from the load balancer, 7800 and 7900 from the same group |
+| Health check of the target group | `/uPortal/health-check/ready`, every 10 s, 3 failures |
+| `stickiness.enabled` of the target group | `true`, type `lb_cookie` |
+| `deregistration_delay.timeout_seconds` | 30. The default is 300, and a scale-in then takes 5 minutes |
+| `healthCheckGracePeriodSeconds` of the service | 300 |
+
+* ECS takes a task out of the target group before it stops it. So the stop file isn't needed.
+* The check of the container is `live`, because ECS replaces a task whose container check fails.
+  Test what your service does when the target group's check fails for a while, as when the database is
+  away.
+* The task runs as user 1000. Your image has to let that user read all of `/tomcat` and write to the four
+  paths above. The one from `docker/Dockerfile` doesn't, so remove `user` as long as you use that.
+* The example mounts `portal.home` from EFS, because the portlets read their settings from files.
+
+## Docker Compose
+
+[scaling/compose.yaml](scaling/compose.yaml) runs the instances, Traefik, PostgreSQL and Valkey on one
+machine, to try things out:
+
+```bash
+docker compose -f docs/scaling/compose.yaml up -d --scale uportal=3 --no-recreate
+```
+
+It needs Docker Compose 2.30 for the hook before the stop, and Traefik 3.6 with Docker 29.
+
+## Database connections
+
+Each instance has its own pools. Before you raise the number of instances, make sure that the database
+allows their connections:
+
+> `max_connections` ≥ (most instances + the extra one of an update) × (connections of one instance at its
+> peak) × 1.5
+
+| Measured on PostgreSQL 18 | Connections at most |
+| --- | ---: |
+| 1 instance, nobody uses it | about 25 |
+| 1 instance, 12 people | 26 and 48 |
+| 3 instances, the same 12 people | 64 and 82 |
+| 1 instance, 16 people without a pause between pages (`docs/connection-budget.md`) | 127 |
+
+* More instances need more connections for the same people, 17 to 19 for each one here.
+* With the default pools, one instance may open over 300. Set a limit that the database allows for all
+  instances, such as `tomcat.jdbc.pool.PortalDb.maxActive=60` in
+  `global.properties`. 60 was enough for the 16 people above, and 50 wasn't.
+* With 6 instances at 60 connections and one more for updates, `PortalDb` alone can take 420. A pooler
+  such as PgBouncer helps from there on. It wasn't tested.
+* Let the autoscaler stop at the number that the database allows. Beyond that, another instance makes
+  the portal slower.
+
+## The numbers
+
+On 4 processors, shared by everything in the test. Time until an instance is ready, and the first
+requests of its users, without the warm-up and with it:
+
+| Processors | Ready after | First guest page | First sign-in |
+| --- | --- | --- | --- |
+| 4 | 25 s, 32 s | 2.4 s, 0.1 s | 1.7 s, 0.6 s |
+| 2 | 43 s, 54 s | 3.7 s, 0.1 s | 3.2 s, 0.7 s |
+| 1 | 85 s, 103 s | 7.4 s, 0.2 s | 7.3 s, 1.0 s |
+
+So an instance helps after half a minute to two minutes. Let the autoscaler react early, at 70 % of the
+processors, and start more instances before a known peak, such as the first day of a term.
+
+**Java 25 with an AOT cache** made a start 2 to 8 s shorter, about 8 %. The images come without it,
+because the build would need a database and a complete start of the portal. The cache adds 58 MB to
+the image, and it has to be made again for each JDK and each set of jars.
+
+### The test
+
+`tests/scaling/scale.sh` runs the file for Kubernetes on a k3s in Docker, with sessions in Valkey. 12
+people sign in, browse and sign out while it goes from 1 instance to 3, back to 1, and then
+replaces that one.
+
+| Run | Requests | Failed | First sign-in on the new instances |
+| --- | ---: | ---: | --- |
+| With all of the file | 5,792 | 0 | 0.8 s, 0.9 s |
+| The same on a CI runner | 6,572 | 0 | 2.2 s, 3.8 s |
+| Without the warm-up | 4,976 | 0 | 8.2 s, 8.7 s |
+| Without the hook before the stop | 3,616 | 42 | 1.0 s, 0.8 s |
+
+The last run in the table was before the test replaced an instance too.
+
+The test sets the number of instances itself. The autoscaler's rules were checked by Kubernetes for
+their form only.

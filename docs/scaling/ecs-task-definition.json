@@ -1,0 +1,49 @@
+{
+  "family": "uportal",
+  "requiresCompatibilities": ["FARGATE"],
+  "networkMode": "awsvpc",
+  "cpu": "2048",
+  "memory": "4096",
+  "executionRoleArn": "arn:aws:iam::111122223333:role/uportal-execution",
+  "containerDefinitions": [
+    {
+      "name": "uportal",
+      "image": "111122223333.dkr.ecr.us-east-1.amazonaws.com/uportal:6.0.0",
+      "essential": true,
+      "user": "1000",
+      "stopTimeout": 40,
+      "environment": [
+        { "name": "PORTAL_HOME", "value": "/settings" },
+        { "name": "CATALINA_OPTS", "value": "-Xms2g -Xmx2g -DuPortal.cacheManager.jgroups.bind_addr=SITE_LOCAL" },
+        { "name": "ORG_APEREO_PORTAL_SESSION_STORETYPE", "value": "redis" }
+      ],
+      "portMappings": [
+        { "name": "http", "containerPort": 8080 },
+        { "name": "cluster", "containerPort": 7800 },
+        { "name": "cluster-check", "containerPort": 7900 }
+      ],
+      "healthCheck": {
+        "command": ["CMD-SHELL", "wget --quiet --tries=1 --spider http://localhost:8080/uPortal/health-check/live || exit 1"],
+        "startPeriod": 300,
+        "interval": 10,
+        "timeout": 5,
+        "retries": 6
+      },
+      "mountPoints": [{ "sourceVolume": "settings", "containerPath": "/settings", "readOnly": true }],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/uportal",
+          "awslogs-region": "us-east-1",
+          "awslogs-stream-prefix": "uportal"
+        }
+      }
+    }
+  ],
+  "volumes": [
+    {
+      "name": "settings",
+      "efsVolumeConfiguration": { "fileSystemId": "fs-0123456789abcdef0", "transitEncryption": "ENABLED" }
+    }
+  ]
+}
