@@ -342,6 +342,21 @@ export async function waitForPortalRequestsToSettle(page: Page): Promise<void> {
 }
 
 /*
+ * Answers for the site of the daily-business-cartoon portlet
+ *
+ * The portlet shows an image from there. While the site doesn't answer, the
+ * page has no load event, and a test that waits for it runs into its time limit.
+ */
+export async function answerForCartoonSite(page: Page): Promise<void> {
+  await page.route(/^https?:\/\/www\.tedgoff\.com\//, (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"/>',
+    }),
+  );
+}
+
+/*
  * Log into uPortal via URL-based login (faster than the login form for smoke tests)
  *
  * Returns once the landing page's own portal requests have finished, so

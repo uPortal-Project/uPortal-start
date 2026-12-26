@@ -7,6 +7,7 @@ import {
 } from "@playwright/test";
 import { config } from "../../general-config";
 import {
+  answerForCartoonSite,
   loginViaUrl,
   logout,
   openDropdown,
@@ -150,6 +151,7 @@ async function storedTab(
 
 test.describe("A user changes their layout in the page", () => {
   test.beforeEach(async ({ page }) => {
+    await answerForCartoonSite(page);
     await loginViaUrl(page, ownUser("customize"));
     await open(page, WELCOME);
   });
