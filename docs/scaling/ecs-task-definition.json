@@ -11,10 +11,11 @@
       "image": "111122223333.dkr.ecr.us-east-1.amazonaws.com/uportal:6.0.0",
       "essential": true,
       "user": "1000",
+      "memory": 4096,
       "stopTimeout": 40,
       "environment": [
         { "name": "PORTAL_HOME", "value": "/settings" },
-        { "name": "CATALINA_OPTS", "value": "-Xms2g -Xmx2g -DuPortal.cacheManager.jgroups.bind_addr=SITE_LOCAL" },
+        { "name": "CATALINA_OPTS", "value": "-DuPortal.cacheManager.jgroups.bind_addr=SITE_LOCAL" },
         { "name": "ORG_APEREO_PORTAL_SESSION_STORETYPE", "value": "redis" }
       ],
       "portMappings": [
@@ -23,7 +24,10 @@
         { "name": "cluster-check", "containerPort": 7900 }
       ],
       "healthCheck": {
-        "command": ["CMD-SHELL", "wget --quiet --tries=1 --spider http://localhost:8080/uPortal/health-check/live || exit 1"],
+        "command": [
+          "CMD", "bash", "-c",
+          "exec 3<> /dev/tcp/127.0.0.1/8080 && printf 'GET /uPortal/health-check/live HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200 '"
+        ],
         "startPeriod": 300,
         "interval": 10,
         "timeout": 5,

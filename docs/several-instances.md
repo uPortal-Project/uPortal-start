@@ -60,18 +60,39 @@ that is closed: in the test below 42 of 3,616 requests failed.
 
 ## Writable paths
 
-The portal also runs as a user without rights and with a read-only root file system. It was tested with
-`docker run --user 1000 --read-only` and these paths writable:
+The image runs as user 1000, and also with a read-only root file system if these paths are writable:
 
 | Path in the image | What is written there |
 | --- | --- |
+| `/tmp` | temporary files of the JVM and the shell |
 | `/tomcat/temp` | temporary files, and the stop file |
 | `/tomcat/work` | compiled pages |
 | `/tomcat/logs` | the logs |
 | `/tomcat/webapps/uPortal/WEB-INF/index` | the search index |
 
-The user has to be able to read all of `/tomcat`. `portal.home` can be read-only. The demo image also
+`docs/docker-images.md` has the details. `portal.home` can be read-only. The demo image also
 writes its database to `.gradle/hsqldb`, from a dump that it only reads.
+
+## Memory
+
+The JVM in the image takes half of the container's memory for the heap, and the portal needs about 700 MB
+beside the heap (`docs/docker-images.md`).
+
+| Limit of the container | Heap | |
+| --- | --- | --- |
+| 1 GB | 512 MB | too small. The container is killed at its start |
+| 2 GB | 1 GB | the smallest that works, and the limit in the files for Kubernetes and Compose |
+| 4 GB | 2 GB | the limit in the file for ECS |
+
+* **Set a limit for each instance.** Without one, each takes up to half of the machine for its heap, and
+  three instances want more than there is.
+* A bigger limit gives a bigger heap without another setting. `-Xmx` in `CATALINA_OPTS` takes precedence
+  over it.
+* When the heap is nearly full, the JVM spends its processors on cleaning up. Pages get slow, and so do the
+  answers of `ready` and `live`. The examples wait 5 s for an answer. If instances leave the load balancer or
+  are restarted under load, look at the garbage collection before you raise that time. This wasn't
+  tested.
+* Ask for as much memory as the limit (`requests` in Kubernetes). A JVM doesn't give much back.
 
 ## Kubernetes
 
@@ -83,13 +104,12 @@ ports, a disruption budget and an autoscaler. Before you apply it:
 2. `kubectl create secret generic uportal-settings --from-file=<your portal.home>`
 3. Another ingress controller than Traefik has its own setting for sticky sessions.
 
-* The instances run as a user without rights, with a read-only root file system. The user has to be able
-  to read all of `/tomcat`. The head of the file says how your image does that.
+* The instances run as a user without rights, with a read-only root file system.
 * The numbers for processors, memory and the autoscaler are a start. The test ran with less, and
   without the autoscaler.
 * There is no limit for processors, because a start uses all that it gets. A limit of 1 makes a start
   take 100 s in place of 32 s.
-* New nodes have to pull the image first. It has about 1.2 GB with all bundled portlets. Leave out
+* New nodes have to pull the image first. It has about 1.1 GB with all bundled portlets. Leave out
   the ones that you don't use.
 
 ## Amazon ECS and Fargate
@@ -110,8 +130,8 @@ from the documentation of AWS and **wasn't run**. Try it before you rely on it. 
 * The check of the container is `live`, because ECS replaces a task whose container check fails.
   Test what your service does when the target group's check fails for a while, as when the database is
   away.
-* The task runs as user 1000. Your image has to let that user read all of `/tomcat` and write to the four
-  paths above. The one from `docker/Dockerfile` doesn't, so remove `user` as long as you use that.
+* The container has a limit for memory of its own (`memory`), because the size of the heap follows from
+  it.
 * The example mounts `portal.home` from EFS, because the portlets read their settings from files.
 
 ## Docker Compose
@@ -151,7 +171,7 @@ allows their connections:
 
 ## The numbers
 
-On 4 processors, shared by everything in the test. Time until an instance is ready, and the first
+On 4 processors, with Java 21 and `-Xmx512m`. Time until an instance is ready, and the first
 requests of its users, without the warm-up and with it:
 
 | Processors | Ready after | First guest page | First sign-in |

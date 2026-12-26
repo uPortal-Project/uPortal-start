@@ -1,11 +1,7 @@
 # uPortal with several instances on Kubernetes.  docs/several-instances.md explains it, and
-# tests/scaling/scale.sh runs this file with these changes:  the name of the image, less memory, a
-# smaller heap and fewer processors for each instance, and no autoscaler.  So the numbers for
-# resources and for the autoscaler below are a start that nobody has measured.
-#
-# The instances run as a user without rights (securityContext).  That user has to be able to read all
-# of /tomcat in the image.  docker/Dockerfile doesn't see to that yet:  write
-# "COPY --chmod=u=rwX,go=rX .gradle/tomcat tomcat" in yours, or remove the securityContext.
+# tests/scaling/scale.sh runs this file with these changes:  the name of the image, smaller requests for
+# memory and processors, and no autoscaler.  So the requests and the autoscaler's numbers below are a
+# start that nobody has measured.
 #
 # Before you apply it, create the secret with your settings (global.properties, uPortal.properties
 # and the other files of portal.home), and have a database with uPortal's data and a Valkey or Redis
@@ -51,8 +47,6 @@ spec:
           env:
             - name: PORTAL_HOME
               value: /settings
-            - name: CATALINA_OPTS
-              value: -Xms1g -Xmx1g
             # A user stays signed in when an instance goes
             - name: ORG_APEREO_PORTAL_SESSION_STORETYPE
               value: redis
@@ -62,6 +56,7 @@ spec:
             - {name: cluster-check, containerPort: 7900}
           resources:
             # A start takes all the processors it gets.  So there is no limit for them
+            # The heap gets half of the limit for memory
             requests: {cpu: "1", memory: 2Gi}
             limits: {memory: 2Gi}
           # Tomcat opens its port when the portal has started.  Allows 5 minutes for that
@@ -90,6 +85,7 @@ spec:
           volumeMounts:
             - {name: settings, mountPath: /settings, readOnly: true}
             # Everything that the portal writes
+            - {name: written, mountPath: /tmp, subPath: tmp}
             - {name: written, mountPath: /tomcat/temp, subPath: temp}
             - {name: written, mountPath: /tomcat/work, subPath: work}
             - {name: written, mountPath: /tomcat/logs, subPath: logs}
