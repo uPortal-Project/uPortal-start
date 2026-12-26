@@ -11,6 +11,11 @@ import org.gradle.api.plugins.BasePluginExtension
 class PortalShellInvoker {
 
     void invoke(Project project, String scriptLocation, String... args) {
+        invokeWith((project.rootProject.findProperty('portalJvmArgs') ?: []) as List, project, scriptLocation, args)
+    }
+
+    /** Runs the script in a JVM with these options in place of the build's portalJvmArgs. */
+    void invokeWith(List<String> jvmArgs, Project project, String scriptLocation, String... args) {
         File serverBase = project.rootProject.file(project.rootProject.ext['buildProperties'].getProperty('server.base'))
         File deployDir = new File (serverBase, "webapps/${project.name}")
 
@@ -39,7 +44,7 @@ class PortalShellInvoker {
         project.ant.setLifecycleLogLevel('INFO')
         try {
             project.ant.java(fork: true, failonerror: true, jvm: project.rootProject.ext['portalJava'], dir: project.rootProject.projectDir, classname: 'org.apereo.portal.shell.PortalShell') {
-                (project.rootProject.findProperty('portalJvmArgs') ?: []).each { jvmarg(value: it) }
+                jvmArgs.each { jvmarg(value: it) }
                 classpath {
                     pathelement(location: "${deployDir}/WEB-INF/classes")
                     pathelement(location: "${deployDir}/WEB-INF/lib/*")

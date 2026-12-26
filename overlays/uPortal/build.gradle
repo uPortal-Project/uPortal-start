@@ -477,7 +477,7 @@ ${PortalShellInvoker.importSummaryScript(uPortalProject, entitiesLocation, logDi
     doLast {
         File scriptFile = rootProject.file(new File(shellDir, 'dataInit.groovy'))
         PortalShellInvoker psi = new PortalShellInvoker()
-        psi.invoke(uPortalProject, scriptFile.getAbsolutePath())
+        psi.invokeWith(rootProject.ext.dataInitJvmArgs, uPortalProject, scriptFile.getAbsolutePath())
     }
 }
 
