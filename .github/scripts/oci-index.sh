@@ -26,8 +26,8 @@ for image in "$@"; do
         '.manifests[] | select(.annotations["org.opencontainers.image.ref.name"] == $name)' "$layout/index.json")
     config=$(jq -r '.config.digest' "$layout/blobs/$(jq -r '.digest | sub(":"; "/")' <<< "$manifest")")
     platform=$(jq -c '{architecture, os} + (if .variant then {variant} else {} end)' "$layout/blobs/${config/://}")
-    if [ "$(jq -r .architecture <<< "$platform")" != "$architecture" ]; then
-        echo "$file isn't for $architecture: $platform" >&2
+    if [ "$(jq -r '"\(.os)/\(.architecture)"' <<< "$platform")" != "linux/$architecture" ]; then
+        echo "$file isn't for linux/$architecture: $platform" >&2
         exit 1
     fi
     manifests=$(jq -c --argjson manifest "$manifest" --argjson platform "$platform" \
@@ -37,7 +37,7 @@ done
 index=$(jq -c '{schemaVersion: 2, mediaType: "application/vnd.oci.image.index.v1+json", manifests: .}' <<< "$manifests")
 digest=$(printf %s "$index" | sha256sum | cut -d ' ' -f 1)
 printf %s "$index" > "$layout/blobs/sha256/$digest"
-jq -n --arg digest "sha256:$digest" --argjson size "${#index}" '{schemaVersion: 2, manifests: [{
+jq -n --arg digest "sha256:$digest" --argjson size "$(stat -c %s "$layout/blobs/sha256/$digest")" '{schemaVersion: 2, manifests: [{
     mediaType: "application/vnd.oci.image.index.v1+json", digest: $digest, size: $size,
     annotations: {"org.opencontainers.image.ref.name": "image"}}]}' > "$layout/index.json"
 echo "sha256:$digest"

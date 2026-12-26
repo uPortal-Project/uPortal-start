@@ -28,7 +28,7 @@ digest_of() { skopeo inspect --tls-verify=false --format '{{.Digest}}' "docker:/
 expect() { [ "$(digest_of "$1")" = "$2" ] || fail "$1 is $(digest_of "$1") and not $2"; echo "ok    $3"; }
 
 run check || fail "the check of the image"
-echo "ok    the image has the digest and all its parts"
+echo "ok    the image has the digest, and each part that is there has its own"
 if DIGEST=sha256:$(printf '0%.0s' {1..64}) run check; then fail "the check takes another digest"; fi
 echo "ok    another digest is refused"
 part=$(find image/blobs/sha256 -type f ! -name "${DIGEST#sha256:}" | head -n 1)

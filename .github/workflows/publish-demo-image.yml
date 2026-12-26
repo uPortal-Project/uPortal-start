@@ -129,6 +129,10 @@ jobs:
         run: |
           mkdir image sbom
           tests/docker/scan.sh --sbom "sbom/$ARCH.cdx.json" apereo/uportal-demo:latest
+          # Both lists get a signature for the same image, so each says which architecture it is for
+          jq --arg arch "$ARCH" '.metadata.properties += [{name: "uportal:architecture", value: $arch}]' \
+            "sbom/$ARCH.cdx.json" > sbom.json
+          mv sbom.json "sbom/$ARCH.cdx.json"
           docker save -o "image/$ARCH.tar" apereo/uportal-demo:latest
       - name: Upload the image
         id: image
@@ -248,6 +252,18 @@ jobs:
     permissions:
       id-token: write # to sign in to Docker Hub without a password
     steps:
+      # A run that starts again keeps its old commit, also when the tag is on another one by now
+      - name: Check that the tag is still on this commit
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          # The second line, which only an annotated tag has, is the commit. git also lists refs that only
+          # end like these, so the names are compared
+          commit=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "refs/tags/$TAG" "refs/tags/$TAG^{}" |
+            awk -v ref="refs/tags/$TAG" '$2 == ref || $2 == ref "^{}" { commit = $1 } END { print commit }')
+          echo "The tag $TAG is on ${commit:-no commit}, and this run is of $GITHUB_SHA"
+          [ -n "$commit" ]
+          [ "$commit" = "$GITHUB_SHA" ]
       - name: Download the image
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
@@ -268,7 +284,10 @@ jobs:
             mediaType: "application/vnd.oci.image.index.v1+json", digest: $digest, size: $size,
             annotations: {"org.opencontainers.image.ref.name": "image"}}]}' > image/index.json
           test "sha256:$(skopeo inspect --raw oci:image:image | sha256sum | cut -d ' ' -f 1)" = "$DIGEST"
+      # The environment's variable DOCKERHUB_PUSH is "by-hand" while Docker Hub has no OpenID Connect for
+      # the organization (docs/developer/publish-demo-image.md)
       - name: Sign in to Docker Hub
+        if: ${{ vars.DOCKERHUB_PUSH != 'by-hand' }}
         uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
         with:
           username: apereo
@@ -276,7 +295,15 @@ jobs:
           # Not a secret: it only says which connection to ask. The job fails without it
           DOCKERHUB_OIDC_CONNECTIONID: ${{ vars.DOCKERHUB_OIDC_CONNECTIONID }}
           DOCKERHUB_OIDC_EXPIREIN: 1800
+      - name: Say how to push the image by hand
+        if: ${{ vars.DOCKERHUB_PUSH == 'by-hand' }}
+        env:
+          DIGEST: ${{ needs.assemble.outputs.digest }}
+        run: |
+          echo "Nothing is pushed. When this run has ended, push $DIGEST with" \
+            ".github/scripts/push-demo-image.sh $GITHUB_RUN_ID" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Push the image
+        if: ${{ vars.DOCKERHUB_PUSH != 'by-hand' }}
         env:
           DIGEST: ${{ needs.assemble.outputs.digest }}
           IMAGE: docker.io/apereo/uportal-demo
@@ -304,9 +331,9 @@ jobs:
           fi
           echo "$IMAGE:$version is $DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # Signs what "publish" has pushed. In a job of its own, so that it can't push
+  # Signs what "publish" has approved and pushed. In a job of its own, so that it can't push
   attest:
-    name: Attest the published image
+    name: Attest the image
     needs: [build, assemble, publish]
     runs-on: ubuntu-24.04
     timeout-minutes: 10

@@ -122,7 +122,8 @@ gh attestation verify oci://index.docker.io/apereo/uportal-demo:6.0.0 \
     --source-ref refs/tags/v6.0.0 --deny-self-hosted-runners
 ```
 
-It fails if somebody else built the image, or if it comes from a branch and not from the tag. It doesn't say that the image has no vulnerability. With
+It fails if somebody else built the image, or if it comes from a branch and not from the tag. If you know
+the commit of the release, add `--source-digest <commit>`: a tag can move, and a commit can't. It doesn't say that the image has no vulnerability. With
 `--predicate-type https://cyclonedx.org/bom` added, it checks the lists of what is in the image, one for
 each architecture, and `--format json` prints them. Versions before 6.0 have no such signature.
 
