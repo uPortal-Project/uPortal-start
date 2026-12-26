@@ -10,6 +10,13 @@ FROM apereo/uportal-cli:$uPortalCliTag
 # The behavior of this image is based on a shell script
 COPY etc/docker/demo.sh demo.sh
 
+# The dump of the demo database, if `etc/db/dump.sh init hsqldb` made one.  demo.sh loads it only while
+# it fits the data and the versions in this image
+COPY etc/db/dump.sh etc/db/
+COPY etc/db/dump.sh db-dumps*/hsqldb-*.dump db-dumps/
+RUN current=$(etc/db/dump.sh fingerprint hsqldb) && \
+    find db-dumps -type f ! -name "hsqldb-$current.dump" -delete
+
 # TCP traffic from this image is available on port 8080 (in case the Tomcat instance is started)
 EXPOSE 8080
 

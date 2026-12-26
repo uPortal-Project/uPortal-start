@@ -146,5 +146,9 @@ docker run --pull=never -d --name uportal-check-demo -p "127.0.0.1:$DEMO_PORT:80
     "$DEMO" > /dev/null || fail "$DEMO doesn't start"
 wait_until_healthy uportal-check-demo 900
 check_sign_in "$DEMO" "http://localhost:$DEMO_PORT/uPortal"
+# A dump of the demo database was there when the image was built, and it fits
+if ls db-dumps/hsqldb-*.dump > /dev/null 2>&1; then
+    docker logs uportal-check-demo 2>&1 | grep '^Loaded ' || fail "$DEMO didn't load the dump of its database"
+fi
 
 echo "OK: the three images work"
