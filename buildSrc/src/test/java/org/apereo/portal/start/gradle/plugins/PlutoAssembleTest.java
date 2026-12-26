@@ -12,7 +12,6 @@ import org.gradle.testkit.runner.GradleRunner;
 import org.gradle.testkit.runner.TaskOutcome;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The Pluto assembler must run only when the WAR changed. When it ran every time, jakartaWar
@@ -20,10 +19,16 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class PlutoAssembleTest {
 
-    @TempDir Path dir;
+    // Not a @TempDir, whose cleanup fails on Windows while the Gradle daemon of the builds still holds
+    // files. 'clean' deletes this one.
+    private Path dir;
 
     @BeforeEach
     void createProject() throws IOException {
+        dir =
+                Files.createTempDirectory(
+                        Files.createDirectories(Path.of("build", "tmp").toAbsolutePath()),
+                        "plutoAssemble");
         final String classpath =
                 Stream.of(System.getProperty("java.class.path").split(File.pathSeparator))
                         .filter(path -> new File(path).exists())
@@ -63,14 +68,15 @@ class PlutoAssembleTest {
     }
 
     @Test
-    void runsOnlyWhenTheWarChangedOrItsOutputIsGone() throws IOException {
+    void runsOnlyWhenTheWarOrItsOutputChanged() throws IOException {
         assertEquals(TaskOutcome.SUCCESS, assemble());
         assertEquals(TaskOutcome.UP_TO_DATE, assemble());
 
         write("src/main/webapp/new.jsp", "new");
         assertEquals(TaskOutcome.SUCCESS, assemble());
 
-        Files.delete(dir.resolve("build/pluto/overlay.war"));
+        // Not deleted, because Windows refuses that while the daemon has the file open
+        write("build/pluto/overlay.war", "damaged");
         assertEquals(TaskOutcome.SUCCESS, assemble());
     }
 }
