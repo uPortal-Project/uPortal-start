@@ -43,6 +43,8 @@ dependencies {
     // Seeded-fault tests of the removed-API scanner:  ./gradlew :buildSrc:test
     testImplementation "org.junit.jupiter:junit-jupiter:${junitJupiterVersion}"
     testImplementation "org.ow2.asm:asm-commons:${asmVersion}"
+    // Runs small builds in PlutoAssembleTest
+    testImplementation gradleTestKit()
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     testRuntimeOnly servletApiDependency
     testRuntimeOnly "javax.servlet.jsp:javax.servlet.jsp-api:${jspApiVersion}"
