@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Decides whether a run of publish-demo-image.yml publishes the demo image, and as which version. It
 # is a dry run unless a version tag was pushed to uPortal-Project/uPortal-start itself. There, a tag
-# that doesn't fit uPortalVersion in gradle.properties.example fails the run.
+# that doesn't fit uPortalVersion in gradle.properties.example fails the run, and so does a version
+# before 6.0.0.
 #
 #   demo-release.sh [<gradle.properties>]     prints publish=true|false and version=<version>
 #
@@ -22,6 +23,10 @@ publish=false
 if [ "$EVENT_NAME" = push ] && [ "$REF_TYPE" = tag ] && [ "$REPOSITORY" = "$UPSTREAM" ]; then
     if [[ "$version" = *-SNAPSHOT ]] || [ "$REF_NAME" != "v$version" ]; then
         printf 'The tag %q is not v%s, the uPortalVersion of a release\n' "$REF_NAME" "$version" >&2
+        exit 1
+    fi
+    if [ "${version%%.*}" -lt 6 ]; then
+        echo "The demo image is published from version 6.0.0 on" >&2
         exit 1
     fi
     publish=true

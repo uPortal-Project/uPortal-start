@@ -119,12 +119,12 @@ To check that an image comes from uPortal's own release workflow, run this with 
 gh attestation verify oci://index.docker.io/apereo/uportal-demo:6.0.0 \
     --repo uPortal-Project/uPortal-start \
     --signer-workflow uPortal-Project/uPortal-start/.github/workflows/publish-demo-image.yml \
-    --source-ref refs/tags/v6.0.0
+    --source-ref refs/tags/v6.0.0 --deny-self-hosted-runners
 ```
 
-It fails if somebody else built the image. It doesn't say that the image has no vulnerability. With
-`--predicate-type https://cyclonedx.org/bom` added, it checks the lists of what is in the image, and
-`--format json` prints them. Versions before 6.0 have no such signature.
+It fails if somebody else built the image, or if it comes from a branch and not from the tag. It doesn't say that the image has no vulnerability. With
+`--predicate-type https://cyclonedx.org/bom` added, it checks the lists of what is in the image, one for
+each architecture, and `--format json` prints them. Versions before 6.0 have no such signature.
 
 [GitHub CLI]: https://cli.github.com/
 

@@ -37,6 +37,7 @@ version=$6" ]; then
 
 row publish push "$UP" tag v6.0.0 6.0.0
 row publish push "$UP" tag v6.10.12 6.10.12
+row publish push "$UP" tag v10.0.0 10.0.0
 # the tag has to be the version of a release
 row FAIL    push "$UP" tag v6.0.1 6.0.0
 row FAIL    push "$UP" tag 6.0.0 6.0.0
@@ -47,6 +48,8 @@ row FAIL    push "$UP" tag 'v6.0.0;id' 6.0.0
 row FAIL    push "$UP" tag $'v6.0.0\npublish=true' 6.0.0
 row FAIL    push "$UP" tag v6.0.0 '6.0.0;id'
 row FAIL    push "$UP" tag v6.0.0 ''
+# uPortal 5
+row FAIL    push "$UP" tag v5.17.9 5.17.9
 # a fork, whatever its tags are
 row dry-run push someone/uPortal-start tag v6.0.0 6.0.0
 row dry-run push uPortal-Project/uPortal-start-fork tag v6.0.0 6.0.0

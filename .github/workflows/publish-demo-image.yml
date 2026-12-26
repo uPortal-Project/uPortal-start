@@ -14,7 +14,9 @@ name: Publish demo image
 #     environment "docker-hub", and to no other (OpenID Connect). A maintainer has to approve it.
 #   * That job runs nothing from this repository or from the build: no checkout, no Gradle, no cache.
 #     It takes the image from the job before, checks its digest and pushes it.
-#   * The jobs that build have no right but to read the repository. None reads or writes a cache.
+#   * The jobs that build have no right but to read the repository. No job can read or write a cache.
+#   * A job takes the artifacts of an earlier one by their ids, which it gets from that job. The code of
+#     the build could replace an artifact, but the new one has another id.
 #
 on:
   push:
@@ -39,6 +41,7 @@ on:
       - '.github/workflows/publish-demo-image.yml'
   workflow_dispatch:
 permissions: {}
+cache-mode: none
 defaults:
   run:
     # With this name, bash also stops when a command in a pipe fails
@@ -79,6 +82,12 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read # to check out the repository
+    # Each architecture sets its own two. GitHub puts them together
+    outputs:
+      image-amd64: ${{ steps.ids.outputs.image-amd64 }}
+      image-arm64: ${{ steps.ids.outputs.image-arm64 }}
+      sbom-amd64: ${{ steps.ids.outputs.sbom-amd64 }}
+      sbom-arm64: ${{ steps.ids.outputs.sbom-arm64 }}
     strategy:
       matrix:
         include:
@@ -122,6 +131,7 @@ jobs:
           tests/docker/scan.sh --sbom "sbom/$ARCH.cdx.json" apereo/uportal-demo:latest
           docker save -o "image/$ARCH.tar" apereo/uportal-demo:latest
       - name: Upload the image
+        id: image
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: demo-build-${{ matrix.arch }}
@@ -130,12 +140,22 @@ jobs:
           compression-level: 1
           retention-days: 1
       - name: Upload the bill of materials
+        id: sbom
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: demo-sbom-${{ matrix.arch }}
           path: sbom/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
+      - name: Say which artifacts these are
+        id: ids
+        env:
+          ARCH: ${{ matrix.arch }}
+          IMAGE: ${{ steps.image.outputs.artifact-id }}
+          SBOM: ${{ steps.sbom.outputs.artifact-id }}
+        run: |
+          echo "image-$ARCH=$IMAGE" >> "$GITHUB_OUTPUT"
+          echo "sbom-$ARCH=$SBOM" >> "$GITHUB_OUTPUT"
 
   assemble:
     name: Join the architectures
@@ -146,31 +166,37 @@ jobs:
       contents: read # to check out the repository
     outputs:
       digest: ${{ steps.index.outputs.digest }}
+      image: ${{ steps.image.outputs.artifact-id }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Download the images
+      - name: Download the image for amd64
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          pattern: demo-build-*
-          path: images
-          merge-multiple: true
+          artifact-ids: ${{ needs.build.outputs.image-amd64 }}
+          path: amd64
+      - name: Download the image for arm64
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          artifact-ids: ${{ needs.build.outputs.image-arm64 }}
+          path: arm64
       - name: Make one image of them
         id: index
         run: |
-          digest=$(.github/scripts/oci-index.sh image amd64=images/amd64.tar arm64=images/arm64.tar)
+          digest=$(.github/scripts/oci-index.sh image amd64=amd64/amd64.tar arm64=arm64/arm64.tar)
           echo "digest=$digest" | tee -a "$GITHUB_OUTPUT"
       - name: Upload the image
+        id: image
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: demo-image
           path: image/
           if-no-files-found: error
           compression-level: 0
-          # The approval can take some days
-          retention-days: 7
+          # GitHub waits as long for the approval
+          retention-days: 30
 
   # Runs the steps "Check the image" and "Push the image" of the job "publish", with a registry in this
   # job in place of Docker Hub
@@ -194,7 +220,7 @@ jobs:
       - name: Download the image
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          name: demo-image
+          artifact-ids: ${{ needs.assemble.outputs.image }}
           path: image
       - name: Rehearse
         env:
@@ -214,6 +240,7 @@ jobs:
     concurrency:
       group: publish-demo-image-docker-hub
       cancel-in-progress: false
+      queue: max
     # A maintainer approves the job. Docker Hub knows it by this name
     environment:
       name: docker-hub
@@ -224,17 +251,23 @@ jobs:
       - name: Download the image
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          name: demo-image
+          artifact-ids: ${{ needs.assemble.outputs.image }}
           path: image
       - name: Check the image
         env:
           DIGEST: ${{ needs.assemble.outputs.digest }}
         run: |
           [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
-          jq -e --arg digest "$DIGEST" '.manifests | length == 1 and .[0].digest == $digest' image/index.json
-          cd image/blobs/sha256
-          for blob in *; do echo "$blob  $blob"; done | sha256sum --check --strict --quiet
-          test -f "${DIGEST#sha256:}"
+          # Each part has the digest that is its name
+          (cd image/blobs/sha256 && for blob in *; do echo "$blob  $blob"; done | sha256sum --check --strict --quiet)
+          # The file that says which part to push is written anew. The one in the artifact could be made
+          # so that jq reads one digest in it, and skopeo another
+          size=$(stat -c %s "image/blobs/sha256/${DIGEST#sha256:}")
+          echo '{"imageLayoutVersion": "1.0.0"}' > image/oci-layout
+          jq -n --arg digest "$DIGEST" --argjson size "$size" '{schemaVersion: 2, manifests: [{
+            mediaType: "application/vnd.oci.image.index.v1+json", digest: $digest, size: $size,
+            annotations: {"org.opencontainers.image.ref.name": "image"}}]}' > image/index.json
+          test "sha256:$(skopeo inspect --raw oci:image:image | sha256sum | cut -d ' ' -f 1)" = "$DIGEST"
       - name: Sign in to Docker Hub
         uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
         with:
@@ -263,30 +296,34 @@ jobs:
           else
             skopeo copy --all --preserve-digests --dest-tls-verify="$TLS" oci:image:image "docker://$IMAGE:$version"
           fi
+          test "$(skopeo inspect --tls-verify="$TLS" --format '{{.Digest}}' "docker://$IMAGE:$version")" = "$DIGEST"
           # "latest" is the highest version, and not the patch of an older one
           highest=$(jq -r '.[]' <<< "$tags" | { grep -xE '[0-9]+\.[0-9]+\.[0-9]+' || true; cat <<< "$version"; } | sort -V | tail -n 1)
           if [ "$highest" = "$version" ]; then
             skopeo copy --all --preserve-digests --dest-tls-verify="$TLS" oci:image:image "docker://$IMAGE:latest"
           fi
-          test "$(skopeo inspect --tls-verify="$TLS" --format '{{.Digest}}' "docker://$IMAGE:$version")" = "$DIGEST"
           echo "$IMAGE:$version is $DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
 
   # Signs what "publish" has pushed. In a job of its own, so that it can't push
   attest:
     name: Attest the published image
-    needs: [assemble, publish]
+    needs: [build, assemble, publish]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       id-token: write # to sign with the identity of this workflow
       attestations: write # to store the attestations
     steps:
-      - name: Download the bills of materials
+      - name: Download the bill of materials for amd64
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          pattern: demo-sbom-*
-          path: sbom
-          merge-multiple: true
+          artifact-ids: ${{ needs.build.outputs.sbom-amd64 }}
+          path: amd64
+      - name: Download the bill of materials for arm64
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          artifact-ids: ${{ needs.build.outputs.sbom-arm64 }}
+          path: arm64
       - name: Attest where the image was built
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
@@ -297,10 +334,10 @@ jobs:
         with:
           subject-name: index.docker.io/apereo/uportal-demo
           subject-digest: ${{ needs.assemble.outputs.digest }}
-          sbom-path: sbom/amd64.cdx.json
+          sbom-path: amd64/amd64.cdx.json
       - name: Attest what is in the image for arm64
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: index.docker.io/apereo/uportal-demo
           subject-digest: ${{ needs.assemble.outputs.digest }}
-          sbom-path: sbom/arm64.cdx.json
+          sbom-path: arm64/arm64.cdx.json

@@ -122,10 +122,8 @@
       "enabled": true
     },
     {
-      "description": "The actions in the jobs that publish and sign the demo image (publish-demo-image.yml). A new version waits a week, so that others notice a bad one first.",
-      "groupName": "publishing actions",
+      "description": "A new version of an action waits a week, so that others notice a bad one first. Those of publish-demo-image.yml decide what is published.",
       "matchManagers": ["github-actions"],
-      "matchPackageNames": ["docker/login-action", "actions/attest"],
       "minimumReleaseAge": "7 days"
     },
     {

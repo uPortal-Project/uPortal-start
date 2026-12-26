@@ -1,0 +1,7 @@
+# actionlint 1.7.12 doesn't know these two keys, which GitHub documents (Workflow syntax, "cache-mode" and
+# "concurrency"). Remove a line when Workflow lint has a version that knows its key.
+paths:
+  .github/workflows/publish-demo-image.yml:
+    ignore:
+      - 'unexpected key "cache-mode" for "workflow" section'
+      - 'unexpected key "queue" for "concurrency" section'

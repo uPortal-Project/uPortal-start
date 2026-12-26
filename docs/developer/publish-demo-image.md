@@ -12,16 +12,17 @@ release.
 | `publish` | Push to `apereo/uportal-demo`, after a maintainer's approval. It runs nothing from the repository or the build |
 | `attest` | Sign the image. It can't push |
 
-* There is no password to steal. Docker Hub trusts GitHub's word about the job (OpenID Connect) and gives it
-  a token for 30 minutes.
+* There is no stored password. Docker Hub trusts GitHub's word about the job (OpenID Connect) and gives it a
+  token that ends after 30 minutes.
 * A pull request, an issue or a comment can't start the workflow. In a fork, every run is a dry run.
-* `publish` compares the digest of the image and of each part before it signs in. It takes the version from
-  the tag, and it doesn't replace a version that exists.
-* The workflow doesn't read or write a cache, where another workflow could have left something.
+* `publish` takes the image that `assemble` made, and checks its digest and those of its parts before it signs
+  in. It takes the version from the tag, and it doesn't replace a version that exists.
+* GitHub refuses every cache to the workflow (`cache-mode: none`), so another workflow can't leave something
+  there for it.
 
 **What this doesn't stop.** A library that turns bad, and that the build downloads, ends up in the image.
-The signature then only says that our workflow built it. The build has no list of checksums for its
-libraries. Nor does it stop a bad change that passed review, or a maintainer who approves a bad tag.
+The signature then only says that our workflow built it, and the list of what is in the image comes
+from the same build. The build has no list of checksums for its libraries. Nor does it stop a bad change that passed review, or a maintainer who approves a bad tag.
 
 ## Settings, once
 
@@ -37,24 +38,26 @@ On GitHub, in `uPortal-Project/uPortal-start`:
    * "Prevent self-review"
    * "Allow administrators to bypass configured protection rules" turned off
    * "Deployment branches and tags": "Selected branches and tags", with one rule of the type Tag, `v*`
-3. **The default branch.** Require a review for each pull request, and for `.github/` one of a maintainer
+3. **Actions.** Settings, Actions, General: read-only permissions for the default token, and "Require actions
+   to be pinned to a full-length commit SHA".
+4. **The default branch.** Require a review for each pull request, and for `.github/` one of a maintainer
    (a `CODEOWNERS` file).
 
 On Docker Hub, in the organization `apereo`:
 
-4. **The connection.** Docker Home, Identity & auth, OIDC connections: one connection with one ruleset.
+5. **The connection.** Docker Home, Identity & auth, OIDC connections: one connection with one ruleset.
    * Subject claim: `repo:uPortal-Project/uPortal-start:environment:docker-hub`, without a wildcard. If the
      repository uses immutable subject claims, GitHub adds numbers to both names. The "Failures" tab of the
      connection shows what GitHub sent.
    * Resource: the repository `apereo/uportal-demo`. Scope: "Image Push" only.
-5. **Tags that can't change.** In the settings of `apereo/uportal-demo`: "Specific tags are immutable", with
+6. **Tags that can't change.** In the settings of `apereo/uportal-demo`: "Specific tags are immutable", with
    `^[0-9]+\.[0-9]+\.[0-9]+$`. The pattern must not match `latest`, which each release
    moves.
-6. Delete old access tokens that can push to the repository.
+7. Delete old personal and organization access tokens that can push to the repository.
 
 Back on GitHub:
 
-7. Add the variable `DOCKERHUB_OIDC_CONNECTIONID` to the environment `docker-hub`, with the ID of the
+8. Add the variable `DOCKERHUB_OIDC_CONNECTIONID` to the environment `docker-hub`, with the ID of the
    connection. It isn't a secret.
 
 OIDC connections need a Docker Team or Business subscription, or the Docker-Sponsored Open Source program. If
@@ -63,6 +66,10 @@ one repository. Push the image by hand until then.
 
 There is no token to renew. Look at the reviewers and at the bypass list when somebody joins or leaves.
 
+Deactivate the connection on Docker Hub before you delete the environment or give it another name. GitHub
+makes a new one without protection when a workflow next uses the old name. Also check the connection's
+subject after you rename or move the repository.
+
 ## A release
 
 1. Wait until uPortal's release is on Maven Central. The build takes it from there.
@@ -70,11 +77,13 @@ There is no token to renew. Look at the reviewers and at the bypass list when so
 3. Start `Publish demo image` by hand on the default branch. That is a dry run. It has to pass.
 4. Push the tag `v6.0.0` for that commit. The tag has to be `v` and the `uPortalVersion`.
 5. When `Publish on Docker Hub` waits, another maintainer checks that the tag is on the reviewed commit and
-   that the jobs before passed, and approves it. The image is kept for 7 days.
+   that the jobs before passed, and approves it within 30 days. After that GitHub ends the run and deletes the
+   image, and you start all its jobs again.
 6. Run the check in `docs/docker-images.md`, "The demo image".
 
-If `Attest the published image` fails, run the failed jobs again. The image is public by then, but its check
-fails. A release can't be published twice: for a fix, make a new version.
+If `Attest the published image` fails, run the failed jobs again, within 30 days of the build. The image is
+public by then, but its check fails. Don't run all jobs again: they build another image, and `publish`
+refuses it because the version exists. A release can't be published twice: for a fix, make a new version.
 
 ## Dry runs
 

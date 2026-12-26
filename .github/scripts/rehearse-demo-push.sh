@@ -38,6 +38,26 @@ if run check; then fail "the check takes a changed part"; fi
 cp "$WORK/part" "$part"
 echo "ok    a changed part is refused"
 
+# Files that name two images, of which jq reads the right one and skopeo the other
+skopeo copy --quiet oci:image:image oci:other:image
+cp other/blobs/sha256/* image/blobs/sha256/
+wrong=$(jq -r '.manifests[0].digest' other/index.json)
+cp image/index.json "$WORK/index.json"
+wrong_index=$(jq -c '.' other/index.json)
+raw_digest() { skopeo inspect --raw oci:image:image | sha256sum | cut -d ' ' -f 1; }
+for trick in documents keys; do
+    case "$trick" in
+        documents) printf '%s\n' "$wrong_index" "$(cat "$WORK/index.json")" > image/index.json ;;
+        keys) printf '{"schemaVersion":2,"manifests":%s,"Manifests":%s}\n' "$(jq -c .manifests "$WORK/index.json")" \
+            "$(jq -c .manifests <<< "$wrong_index")" > image/index.json ;;
+    esac
+    [ "sha256:$(raw_digest)" = "$wrong" ] || fail "the trick with two $trick doesn't fool skopeo, so it tests nothing"
+    run check || fail "the check of the image with two $trick"
+    [ "sha256:$(raw_digest)" = "$DIGEST" ] || fail "the image with two $trick would be pushed as $(raw_digest)"
+    echo "ok    a file with two $trick doesn't change what is pushed"
+done
+rm -r other
+
 if TAG=v0.1.0 run push; then fail "a registry that doesn't list its tags"; fi
 echo "ok    nothing is pushed when the tags can't be listed"
 
