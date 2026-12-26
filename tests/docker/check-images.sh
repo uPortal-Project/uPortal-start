@@ -10,7 +10,7 @@
 #
 #   ./gradlew portalInit                 # the images copy the assembled Tomcat;  leaves HSQLDB running
 #   ./gradlew dockerBuildImages
-#   tests/docker/check-images.sh
+#   tests/docker/check-images.sh         # or only some of them: web, cli, demo
 #
 # It takes the names and the tag of the images from gradle.properties, as the build does.  After a build
 # with -PdockerImageBaseName or -PdockerImageVersion, set DOCKER_IMAGE_BASE_NAME or
@@ -24,6 +24,8 @@
 #
 # A uPortal built from source isn't on Maven Central.  The CLI and demo images then find it in
 # ~/.m2, which this script mounts read-only, with Gradle's init scripts, when they are there.
+#
+# The demo image needs neither HSQLDB nor a Tomcat on the host.
 #
 # Everything a run writes is in build/docker-images/.  Exit status: 0 when every check passed.
 #
@@ -59,7 +61,19 @@ fail() {
     exit 1
 }
 
-for image in "$WEB" "$CLI" "$DEMO"; do
+CHECKS=${*:-web cli demo}
+IMAGES=()
+for check in $CHECKS; do
+    case "$check" in
+        web) IMAGES+=("$WEB") ;;
+        cli) IMAGES+=("$CLI") ;;
+        demo) IMAGES+=("$DEMO") ;;
+        *) echo "usage: $0 [web] [cli] [demo]" >&2; exit 2 ;;
+    esac
+done
+wanted() { [[ " $CHECKS " = *" $1 "* ]]; }
+
+for image in "${IMAGES[@]}"; do
     docker image inspect "$image" > /dev/null 2>&1 || fail "there is no image $image;  run ./gradlew dockerBuildImages"
 done
 
@@ -138,55 +152,65 @@ cli() {  # cli <name of the log> <task and arguments...>: runs a task in the CLI
     fi
 }
 
-echo "==== $WEB"
-# User 1234 stands for the user that a platform such as OpenShift chooses
-docker run --pull=never -d --name uportal-check-web --network host --user 1234:1234 "$WEB" > /dev/null || fail "$WEB doesn't start"
-wait_until_healthy uportal-check-web 300
-check_sign_in "$WEB" http://localhost:8080/uPortal
-check_user uportal-check-web 1234
-check_stop uportal-check-web
-docker rm uportal-check-web > /dev/null
+check_web() {
+    echo "==== $WEB"
+    # User 1234 stands for the user that a platform such as OpenShift chooses
+    docker run --pull=never -d --name uportal-check-web --network host --user 1234:1234 "$WEB" > /dev/null || fail "$WEB doesn't start"
+    wait_until_healthy uportal-check-web 300
+    check_sign_in "$WEB" http://localhost:8080/uPortal
+    check_user uportal-check-web 1234
+    check_stop uportal-check-web
+    docker rm uportal-check-web > /dev/null
 
-echo "==== $WEB, read-only"
-# As docs/docker-images.md describes it
-docker run --pull=never -d --name uportal-check-web --network host --memory 2g \
-    --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp --tmpfs /tomcat/temp \
-    --tmpfs /tomcat/work --tmpfs /tomcat/logs --tmpfs /tomcat/webapps/uPortal/WEB-INF/index \
-    "$WEB" > /dev/null || fail "$WEB doesn't start with a read-only root file system"
-wait_until_healthy uportal-check-web 300
-check_sign_in "$WEB" http://localhost:8080/uPortal
-check_user uportal-check-web 1000
-heap=$(docker exec uportal-check-web java -XX:+PrintFlagsFinal -version 2> /dev/null | awk '$2 == "MaxHeapSize" { print $4 / 1048576 }')
-[ "$heap" = 1024 ] || fail "the heap is $heap MB in a container of 2 GB, and not half of it"
-if docker exec uportal-check-web sh -c 'tr "\\0" "\\n" < /proc/1/cmdline' | grep -e '-Xmx'; then
-    fail "something sets a heap of a fixed size"
-fi
-check_stop uportal-check-web
+    echo "==== $WEB, read-only"
+    # As docs/docker-images.md describes it
+    docker run --pull=never -d --name uportal-check-web --network host --memory 2g \
+        --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp --tmpfs /tomcat/temp \
+        --tmpfs /tomcat/work --tmpfs /tomcat/logs --tmpfs /tomcat/webapps/uPortal/WEB-INF/index \
+        "$WEB" > /dev/null || fail "$WEB doesn't start with a read-only root file system"
+    wait_until_healthy uportal-check-web 300
+    check_sign_in "$WEB" http://localhost:8080/uPortal
+    check_user uportal-check-web 1000
+    heap=$(docker exec uportal-check-web java -XX:+PrintFlagsFinal -version 2> /dev/null | awk '$2 == "MaxHeapSize" { print $4 / 1048576 }')
+    [ "$heap" = 1024 ] || fail "the heap is $heap MB in a container of 2 GB, and not half of it"
+    if docker exec uportal-check-web sh -c 'tr "\\0" "\\n" < /proc/1/cmdline' | grep -e '-Xmx'; then
+        fail "something sets a heap of a fixed size"
+    fi
+    check_stop uportal-check-web
+}
 
-echo "==== $CLI"
-definition=portlet-definition/$ENTITY.portlet-definition.xml
-cli export-first :overlays:uPortal:dataExport -Dtype=portlet-definition -Ddir=/data-out/first
-[ -s "$OUT/first/$definition" ] || fail "the export has no $definition"
-if grep -q "$DESCRIPTION" "$OUT/first/$definition"; then
-    fail "the database already has the description that the import sets;  run portalInit again"
-fi
-sed "s#<desc>.*</desc>#<desc>$DESCRIPTION</desc>#" "$OUT/first/$definition" > "$OUT/import/$ENTITY.portlet-definition.xml"
-cli import :overlays:uPortal:dataImport "-Dfile=/data-out/import/$ENTITY.portlet-definition.xml"
-cli export-second :overlays:uPortal:dataExport -Dtype=portlet-definition -Ddir=/data-out/second
-grep -q "<desc>$DESCRIPTION</desc>" "$OUT/second/$definition" ||
-    fail "the second export doesn't have the imported description"
-echo "$CLI: exported $(find "$OUT/first" -type f | wc -l) definitions, and the import changed one"
-docker rm -f uportal-check-web > /dev/null
+check_cli() {
+    echo "==== $CLI"
+    definition=portlet-definition/$ENTITY.portlet-definition.xml
+    cli export-first :overlays:uPortal:dataExport -Dtype=portlet-definition -Ddir=/data-out/first
+    [ -s "$OUT/first/$definition" ] || fail "the export has no $definition"
+    if grep -q "$DESCRIPTION" "$OUT/first/$definition"; then
+        fail "the database already has the description that the import sets;  run portalInit again"
+    fi
+    sed "s#<desc>.*</desc>#<desc>$DESCRIPTION</desc>#" "$OUT/first/$definition" > "$OUT/import/$ENTITY.portlet-definition.xml"
+    cli import :overlays:uPortal:dataImport "-Dfile=/data-out/import/$ENTITY.portlet-definition.xml"
+    cli export-second :overlays:uPortal:dataExport -Dtype=portlet-definition -Ddir=/data-out/second
+    grep -q "<desc>$DESCRIPTION</desc>" "$OUT/second/$definition" ||
+        fail "the second export doesn't have the imported description"
+    echo "$CLI: exported $(find "$OUT/first" -type f | wc -l) definitions, and the import changed one"
+    docker rm -f uportal-check-web > /dev/null
+}
 
-echo "==== $DEMO"
-docker run --pull=never -d --name uportal-check-demo -p "127.0.0.1:$DEMO_PORT:8080" "${MOUNTS[@]+"${MOUNTS[@]}"}" \
-    "$DEMO" > /dev/null || fail "$DEMO doesn't start"
-wait_until_healthy uportal-check-demo 900
-check_user uportal-check-demo 1000
-check_sign_in "$DEMO" "http://localhost:$DEMO_PORT/uPortal"
-# A dump of the demo database was there when the image was built, and it fits
-if ls db-dumps/hsqldb-*.dump > /dev/null 2>&1; then
-    docker logs uportal-check-demo 2>&1 | grep '^Loaded ' || fail "$DEMO didn't load the dump of its database"
-fi
+check_demo() {
+    echo "==== $DEMO"
+    docker run --pull=never -d --name uportal-check-demo -p "127.0.0.1:$DEMO_PORT:8080" "${MOUNTS[@]+"${MOUNTS[@]}"}" \
+        "$DEMO" > /dev/null || fail "$DEMO doesn't start"
+    wait_until_healthy uportal-check-demo 900
+    check_user uportal-check-demo 1000
+    check_sign_in "$DEMO" "http://localhost:$DEMO_PORT/uPortal"
+    # A dump of the demo database was there when the image was built, and it fits
+    if ls db-dumps/hsqldb-*.dump > /dev/null 2>&1; then
+        docker logs uportal-check-demo 2>&1 | grep '^Loaded ' || fail "$DEMO didn't load the dump of its database"
+    fi
+}
 
-echo "OK: the three images work"
+if wanted web; then check_web; fi
+if wanted cli; then check_cli; fi
+if wanted demo; then check_demo; fi
+
+echo "OK: the images work ($CHECKS)"
