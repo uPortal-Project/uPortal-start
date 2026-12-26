@@ -715,6 +715,28 @@
             "upgrading": "Spring Security uses the defaults of version 7"
         },
         {
+            "id": "spring-7-health-check-content-encoding",
+            "path": "/uPortal/health-check*",
+            "status": 200,
+            "field": "header:content-encoding",
+            "from": "gzip",
+            "to": null,
+            "reason": "Spring Framework 7 no longer passes on the flush that a JSON converter does after it writes the body (ServletServerHttpResponse, spring.http.response.flush.enabled). Tomcat then sees the whole body before it sends the headers. The health check's JSON is under the connector's compressionMinSize of 1024, so Tomcat doesn't compress it. The flush made Tomcat compress a body of any size, even {}. The body is unchanged, and other short JSON answers under /api weren't compressed before either.",
+            "log": "MOD-I895",
+            "visible": false
+        },
+        {
+            "id": "spring-7-health-check-vary",
+            "path": "/uPortal/health-check*",
+            "status": 200,
+            "field": "header:vary",
+            "from": "accept-encoding",
+            "to": null,
+            "reason": "Spring Framework 7 no longer passes on the flush that a JSON converter does after it writes the body (ServletServerHttpResponse, spring.http.response.flush.enabled). Tomcat then sees the whole body before it sends the headers. The health check's JSON is under the connector's compressionMinSize of 1024, so Tomcat doesn't compress it. The flush made Tomcat compress a body of any size, even {}. The body is unchanged, and other short JSON answers under /api weren't compressed before either.",
+            "log": "MOD-I895",
+            "visible": false
+        },
+        {
             "id": "admin-page-groupsmanager-status",
             "path": "/uPortal/p/groupsmanager*",
             "roles": ["admin"],
