@@ -2,6 +2,8 @@ import org.apache.tools.ant.filters.ReplaceTokens
 
 import org.apereo.portal.start.jakarta.PortalPlatform
 import org.apereo.portal.start.jdk.PortalJdk
+import org.apereo.portal.start.tomcat.TomcatProcess
+import java.time.Duration
 
 repositories {
     mavenLocal()
@@ -61,7 +63,8 @@ private boolean verifyTomcatState(Project project, boolean verifyRunning) {
         new Socket('localhost', project.tomcatHttpPort as int).close()
         running = true
     } catch (IOException ignored) {
-        running = false
+        // Its port opens only once every webapp is deployed
+        running = !TomcatProcess.find(file(rootProject.ext['buildProperties'].getProperty('server.base'))).isEmpty()
     }
     if (running != verifyRunning) {
         logger.lifecycle("The embedded Tomcat servlet container ${verifyRunning ? 'is not currently' : 'is already'} running; nothing to do")
@@ -282,19 +285,22 @@ task tomcatStart() {
 
         /*
          * Tomcat answers HTTP requests only once it has deployed every webapp, so any answer
-         * means that it has started (errorsBeginAt 600 counts a 404 as an answer). Waiting for
-         * /uPortal to answer below 400 instead waited out waitfor's 3 minutes whenever uPortal
-         * was not deployed or did not start (MOD-I344), and then said it was live.
+         * means that it has started, also a 404.  Waiting for /uPortal to answer below 400 instead
+         * waited out the 3 minutes whenever uPortal was not deployed or did not start (MOD-I344),
+         * and then said it was live.  Not with Ant's waitfor, whose request leaves its connection
+         * open, and a stop within the next 20 s would wait for that.
          */
         String uPortalUrl = "http://localhost:${tomcatHttpPort}/uPortal"
-        ant.waitfor(maxwait: 3, maxwaitunit: 'minute', timeoutproperty: 'tomcatStartTimedOut') {
-            http(url: uPortalUrl, followRedirects: false, errorsBeginAt: 600)
+        long deadline = System.nanoTime() + Duration.ofMinutes(3).toNanos()
+        int status = uPortalStatus(uPortalUrl)
+        while (status < 0 && System.nanoTime() < deadline) {
+            sleep(500)
+            status = uPortalStatus(uPortalUrl)
         }
-        if (ant.properties['tomcatStartTimedOut']) {
+        if (status < 0) {
             logger.lifecycle("Tomcat did not answer at ${uPortalUrl} within 3 minutes")
             return
         }
-        int status = uPortalStatus(uPortalUrl)
         if (status >= 200 && status < 400) {
             logger.lifecycle('Tomcat has finished loading webapps, local uPortal server is live')
         } else {
@@ -331,6 +337,7 @@ task tomcatStop() {
         verifyTomcatState(rootProject, true)
 
         String serverHome = rootProject.ext['buildProperties'].getProperty('server.home')
+        List<ProcessHandle> processes = TomcatProcess.find(file(rootProject.ext['buildProperties'].getProperty('server.base')))
         logger.lifecycle("Stopping Tomcat servlet container in ${serverHome}")
         String executable = isWindows ? 'cmd' : './shutdown.sh'
         ant.exec(dir: "${serverHome}/bin", executable: executable, spawn: true) {
@@ -339,6 +346,19 @@ task tomcatStop() {
                 arg(value: 'shutdown.bat')
             }
         }
+        /*
+         * The port closes at once, and Tomcat then finishes the running requests (up to 20 s, see
+         * gracefulStopAwaitMillis in etc/tomcat/conf/server.xml) and stops the webapps.  What
+         * follows a stop, such as dataInit, a deploy or a start, needs it gone.
+         */
+        if (processes) {
+            if (!TomcatProcess.awaitExit(processes, Duration.ofSeconds(60))) {
+                logger.warn("Tomcat still runs 60 seconds after the stop, process ${processes*.pid().join(', ')}")
+            }
+            return
+        }
+        // Where the process can't be found, as on Windows.  Not otherwise:  each of these requests
+        // leaves an open connection, for which Tomcat waits
         ant.waitfor() {
             not() {
                 http(url: "http://localhost:${tomcatHttpPort}/uPortal", followRedirects: false)
