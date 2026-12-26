@@ -444,3 +444,6 @@ playwright-report/
 
 # Left by a JVM that another one attaches to (TomcatProcess)
 .attach_pid*
+
+### Database dumps (etc/db/dump.sh) ###
+/db-dumps/

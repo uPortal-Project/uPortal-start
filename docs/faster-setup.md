@@ -15,9 +15,7 @@ less than 1 s. More memory at the start and more deploy threads in `server.xml` 
 
 ## What you can set
 
-* **Restore a dump in place of `dataInit`.** Run `dataInit` once when you build your image or your
-  test data, dump the database with its own tool, and restore the dump for each new environment.
-  `pg_restore` took 0.8 s for uPortal's own tables. Make a new dump when uPortal's version or your data changes.
+* **Load a dump in place of `dataInit`.** `etc/db/dump.sh` does that, see below.
 * **Deploy when you build the image.** The web image of `docker/Dockerfile` holds the deployed
   Tomcat, so its containers start without Gradle.
 * **Leave out the portlets that you don't use.** Take their `include` lines out of
@@ -31,6 +29,48 @@ less than 1 s. More memory at the start and more deploy threads in `server.xml` 
 * **Turn off the cluster's cache messages on a single server.** Set
   `org.apereo.portal.cache.cluster.enabled=false` in `uPortal.properties`. It made the start of the
   import tool about 1 s shorter. The start of Tomcat wasn't measured with it. Never set it on a server that shares its database with another.
+
+## Load a dump in place of `dataInit`
+
+`etc/db/dump.sh init` fills a new, empty database. The first time it runs `dataInit` and saves a dump in
+`db-dumps/`. From then on it loads that dump.
+
+```bash
+etc/db/dump.sh init hsqldb                  # the embedded database of this checkout
+etc/db/dump.sh init postgresql my-postgres  # a new container of the postgres image
+etc/db/dump.sh init sqlserver my-sqlserver -- -PdbVendor=sqlserver-2025 dbWait dbSetup
+```
+
+**Both `init` and `load` replace what is in the database**, as `dataInit` does. For `hsqldb` they delete
+`.gradle/hsqldb`.
+
+What follows `--` goes to Gradle when it has to run `dataInit`. Deploy with the settings of that
+database first (`tomcatInstall tomcatDeploy`).
+
+| Database | `dataInit` | The dump | Its size |
+| --- | --- | --- | --- |
+| PostgreSQL 18 | 44 s | 1 s | 255 KB |
+| MariaDB 12.3 | 44 s | less than 1 s | 59 KB |
+| MySQL 9.7 | 48 s | 1 s | 59 KB |
+| Oracle 23 | 61 s | 20 s | 4.8 MB |
+| HSQLDB | 47 s | 1 s | 44 KB |
+| SQL Server 2025, in CI | 69 s | 6 s, with the start of the database | 1.0 MB |
+
+`tests/db/dump-check.sh` compares the tables, rows and generators of both ways.
+
+**A dump of other data isn't loaded.** The name of a dump has a checksum of what decides the result of
+`dataInit`: `data/` and the directories that `build.properties` names, the overlays, `gradle.properties`,
+the build's tasks, uPortal's jars, the settings in `portal.home` without the database connection, the
+arguments after `--`, and the content of the database's image. After a change to one of them, the dump
+doesn't fit. `init` then says so and runs `dataInit`, and `load` ends with status 3. The checksum doesn't see
+settings outside the checkout, in Gradle's home directory or `GRADLE_OPTS`. Delete `db-dumps/` after you
+change one of those that `dataInit` uses.
+
+**In CI**, keep `db-dumps/` between the jobs or the runs. An old one does no
+harm, because its name doesn't fit.
+
+Use a dump for demos and tests only. A production database is filled once, and it is migrated after
+that.
 
 ## Stop
 
