@@ -288,6 +288,8 @@ else {
             delete workDir
             copy {
                 from zipTree(uPortalWar)
+                // No skin imports from the jars, which are most of the WAR
+                exclude 'WEB-INF/lib/**'
                 into workDir
             }
         }
