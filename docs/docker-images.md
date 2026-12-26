@@ -49,35 +49,54 @@ holds for the demo image.
 
 ## Leave webapps out
 
-The portal image contains every webapp that is deployed, also those for tests and administration. Name
-the ones that you don't want in `gradle.properties` or with `-P`:
+The portal image contains every webapp that is deployed, unless you list it in
+`dockerImageWithoutWebapps`, in `gradle.properties` or with `-P`. A production site usually leaves these
+out:
+
+| Webapp | What it is |
+| --- | --- |
+| `manager`, `host-manager` | Tomcat's own administration |
+| `pluto-testsuite` | Tests of the portlet container |
+| `cas-proxy-test-portlet` | A test of CAS proxy tickets |
 
 ```console
-./gradlew dockerBuildImageWeb "-PdockerImageWithoutWebapps=manager host-manager pluto-testsuite"
+./gradlew dockerBuildImageWeb \
+    "-PdockerImageWithoutWebapps=manager host-manager pluto-testsuite cas-proxy-test-portlet"
 ```
 
 A name that isn't deployed fails the build. Pages with a portlet from a webapp that you left out show an
 error in its place, so take the portlet out of your data too.
 
-## Keep them up to date
+## Build your own images and keep them up to date
 
-* **Java and the base image.** The Dockerfiles have the digest of the base image. Renovate proposes the
-  new one when it is out.
-* **The packages of the operating system.** The build updates them, because the base image can be weeks
-  old. Docker keeps that step from the last build, so build with `-PdockerNoCache` to take new updates.
-  Rebuild a published image at least once a week. A later build of the same commit can have newer
-  packages, and its bill of materials says which.
-* **The check for vulnerabilities.** `tests/docker/scan.sh <image>` fails when an update fixes a high or critical
-  vulnerability in the packages of the operating system. With `--libraries` it also looks at the
-  libraries of the webapps. It doesn't know the JDK, whose fixes come with the base image. It prints no
-  findings unless you add `--details`. Don't use that in a public CI.
-* **What is in an image.** `tests/docker/scan.sh --sbom <file> <image>` writes a bill of materials in
-  the CycloneDX format.
+The project doesn't publish images, because every site has its own overlays, portlets and settings. Build
+your own and put them into your own registry.
 
-The workflow `Docker images` does all this every night, on amd64 and on arm64, if it is on the default
-branch. It builds the images,
-checks them with `tests/docker/check-images.sh`, scans their base layers and writes the bills of
-materials. It publishes nothing.
+Rebuild at least once a week, and when the scan fails:
+
+1. Take over the new digest of the base image. The Dockerfiles have it in their `FROM` lines, and Renovate
+   proposes the new one when it is out. It also brings the fixes for Java.
+2. Build with `./gradlew dockerBuildImages -PdockerNoCache`. The build updates the packages of the
+   operating system, because the base image can be weeks old. Without `-PdockerNoCache`, Docker can keep
+   that step from your last build.
+3. Scan your image: `tests/docker/scan.sh registry.example.edu/uportal:6.0.0`. It fails when an update
+   fixes a high or critical vulnerability in the packages of the operating system. With `--libraries` it
+   also looks at the libraries of the webapps. It doesn't know the JDK. It prints the findings only with
+   `--details`. Don't use that in a public CI.
+4. Keep a list of what is in the image, if you need one:
+   `tests/docker/scan.sh --sbom uportal.cdx.json registry.example.edu/uportal:6.0.0` writes it in the
+   CycloneDX format. A later build of the same commit can have newer packages.
+
+The scan needs the image in your local Docker, so pull it first if you built it elsewhere.
+
+The workflow `Docker images` checks the Dockerfiles every night, on amd64 and on arm64, if it is on the
+default branch. It builds the images, runs `tests/docker/check-images.sh` and scans their base layers.
 
 An image for both architectures needs a build on each of them, or an emulator. The webapps are the same
 files on both.
+
+## Licenses
+
+The packages of the operating system have their own licenses, some of them the GPL, the JDK is under the
+GPL 2 with the Classpath Exception, uPortal is under Apache 2.0, and the other libraries and portlets have
+their own licenses.
