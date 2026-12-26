@@ -305,7 +305,7 @@ task tomcatStart() {
             logger.lifecycle('Tomcat has finished loading webapps, local uPortal server is live')
         } else {
             logger.lifecycle("Tomcat has finished loading webapps, but ${uPortalUrl} answered " +
-                    "${status < 0 ? 'nothing' : status}: uPortal is not deployed or did not start " +
+                    "${status}: uPortal is not deployed or did not start " +
                     "(see the logs in ${serverHome}/logs)")
         }
     }
@@ -338,32 +338,18 @@ task tomcatStop() {
 
         String serverHome = rootProject.ext['buildProperties'].getProperty('server.home')
         List<ProcessHandle> processes = TomcatProcess.find(file(rootProject.ext['buildProperties'].getProperty('server.base')))
-        logger.lifecycle("Stopping Tomcat servlet container in ${serverHome}")
-        String executable = isWindows ? 'cmd' : './shutdown.sh'
-        ant.exec(dir: "${serverHome}/bin", executable: executable, spawn: true) {
-            if (isWindows) {
-                arg(value: '/c')
-                arg(value: 'shutdown.bat')
-            }
+        if (!processes) {
+            throw new GradleException("Something answers on port ${tomcatHttpPort}, but it isn't this checkout's Tomcat, " +
+                    'or it belongs to another user:  stop it yourself')
         }
+        logger.lifecycle("Stopping Tomcat servlet container in ${serverHome}")
         /*
          * The port closes at once, and Tomcat then finishes the running requests (up to 20 s, see
          * gracefulStopAwaitMillis in etc/tomcat/conf/server.xml) and stops the webapps.  What
-         * follows a stop, such as dataInit, a deploy or a start, needs it gone.
+         * follows a stop, such as dataInit, a deploy or a start, needs it gone, so the task fails
+         * when it isn't.
          */
-        if (processes) {
-            if (!TomcatProcess.awaitExit(processes, Duration.ofSeconds(60))) {
-                logger.warn("Tomcat still runs 60 seconds after the stop, process ${processes*.pid().join(', ')}")
-            }
-            return
-        }
-        // Where the process can't be found, as on Windows.  Not otherwise:  each of these requests
-        // leaves an open connection, for which Tomcat waits
-        ant.waitfor() {
-            not() {
-                http(url: "http://localhost:${tomcatHttpPort}/uPortal", followRedirects: false)
-            }
-        }
+        TomcatProcess.stop(processes, file("${serverHome}/conf/server.xml"), Duration.ofMinutes(3), Duration.ofSeconds(60))
     }
 }
 
