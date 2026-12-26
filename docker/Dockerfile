@@ -16,7 +16,7 @@ EXPOSE 8080
 
 # Execute a container based on this image by starting Tomcat in the foreground.  On SIGTERM it closes
 # its port and finishes the running requests, for up to 20 seconds.  `docker stop` kills it after 10
-# unless you pass `--time 30` (docs/faster-setup.md, "Stop")
+# unless you pass `-t 30` (docs/faster-setup.md, "Stop")
 ENTRYPOINT ["tomcat/bin/catalina.sh", "run"]
 
 # The container is healthy if Tomcat can serve the health check page within 3 seconds
