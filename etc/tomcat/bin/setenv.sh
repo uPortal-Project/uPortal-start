@@ -49,9 +49,6 @@ if [ $? -eq 1 ]
 then
     CATALINA_OPTS="$CATALINA_OPTS -Xms64m"
 fi
- 
-echo $CATALINA_OPTS | grep -e '-Xmx'
-if [ $? -eq 1 ]
-then
-    CATALINA_OPTS="$CATALINA_OPTS -Xmx512m"
-fi
+
+# Without -Xmx the JVM takes a quarter of the memory of the machine or container for the heap.  To choose
+# another part of it, set -XX:MaxRAMPercentage, as docker/Dockerfile does

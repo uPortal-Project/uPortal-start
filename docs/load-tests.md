@@ -17,8 +17,9 @@ together for 3 minutes:
 | `portlet` | 2 | logged in once, then a maximised portlet (`p/what-is-uportal/max/render.uP`), 1 s |
 
 The users are the four quickstart accounts. That is about 10 concurrent users, which one GitHub
-runner (4 vCPUs, 16 GB) sustains with k6, Tomcat (512 MB heap, the uPortal-start default) and
-PostgreSQL 18 on the same machine. `SCALE` multiplies the user counts, `DURATION` sets the length.
+runner (4 vCPUs, 16 GB) sustains with k6, Tomcat and PostgreSQL 18 on the same machine. `SCALE`
+multiplies the user counts, `DURATION` sets the length. The baseline was measured with `-Xmx512m`. The
+default is now a quarter of the memory.
 
 ## Baseline and tolerance
 
