@@ -4,6 +4,10 @@ name: Docker images
 # (tests/docker/check-images.sh): a user signs in to the portal image and to the demo image, and the
 # CLI image exports and imports a portlet definition. It never pushes an image.
 #
+# Nightly and by hand, it also checks the database dumps that can take the place of dataInit
+# (etc/db/dump.sh), for each database, and adds and removes instances of the portal image on
+# Kubernetes while people use it (tests/scaling/scale.sh).
+#
 # Runs nightly, by hand, and when a push to the integration branch or a staging branch changes a
 # file that decides how the images are built. A topic branch starts it by hand (MOD-D64). The data
 # and the overlays' other files are in the images too, but they change often, and Integration tests
@@ -29,6 +33,7 @@ on:
       - '.dockerignore'
       - 'docker/Dockerfile*'
       - 'etc/docker/**'
+      - 'etc/db/**'
       - 'etc/tomcat/**'
       - 'gradle/tasks/*.gradle'
       - 'gradle/wrapper/**'
@@ -279,6 +284,9 @@ jobs:
       # Leaves HSQLDB running, which the portal image and the CLI image use
       - name: Initialize portal
         run: ./gradlew portalInit
+      # The demo image takes the dump along
+      - name: Dump the demo database
+        run: etc/db/dump.sh init hsqldb
       - name: Build the images
         run: ./gradlew dockerBuildImages
       - name: Check the images
@@ -292,3 +300,150 @@ jobs:
         with:
           name: docker-images
           path: build/docker-images/
+
+  # A database loaded from a dump (etc/db/dump.sh) is the same as one that dataInit filled
+  dumps:
+    name: "Database dump: ${{ matrix.vendor }}"
+    needs: uportal
+    if: ${{ github.event_name != 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - vendor: hsqldb
+            database: hsqldb
+          - vendor: postgres-18
+            database: postgresql
+          - vendor: mariadb-12.3
+            database: mariadb
+          - vendor: mysql-9.7
+            database: mysql
+          - vendor: sqlserver-2025
+            database: sqlserver
+          - vendor: oracle-23
+            database: oracle
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the uPortal build
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ needs.uportal.outputs.artifact }}
+          path: ~/.m2/repository/org/jasig/portal
+      - name: Bootstrap gradle.properties for the uPortal build
+        env:
+          UPORTAL_VERSION: ${{ needs.uportal.outputs.version }}
+        run: |
+          cp gradle.properties.example gradle.properties
+          sed -i "s/^uPortalVersion=.*/uPortalVersion=$UPORTAL_VERSION/" gradle.properties
+          grep '^uPortalVersion=' gradle.properties
+      - name: Setup Java
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          # Runs the portal (JAVA_HOME) and the Gradle daemon
+          java-version: 21
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+          cache-read-only: ${{ env.GRADLE_CACHE_READ_ONLY_SHARED }}
+      # Google's mirror of Maven Central in front of Maven Central, for every Gradle build of the
+      # job (prototype only); the repository variable CENTRAL_MIRROR=off turns it off
+      - name: Use the Maven Central mirror
+        shell: bash
+        env:
+          CENTRAL_MIRROR: ${{ vars.CENTRAL_MIRROR }}
+        run: .github/scripts/central-mirror.sh
+      # Topic and staging branches read the integration branch's Gradle home and save no cache
+      - name: Seed the Gradle home
+        uses: ./.github/actions/gradle-seed # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
+      - name: Point Gradle at the JDK 21 for its daemon
+        run: |
+          gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$gradle_user_home"
+          echo "org.gradle.java.installations.fromEnv=JAVA_HOME_21_X64" >> "$gradle_user_home/gradle.properties"
+      - name: Fill a database, save a dump, load it and compare
+        env:
+          VENDOR: ${{ matrix.vendor }}
+          DATABASE: ${{ matrix.database }}
+        run: tests/db/dump-check.sh "$VENDOR" "$DATABASE"
+      - name: Upload the logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: db-dump-${{ matrix.vendor }}
+          path: |
+            build/db-dump/
+            !build/db-dump/*/dumps/
+
+  # Adds and removes instances on Kubernetes while people use the portal
+  scaling:
+    name: "Scaling on Kubernetes"
+    needs: uportal
+    if: ${{ github.event_name != 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the uPortal build
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ needs.uportal.outputs.artifact }}
+          path: ~/.m2/repository/org/jasig/portal
+      - name: Bootstrap gradle.properties for the uPortal build
+        env:
+          UPORTAL_VERSION: ${{ needs.uportal.outputs.version }}
+        run: |
+          cp gradle.properties.example gradle.properties
+          sed -i "s/^uPortalVersion=.*/uPortalVersion=$UPORTAL_VERSION/" gradle.properties
+          grep '^uPortalVersion=' gradle.properties
+      - name: Setup Java
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          # Runs the portal (JAVA_HOME) and the Gradle daemon
+          java-version: 21
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+          cache-read-only: ${{ env.GRADLE_CACHE_READ_ONLY_SHARED }}
+      # Google's mirror of Maven Central in front of Maven Central, for every Gradle build of the
+      # job (prototype only); the repository variable CENTRAL_MIRROR=off turns it off
+      - name: Use the Maven Central mirror
+        shell: bash
+        env:
+          CENTRAL_MIRROR: ${{ vars.CENTRAL_MIRROR }}
+        run: .github/scripts/central-mirror.sh
+      # Topic and staging branches read the integration branch's Gradle home and save no cache
+      - name: Seed the Gradle home
+        uses: ./.github/actions/gradle-seed # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
+      - name: Point Gradle at the JDK 21 for its daemon
+        run: |
+          gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$gradle_user_home"
+          echo "org.gradle.java.installations.fromEnv=JAVA_HOME_21_X64" >> "$gradle_user_home/gradle.properties"
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Deploy uPortal for PostgreSQL
+        run: ./gradlew -PdbVendor=postgres-18 tomcatInstall tomcatDeploy
+      - name: Scale out and in under load
+        run: tests/scaling/scale.sh
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scaling
+          path: |
+            build/scaling/
+            !build/scaling/settings/
