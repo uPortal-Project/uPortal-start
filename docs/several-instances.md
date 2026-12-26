@@ -86,6 +86,8 @@ beside the heap (`docs/docker-images.md`).
 
 * **Set a limit for each instance.** Without one, each takes up to half of the machine for its heap, and
   three instances want more than there is.
+* **2 GB leaves little room.** An instance used 1.76 GB of it after some minutes with 12 people. A
+  container that goes over its limit is killed. In production, start with 3 or 4 GB and watch what it uses.
 * A bigger limit gives a bigger heap without another setting. `-Xmx` in `CATALINA_OPTS` takes precedence
   over it.
 * When the heap is nearly full, the JVM spends its processors on cleaning up. Pages get slow, and so do the
