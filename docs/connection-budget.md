@@ -6,14 +6,13 @@ their sum is larger than the database server allows, the application that asks l
 many clients" (PostgreSQL) or "Too many connections" (MySQL, MariaDB) and fails to start or to
 serve a request (MOD-I190).
 
-**Under load the portal needs more connections than PostgreSQL's default `max_connections` of
-100.** With 16 people using the portal at once, the default pools opened 127 connections. Set
-`max_connections` to at least 150 for a portal on PostgreSQL, or size it from your own peak as
-described below.
+**The pools can still open more connections than PostgreSQL's default `max_connections` of 100.**
+With 16 people using the portal at once they opened 48. Set `max_connections` to at least 150 for a
+portal on PostgreSQL, or size it from your own peak as described below.
 
-Why so many: each page keeps a database connection open while its portlets render, and each
-portlet render takes another. uPortal can keep fewer connections open per page (MOD-I240 to MOD-I249);
-uPortal-start will set a connection budget once it does.
+Before landing 56 the same load opened 84, and 127 in an older measurement. Each page kept a database
+connection while its portlets rendered, and took more for its own reads. A page now gives its connection
+back after each read or transaction (MOD-I244).
 
 ## What uses connections
 
@@ -55,6 +54,22 @@ After a burst of requests a pool keeps its connections open for a few minutes, s
 steady load holds close to its peak.
 
 ## Measured use
+
+Since a page gives its connection back between reads, a small pool is enough. Both columns are from
+the same database on PostgreSQL 18 and a machine with 4 cores, with 16 people for four minutes:
+
+| | Before | Now |
+| --- | ---: | ---: |
+| Connections of `PortalDb` that one page uses at once | 3 | 1 |
+| `PortalDb` connections in use at once, with `maxActive` 30 | 25 | 12 |
+| Most connections at once, with the default pools | 84 | 48 |
+| Median response with `maxActive` 30 (ms) | 390 | 346 |
+
+When 60 people who had never signed in came at once and `maxActive` was 10, none of them could sign in
+before, and all of them can now. uPortal's `docs/developer/modernization/notes/connection-holding.md`
+has the details.
+
+### Before the change
 
 Under load, measured with the G-index driver (`tests/db/gindex`, docs/g-index.md): 16 people
 browsing and signing in at once for four minutes, on PostgreSQL 18 with `max_connections=300` so
