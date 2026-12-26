@@ -3,12 +3,11 @@ package org.apereo.portal.start.tomcat;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Enumeration;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -16,31 +15,23 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
-import java.util.zip.ZipInputStream;
 
 /**
- * The jars that Tomcat leaves out of its scan of a webapp's libraries ({@code jarsToSkip} in
- * {@code etc/tomcat/conf/catalina.properties}), and a check that they hold nothing the scan looks
- * for. At every start Tomcat reads each class of the other jars, to find annotations such as
+ * The jars that Tomcat leaves out of its scan of a webapp's libraries ({@code jarsToSkip} in {@code
+ * etc/tomcat/conf/catalina.properties}), and a check that they hold nothing the scan looks for. At
+ * every start Tomcat reads each class of the other jars, to find annotations such as
  * {@code @WebServlet} and the classes that a {@code ServletContainerInitializer} asks for.
  */
 public final class JarScanSkips {
 
     private static final String PREFIX = "tomcat.util.scan.StandardJarScanFilter.";
-    private static final String LIB = "WEB-INF/lib/";
 
-    /**
-     * What makes Tomcat or Spring's {@code ServletContainerInitializer} pick up a class: the
-     * servlet and WebSocket annotations, and the types that a webapp's initializers and endpoints
-     * extend. Class files hold these names as they are, in {@code javax} or {@code jakarta}. Types
-     * that another initializer asks for with {@code @HandlesTypes}, such as Jersey's, aren't here.
-     */
-    private static final Pattern FOUND_BY_SCAN =
-            Pattern.compile(
-                    "L(javax|jakarta)/servlet/annotation/Web(Servlet|Filter|Listener);"
-                            + "|L(javax|jakarta)/websocket/server/ServerEndpoint;"
-                            + "|(javax|jakarta)/websocket/(Endpoint|server/ServerApplicationConfig)(?![\\w$])"
-                            + "|org/springframework/[\\w/]*(WebApplication|HttpSessionApplication|Dispatcher|DispatcherServlet|Servlet|ContextLoader)Initializer(?![\\w$])");
+    /** The annotations that Tomcat itself looks for, without {@code javax} or {@code jakarta}. */
+    private static final Set<String> SERVLET_ANNOTATIONS =
+            Set.of(
+                    "/servlet/annotation/WebServlet",
+                    "/servlet/annotation/WebFilter",
+                    "/servlet/annotation/WebListener");
 
     private final List<Pattern> skip;
     private final List<Pattern> scan;
@@ -97,10 +88,11 @@ public final class JarScanSkips {
     /**
      * Fails when Tomcat would miss something in the WAR, with the committed list or with the one of
      * the installed Tomcat. A change of the committed list reaches that Tomcat only through
-     * tomcatConfig. One of the two files can be missing: a checkout may have no Tomcat, and an image
-     * with the data tools may have only what is installed.
+     * tomcatConfig. One of the two files can be missing: a checkout may have no Tomcat, and an
+     * image with the data tools may have only what is installed.
      */
     public static void check(File war, File committed, File installed) throws IOException {
+        final File tomcatLib = new File(installed.getParentFile().getParentFile(), "lib");
         if (!committed.isFile()) {
             if (!installed.isFile()) {
                 throw new IllegalStateException(
@@ -108,22 +100,25 @@ public final class JarScanSkips {
                                 + committed
                                 + " nor "
                                 + installed
-                                + " exists, so the check can't tell which jars Tomcat skips. Restore"
-                                + " the first one, or copy it into your image.");
+                                + " exists, so the check can't tell which jars Tomcat skips."
+                                + " Restore the first one, or copy it into your image.");
             }
-            fail(read(installed).problems(war), war, "Add each jar to jarsToScan in " + installed);
+            fail(
+                    read(installed).problems(war, tomcatLib),
+                    war,
+                    "Add each jar to jarsToScan in " + installed);
             return;
         }
         final JarScanSkips list = read(committed);
         fail(
-                list.problems(war),
+                list.problems(war, tomcatLib),
                 war,
                 "Add each jar to jarsToScan in " + committed + ", and run ./gradlew tomcatConfig");
         if (installed.isFile()) {
             final JarScanSkips installedList = read(installed);
             if (!installedList.hasSamePatternsAs(list)) {
                 fail(
-                        installedList.problems(war),
+                        installedList.problems(war, tomcatLib),
                         war,
                         "The list in "
                                 + committed
@@ -152,26 +147,19 @@ public final class JarScanSkips {
     }
 
     /**
-     * What Tomcat would miss in this WAR, one line for each skipped jar and kind of find. Empty
+     * What Tomcat would miss in this WAR, one line for each skipped jar that has something. Empty
      * when the list is right for the WAR.
+     *
+     * @param tomcatLib the lib directory of the installed Tomcat, which may not exist
      */
-    public List<String> problems(File war) throws IOException {
+    public List<String> problems(File war, File tomcatLib) throws IOException {
         final List<String> problems = new ArrayList<>();
-        try (ZipFile zip = new ZipFile(war)) {
-            final Enumeration<? extends ZipEntry> entries = zip.entries();
-            while (entries.hasMoreElements()) {
-                final ZipEntry entry = entries.nextElement();
-                final String path = entry.getName();
-                if (!path.startsWith(LIB) || !path.endsWith(".jar")) {
-                    continue;
-                }
-                final String jarName = path.substring(LIB.length());
-                if (skips(jarName)) {
-                    try (InputStream in = zip.getInputStream(entry)) {
-                        final String find = firstFind(in);
-                        if (find != null) {
-                            problems.add(jarName + ": " + find);
-                        }
+        try (WebappLibraries webapp = new WebappLibraries(war, tomcatLib)) {
+            for (Map.Entry<String, ZipFile> library : webapp.libraries().entrySet()) {
+                if (skips(library.getKey())) {
+                    final String find = firstFind(library.getValue(), webapp);
+                    if (find != null) {
+                        problems.add(library.getKey() + ": " + find);
                     }
                 }
             }
@@ -181,29 +169,35 @@ public final class JarScanSkips {
     }
 
     /** The first thing in the jar that Tomcat's scan would use, or null. */
-    private static String firstFind(InputStream jar) throws IOException {
-        final ZipInputStream in = new ZipInputStream(jar);
-        ZipEntry entry;
-        while ((entry = in.getNextEntry()) != null) {
+    private static String firstFind(ZipFile jar, WebappLibraries webapp) throws IOException {
+        for (ZipEntry entry : Collections.list(jar.entries())) {
             final String name = entry.getName();
             if (name.equals("META-INF/web-fragment.xml")
                     || name.startsWith("META-INF/resources/") && !entry.isDirectory()
                     || name.startsWith("META-INF/") && name.endsWith(".tld")) {
                 return name;
             }
-            if (name.endsWith(".class")
-                    && isFoundByScan(new String(in.readAllBytes(), StandardCharsets.ISO_8859_1))) {
-                return name;
+            if (name.endsWith(".class")) {
+                final ClassSummary found;
+                try (InputStream in = jar.getInputStream(entry)) {
+                    found = ClassSummary.read(in.readAllBytes());
+                } catch (ClassSummary.UnreadableException e) {
+                    // Tomcat can't read it either, and goes on. icu4j 2.6.1 has such a class
+                    continue;
+                }
+                if (found.classAnnotations().stream().anyMatch(JarScanSkips::isForTomcat)) {
+                    return name;
+                }
+                final String initializer = webapp.initializerFor(found);
+                if (initializer != null) {
+                    return name + ", for " + initializer;
+                }
             }
         }
         return null;
     }
 
-    /** The pattern alone takes three times as long: the plain searches rule out nearly all classes. */
-    private static boolean isFoundByScan(String classFile) {
-        return (classFile.contains("/servlet/annotation/Web")
-                        || classFile.contains("/websocket/")
-                        || classFile.contains("Initializer"))
-                && FOUND_BY_SCAN.matcher(classFile).find();
+    private static boolean isForTomcat(String annotation) {
+        return SERVLET_ANNOTATIONS.contains(annotation.replaceFirst("^(javax|jakarta)", ""));
     }
 }

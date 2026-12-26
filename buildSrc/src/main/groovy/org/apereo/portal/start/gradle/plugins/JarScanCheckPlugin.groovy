@@ -24,11 +24,14 @@ class JarScanCheckPlugin implements Plugin<Project> {
     void apply(Project project) {
         def check = project.tasks.register('jarScanCheck', JarScanCheckTask) {
             group = 'Verification'
-            description = 'Fails when a jar that Tomcat\'s scan skips has a servlet, WebSocket or Spring class, tag library or page for it'
+            description = 'Fails when a jar that Tomcat\'s scan skips has a class, tag library or page for it'
             war.set(project.tasks.named('war', War).flatMap { it.archiveFile })
             catalinaProperties.from(project.rootProject.file('etc/tomcat/conf/catalina.properties'))
             installedProperties.from(project.provider { installedProperties(project) })
-            // They write the installed file
+            tomcatLibraries.from(project.provider {
+                project.fileTree(new File(installedProperties(project).parentFile.parentFile, 'lib')) { include '*.jar' }
+            })
+            // They write the installed files
             mustRunAfter project.rootProject.tasks.tomcatInstall, project.rootProject.tasks.tomcatConfig
             report.set(project.layout.buildDirectory.file('reports/jar-scan.txt'))
         }
@@ -57,6 +60,11 @@ abstract class JarScanCheckTask extends DefaultTask {
     @InputFiles
     @PathSensitive(PathSensitivity.NONE)
     abstract ConfigurableFileCollection getInstalledProperties()
+
+    /** The jars of the installed Tomcat, which can have initializers of their own. */
+    @InputFiles
+    @PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract ConfigurableFileCollection getTomcatLibraries()
 
     @OutputFile
     abstract RegularFileProperty getReport()

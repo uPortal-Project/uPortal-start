@@ -82,10 +82,18 @@ library. `check`, `tomcatDeploy` and `deployPortletApp` run it. Add the jar that
 into the installed Tomcat. The check reads that copy too, and says so when it is the one that is
 wrong.
 
-The check knows servlet and WebSocket annotations, WebSocket endpoints, Spring's initializers, web
-fragments, tag libraries and pages in `META-INF/resources`. It doesn't know the classes that another
-initializer asks for with `@HandlesTypes`, such as the resources of Jersey. If your webapp has such an
-initializer, look for those classes in the jars on the list yourself.
+The check knows what Tomcat looks for: servlet annotations, web fragments, tag libraries, pages in
+`META-INF/resources`, and the classes that a `ServletContainerInitializer` asks for with
+`@HandlesTypes`. It reads the initializers of the webapp's jars and of the installed Tomcat, so it also
+finds the classes for Spring, WebSocket, Jersey or an initializer of your own. As Tomcat does, it
+follows the supertypes of a class through all jars.
+
+It can't tell in a few cases:
+
+* A supertype is only in Tomcat's `lib`, and no Tomcat is installed yet. `tomcatDeploy` runs after
+  `tomcatInstall`, so the check knows it then.
+* Your code adds an initializer itself and doesn't name it in `META-INF/services`.
+* A class file has a kind of constant that the check doesn't know. No Java version up to 25 has one.
 
 ### When you upgrade
 
