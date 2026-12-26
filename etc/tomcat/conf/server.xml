@@ -53,11 +53,11 @@
        Documentation at /docs/config/service.html
    -->
   <!-- When Tomcat stops, it closes its port at once and then waits up to 20 s until all connections
-       are closed, so that running requests get their answers.  Without gracefulStopAwaitMillis it cuts
-       them after 2 s.  It works only for a Connector with bindOnInit="false".  Meanwhile each
-       connection that is open already can bring one more request.  Whatever stops Tomcat has to wait
-       longer than that before it kills the process:  see "Stop" in uPortal-start's
-       docs/faster-setup.md. -->
+       are closed, so that running requests get their answers.  Without gracefulStopAwaitMillis it
+       cuts them after 2 s.  It works only for a Connector with bindOnInit="false".  Meanwhile an
+       HTTP/1.1 connection that is open already can bring one more request, and an AJP connection
+       any number.  Whatever stops Tomcat has to wait longer than that before it kills the process:
+       see "Stop" in uPortal-start's docs/faster-setup.md. -->
   <Service name="Catalina" gracefulStopAwaitMillis="20000">
 
     <!--The connectors can use a shared executor, you can define one or more named thread pools-->

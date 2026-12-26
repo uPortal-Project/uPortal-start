@@ -40,8 +40,9 @@ have up to 20 s to finish. Then the portal stops, which takes about 2 to 5 s mor
 with `bindOnInit="false"` on the `Connector`, so set that on a connector that you add.
 
 **Take the server out of the load balancer first,** and send SIGTERM when the balancer has stopped using
-it. A connection that the balancer keeps open can still bring one more request. Tomcat answers it and
-closes the connection. A request that still runs about 2 s after the 20 s is cut.
+it. An HTTP/1.1 connection that the balancer keeps open can still bring one more request. Tomcat answers
+it and closes the connection. An AJP connection isn't closed: it brings requests during the whole 20 s,
+so the stop always takes that long while a proxy uses it. A request that still runs about 2 s after the 20 s is cut.
 
 **Allow at least 30 s before the process is killed.** After a kill, running requests get no answer.
 
@@ -60,8 +61,9 @@ closes the connection. A request that still runs about 2 s after the 20 s is cut
   sleeps for 5 s gives the first a head start. Add its time to `terminationGracePeriodSeconds`.
 * A user who isn't signed in on the other servers has to sign in again, unless the sessions are in
   Redis.
-* `./gradlew tomcatStop` waits until Tomcat has ended, and fails if it still runs after 60 s. If Tomcat
-  is still starting, the task stops it when it has started.
+* `./gradlew tomcatStop` waits until Tomcat has ended. It fails if Tomcat still runs 40 s after its wait
+  for requests, so after 60 s with our `server.xml`. If Tomcat is still starting, the task stops it when
+  it has started, and fails if that takes more than 3 minutes.
 * Tomcat opens its port only when every webapp has started. Until then a connection is refused, and
   before it waited. If another process has the port, `catalina.out` says so only then.
 * If you run Tomcat with `jsvc` on a port below 1024, take `bindOnInit="false"` out, because Tomcat then
