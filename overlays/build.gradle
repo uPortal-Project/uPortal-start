@@ -156,6 +156,12 @@ subprojects {
     apply plugin: org.apereo.portal.start.gradle.plugins.RemovedApiScanPlugin
 
     /*
+     * Fail the build (check, tomcatDeploy) when Tomcat's scan skips a jar that it needs to read;
+     * etc/tomcat/conf/catalina.properties has the list.
+     */
+    apply plugin: org.apereo.portal.start.gradle.plugins.JarScanCheckPlugin
+
+    /*
      * For a uPortal on jakarta.servlet, 'jakartaWar' transforms the WAR from javax to jakarta
      * (ADR 0011) into build/jakarta, with a report in build/reports/jakarta-transform.txt, and
      * 'tomcatDeploy' deploys that WAR.  Not for the uPortal overlay, which moves to jakarta in its
