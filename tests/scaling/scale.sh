@@ -6,10 +6,10 @@
 #   tests/scaling/scale.sh [--keep] [--no-build] [--users <n>] [--fault no-warm-up|no-pre-stop]
 #
 # It starts a one-node Kubernetes (k3s) in Docker, with PostgreSQL and Valkey next to it, puts the
-# deployed Tomcat of this checkout into the image of docker/Dockerfile, readable for every user, and
-# applies docs/scaling/kubernetes.yaml. It changes the name of the image. So that three instances fit
-# on one machine, it also asks for fewer processors and less memory and sets a smaller heap. And it
-# leaves the autoscaler out, because the test sets the number of instances. Then signed-in users
+# deployed Tomcat of this checkout into the image of docker/Dockerfile, and applies
+# docs/scaling/kubernetes.yaml. It changes the name of the image. So that three instances fit on one
+# machine, it also asks for fewer processors and less memory. And it leaves the autoscaler out,
+# because the test sets the number of instances. Then signed-in users
 # (load.mjs) browse while the test
 #
 #   1. goes from 1 instance to 3,
@@ -122,13 +122,6 @@ start_services() {
     etc/db/dump.sh init postgresql scaling-postgres -- -PdbVendor=postgres-18 | tail -n 1
 }
 
-build_image() {
-    # The user of the instances has to be able to read Tomcat's files
-    sed 's/^COPY .gradle\/tomcat tomcat/COPY --chmod=u=rwX,go=rX .gradle\/tomcat tomcat/' docker/Dockerfile > "$OUT/Dockerfile"
-    grep -q -- --chmod "$OUT/Dockerfile" || fail "docker/Dockerfile changed, and the test with it has to"
-    docker build -q -f "$OUT/Dockerfile" -t "$PORTAL_IMAGE" . > /dev/null
-}
-
 start_kubernetes() {
     bring "$K3S_IMAGE"
     docker run -d --name scaling-k3s --privileged --network "$NETWORK" -p "127.0.0.1:$PORT:80" \
@@ -173,7 +166,6 @@ deploy() {
     # The autoscaler would work against the test, which sets the number of instances itself
     sed -e "s#image: registry.example.edu/uportal:.*#image: $PORTAL_IMAGE#" \
         -e 's#requests: {cpu: "1", memory: 2Gi}#requests: {cpu: 250m, memory: 1Gi}#' \
-        -e 's#-Xms1g -Xmx1g#-Xms512m -Xmx768m#' \
         -e '/^# Needs the metrics server/,$d' docs/scaling/kubernetes.yaml > "$manifest"
     grep -q "image: $PORTAL_IMAGE" "$manifest" && grep -q 'cpu: 250m' "$manifest" &&
         ! grep -q "kind: HorizontalPodAutoscaler" "$manifest" || fail "docs/scaling/kubernetes.yaml changed, and the test with it has to"
@@ -241,7 +233,7 @@ mkdir -p "$OUT"
 grep -q '^hibernate.connection.driver_class=org.postgresql.Driver' .gradle/tomcat/portal/global.properties ||
     fail "the deployed Tomcat isn't for PostgreSQL:  ./gradlew -PdbVendor=postgres-18 tomcatInstall tomcatDeploy"
 start_services
-if [ "$BUILD" = true ]; then build_image; fi
+if [ "$BUILD" = true ]; then docker build -q -f docker/Dockerfile -t "$PORTAL_IMAGE" . > /dev/null; fi
 start_kubernetes
 settings
 deploy
