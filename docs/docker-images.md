@@ -72,8 +72,7 @@ error in its place, so take the portlet out of your data too.
 Build your own portal and CLI images, with your overlays, your portlets and your settings, and put them
 into your own registry. uPortal-start has the three Dockerfiles, in `docker/`, and the Gradle tasks.
 
-A demo image to try uPortal out has been published on Docker Hub as `apereo/uportal-demo`. Look there for
-the versions that it has. To try out another one, build the demo image yourself.
+The project publishes only the demo image (see "The demo image" below).
 
 Rebuild at least once a week, and when the scan fails:
 
@@ -97,6 +96,36 @@ default branch. It builds the images, runs `tests/docker/check-images.sh` and sc
 
 An image for both architectures needs a build on each of them, or an emulator. The webapps are the same
 files on both.
+
+## The demo image
+
+`apereo/uportal-demo` on Docker Hub is for trying uPortal out. From 6.0 on, a release publishes it for
+amd64 and arm64. Don't run it in production. Everybody knows its accounts, such as `admin` with the password
+`admin`. Its database is deleted with the container.
+
+```console
+docker run --rm -p 8080:8080 apereo/uportal-demo:6.0.0
+```
+
+It fills its database first, which takes a few minutes. Then open <http://localhost:8080/uPortal>.
+
+A version such as `6.0.0` doesn't change once it is published. `latest` is the highest version.
+
+To check that an image comes from uPortal's own release workflow, run this with the [GitHub CLI][], after
+`gh auth login`:
+
+```console
+gh attestation verify oci://index.docker.io/apereo/uportal-demo:6.0.0 \
+    --repo uPortal-Project/uPortal-start \
+    --signer-workflow uPortal-Project/uPortal-start/.github/workflows/publish-demo-image.yml \
+    --source-ref refs/tags/v6.0.0
+```
+
+It fails if somebody else built the image. It doesn't say that the image has no vulnerability. With
+`--predicate-type https://cyclonedx.org/bom` added, it checks the lists of what is in the image, and
+`--format json` prints them. Versions before 6.0 have no such signature.
+
+[GitHub CLI]: https://cli.github.com/
 
 ## Licenses
 

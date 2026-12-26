@@ -1,0 +1,306 @@
+name: Publish demo image
+#
+# Publishes the demo image as apereo/uportal-demo on Docker Hub, for amd64 and arm64, when a
+# maintainer pushes the tag of a release (v6.0.0). docs/developer/publish-demo-image.md has the steps
+# of a release, and the settings on GitHub and Docker Hub that this file relies on.
+#
+# Every other run is a dry run: it does everything but the push to Docker Hub and the signing, and
+# pushes to a registry inside its own job instead. That is so for a run started by hand, for our
+# staging branches, and in every fork.
+#
+# How the right to push is kept from code that somebody else can change:
+#   * No event of a pull request, an issue or a comment starts this workflow.
+#   * There is no stored password. Docker Hub gives a token for a few minutes to the job in the
+#     environment "docker-hub", and to no other (OpenID Connect). A maintainer has to approve it.
+#   * That job runs nothing from this repository or from the build: no checkout, no Gradle, no cache.
+#     It takes the image from the job before, checks its digest and pushes it.
+#   * The jobs that build have no right but to read the repository. None reads or writes a cache.
+#
+on:
+  push:
+    # Exactly the versions of releases. GitHub ignores the paths below for a tag
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+    branches:
+      # Prototype only (MOD-I74): the integration branch and the staging branches, for dry runs.
+      # Drop them before upstreaming. .github/scripts/branches.test.sh checks this list.
+      - 'feat/uportal-6'
+      - 'staging/landing-*'
+      - 'ccr-43ba0785-hzlrj5'
+      - 'ccr-43ba0785-hzlrj5-landing-*'
+    paths:
+      - '.dockerignore'
+      - 'docker/Dockerfile-cli'
+      - 'docker/Dockerfile-demo'
+      - 'etc/docker/**'
+      - 'tests/docker/**'
+      - '.github/scripts/demo-release.sh'
+      - '.github/scripts/oci-index.sh'
+      - '.github/workflows/publish-demo-image.yml'
+  workflow_dispatch:
+permissions: {}
+defaults:
+  run:
+    # With this name, bash also stops when a command in a pipe fails
+    shell: bash
+concurrency:
+  # Never cancelled: a push to Docker Hub that stops halfway leaves "latest" behind
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Check the tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read # to check out the repository
+    outputs:
+      publish: ${{ steps.release.outputs.publish }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare the tag with uPortalVersion
+        id: release
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REPOSITORY: ${{ github.repository }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: .github/scripts/demo-release.sh | tee -a "$GITHUB_OUTPUT"
+
+  build:
+    name: Build and check (${{ matrix.arch }})
+    needs: release
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read # to check out the repository
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup Java
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: 21
+      # Prototype only: a release resolves from Maven Central itself (.github/scripts/central-mirror.sh)
+      - name: Use the Maven Central mirror
+        if: ${{ github.repository != 'uPortal-Project/uPortal-start' }}
+        env:
+          CENTRAL_MIRROR: ${{ vars.CENTRAL_MIRROR }}
+        run: .github/scripts/central-mirror.sh
+      - name: Assemble the portal
+        run: |
+          mkdir -p ~/.gradle
+          echo "org.gradle.java.installations.fromEnv=JAVA_HOME" >> ~/.gradle/gradle.properties
+          cp gradle.properties.example gradle.properties
+          ./gradlew tomcatInstall tomcatDeploy
+      - name: Build the image
+        run: ./gradlew dockerBuildImageCli dockerBuildImageDemo
+      - name: Check the image
+        run: tests/docker/check-images.sh demo
+      - name: Scan the image
+        run: tests/docker/scan.sh apereo/uportal-demo:latest
+      - name: Save the image and its bill of materials
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          mkdir image sbom
+          tests/docker/scan.sh --sbom "sbom/$ARCH.cdx.json" apereo/uportal-demo:latest
+          docker save -o "image/$ARCH.tar" apereo/uportal-demo:latest
+      - name: Upload the image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: demo-build-${{ matrix.arch }}
+          path: image/
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 1
+      - name: Upload the bill of materials
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: demo-sbom-${{ matrix.arch }}
+          path: sbom/
+          if-no-files-found: error
+          retention-days: 7
+
+  assemble:
+    name: Join the architectures
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read # to check out the repository
+    outputs:
+      digest: ${{ steps.index.outputs.digest }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the images
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: demo-build-*
+          path: images
+          merge-multiple: true
+      - name: Make one image of them
+        id: index
+        run: |
+          digest=$(.github/scripts/oci-index.sh image amd64=images/amd64.tar arm64=images/arm64.tar)
+          echo "digest=$digest" | tee -a "$GITHUB_OUTPUT"
+      - name: Upload the image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: demo-image
+          path: image/
+          if-no-files-found: error
+          compression-level: 0
+          # The approval can take some days
+          retention-days: 7
+
+  # Runs the steps "Check the image" and "Push the image" of the job "publish", with a registry in this
+  # job in place of Docker Hub
+  rehearse:
+    name: Rehearse the push
+    needs: assemble
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read # to check out the repository
+    services:
+      registry:
+        image: registry:3.0.0@sha256:6c5666b861f3505b116bb9aa9b25175e71210414bd010d92035ff64018f9457e
+        ports:
+          - 127.0.0.1:5000:5000
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the image
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: demo-image
+          path: image
+      - name: Rehearse
+        env:
+          DIGEST: ${{ needs.assemble.outputs.digest }}
+        run: .github/scripts/rehearse-demo-push.sh localhost:5000 "$DIGEST"
+
+  publish:
+    name: Publish on Docker Hub
+    needs: [release, assemble, rehearse]
+    # Doesn't rely on demo-release.sh alone, because the tag has its own copy of that script
+    if: >-
+      ${{ github.repository == 'uPortal-Project/uPortal-start' && github.event_name == 'push' &&
+      github.ref_type == 'tag' && needs.release.outputs.publish == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # One release at a time decides what is the latest
+    concurrency:
+      group: publish-demo-image-docker-hub
+      cancel-in-progress: false
+    # A maintainer approves the job. Docker Hub knows it by this name
+    environment:
+      name: docker-hub
+      url: https://hub.docker.com/r/apereo/uportal-demo
+    permissions:
+      id-token: write # to sign in to Docker Hub without a password
+    steps:
+      - name: Download the image
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: demo-image
+          path: image
+      - name: Check the image
+        env:
+          DIGEST: ${{ needs.assemble.outputs.digest }}
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          jq -e --arg digest "$DIGEST" '.manifests | length == 1 and .[0].digest == $digest' image/index.json
+          cd image/blobs/sha256
+          for blob in *; do echo "$blob  $blob"; done | sha256sum --check --strict --quiet
+          test -f "${DIGEST#sha256:}"
+      - name: Sign in to Docker Hub
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          username: apereo
+        env:
+          # Not a secret: it only says which connection to ask. The job fails without it
+          DOCKERHUB_OIDC_CONNECTIONID: ${{ vars.DOCKERHUB_OIDC_CONNECTIONID }}
+          DOCKERHUB_OIDC_EXPIREIN: 1800
+      - name: Push the image
+        env:
+          DIGEST: ${{ needs.assemble.outputs.digest }}
+          IMAGE: docker.io/apereo/uportal-demo
+          TAG: ${{ github.ref_name }}
+          TLS: 'true'
+        run: |
+          [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]
+          version=${BASH_REMATCH[1]}
+          tags=$(skopeo list-tags --tls-verify="$TLS" "docker://$IMAGE" | jq -ce .Tags)
+          if jq -e --arg version "$version" 'index($version)' <<< "$tags" > /dev/null; then
+            # A second run of the job may go on, but a version never changes
+            published=$(skopeo inspect --tls-verify="$TLS" --format '{{.Digest}}' "docker://$IMAGE:$version")
+            if [ "$published" != "$DIGEST" ]; then
+              echo "::error::$IMAGE:$version exists, with the digest $published"
+              exit 1
+            fi
+          else
+            skopeo copy --all --preserve-digests --dest-tls-verify="$TLS" oci:image:image "docker://$IMAGE:$version"
+          fi
+          # "latest" is the highest version, and not the patch of an older one
+          highest=$(jq -r '.[]' <<< "$tags" | { grep -xE '[0-9]+\.[0-9]+\.[0-9]+' || true; cat <<< "$version"; } | sort -V | tail -n 1)
+          if [ "$highest" = "$version" ]; then
+            skopeo copy --all --preserve-digests --dest-tls-verify="$TLS" oci:image:image "docker://$IMAGE:latest"
+          fi
+          test "$(skopeo inspect --tls-verify="$TLS" --format '{{.Digest}}' "docker://$IMAGE:$version")" = "$DIGEST"
+          echo "$IMAGE:$version is $DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Signs what "publish" has pushed. In a job of its own, so that it can't push
+  attest:
+    name: Attest the published image
+    needs: [assemble, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write # to sign with the identity of this workflow
+      attestations: write # to store the attestations
+    steps:
+      - name: Download the bills of materials
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: demo-sbom-*
+          path: sbom
+          merge-multiple: true
+      - name: Attest where the image was built
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: index.docker.io/apereo/uportal-demo
+          subject-digest: ${{ needs.assemble.outputs.digest }}
+      - name: Attest what is in the image for amd64
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: index.docker.io/apereo/uportal-demo
+          subject-digest: ${{ needs.assemble.outputs.digest }}
+          sbom-path: sbom/amd64.cdx.json
+      - name: Attest what is in the image for arm64
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: index.docker.io/apereo/uportal-demo
+          subject-digest: ${{ needs.assemble.outputs.digest }}
+          sbom-path: sbom/arm64.cdx.json

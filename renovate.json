@@ -122,6 +122,13 @@
       "enabled": true
     },
     {
+      "description": "The actions in the jobs that publish and sign the demo image (publish-demo-image.yml). A new version waits a week, so that others notice a bad one first.",
+      "groupName": "publishing actions",
+      "matchManagers": ["github-actions"],
+      "matchPackageNames": ["docker/login-action", "actions/attest"],
+      "minimumReleaseAge": "7 days"
+    },
+    {
       "description": "The Java version of the Docker images (docker/Dockerfile*) is a decision. Only its updates are automatic.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["eclipse-temurin"],

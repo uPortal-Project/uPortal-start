@@ -165,7 +165,7 @@ result "base: the new name at the tip of the old one is HEAD" "0:$(git_in "$WORK
 # lists them itself. CI and Workflow lint run on every kind: every type as '<type>/**', the staging
 # branches and the old names. The slow workflows run on the integration branch and the staging
 # branches alone; a topic branch starts them by hand. Some also run on master.
-SLOW_WORKFLOWS="integration.yml g-index.yml migration-equivalence.yml replay.yml docker-images.yml"
+SLOW_WORKFLOWS="integration.yml g-index.yml migration-equivalence.yml replay.yml docker-images.yml publish-demo-image.yml"
 triggers() {  # triggers <workflow file>: the branches of its push trigger, one per line
     awk '
         /^  push:/ { push = 1; next }
@@ -202,7 +202,7 @@ for workflow in "$WORKFLOWS"/*.yml; do
     fi
     result "push trigger of $(basename "$workflow")" "$(tr '\n' ' ' <<< "$expected")" "$(tr '\n' ' ' <<< "$got")"
 done
-result "slow workflows found" 5 "$slow_checked"
+result "slow workflows found" 6 "$slow_checked"
 result "the staging prefixes" "staging/landing- ccr-43ba0785-hzlrj5-landing-" "$("$SCRIPT" staging | tr '\n' ' ' | sed 's/ $//')"
 cases=$((cases + 1))
 if [ "$checked" -ge 4 ]; then
@@ -221,7 +221,13 @@ for workflow in "$WORKFLOWS"/*.yml; do
     line=$(grep -- 'cancel-in-progress:' "$workflow")
     got=missing
     if [[ "$line" == *"$CANCEL"* ]]; then got=topic-and-staging; fi
-    result "cancel-in-progress of $(basename "$workflow")" topic-and-staging "$got"
+    expected=topic-and-staging
+    # A run that publishes is never cancelled. The jobs of this workflow say so too
+    if [ "$(basename "$workflow")" = publish-demo-image.yml ]; then
+        expected=never
+        if [ "$(sort -u <<< "${line// /}")" = cancel-in-progress:false ]; then got=never; fi
+    fi
+    result "cancel-in-progress of $(basename "$workflow")" "$expected" "$got"
     # and the group keeps the event apart, so a push never cancels a manual or scheduled run
     got=missing
     if grep -A2 -- '^concurrency:' "$workflow" > /dev/null &&

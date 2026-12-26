@@ -22,6 +22,7 @@ the others. The nightly run is the schedule or a manual run with
 | `G-index` | Doesn't run | PostgreSQL 18 at scale 0.01, then the seeded faults | The same | PostgreSQL 18 and MariaDB 12.3 at scale 0.05 |
 | `Migration equivalence` | Doesn't run | One copy, and the export and import | Three copies, and the export and import | A copy from and into every vendor, and the export and import |
 | `HTTP replay` | Doesn't run | The replay against 5.17 | Every push | Not scheduled |
+| `Publish demo image` | Doesn't run | Builds and checks the demo image on amd64 and arm64, and pushes it to a registry inside the job | The same, when the push changes a file of the demo image | Not scheduled |
 | `Docker images` | Doesn't run | Builds the three images and checks them, on amd64 and arm64, and scans their base layers | The same, when the push changes a file that the images are built with (the `paths` of the workflow) | The same |
 
 The `CI` workflow's `commits`, `prose` and `lint` jobs run on every push. `lint` runs
