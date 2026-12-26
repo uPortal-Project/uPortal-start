@@ -8,7 +8,7 @@ ARG uPortalCliTag=latest
 FROM apereo/uportal-cli:$uPortalCliTag
 
 # The behavior of this image is based on a shell script
-COPY etc/docker/demo.sh demo.sh
+COPY --chown=1000:0 etc/docker/demo.sh demo.sh
 
 # The dump of the demo database, if `etc/db/dump.sh init hsqldb` made one.  demo.sh loads it only while
 # it fits the data and the versions in this image
@@ -19,6 +19,9 @@ RUN current=$(etc/db/dump.sh fingerprint hsqldb) && \
 
 # TCP traffic from this image is available on port 8080 (in case the Tomcat instance is started)
 EXPOSE 8080
+
+# A user without rights.  The directories in /home/gradle that Gradle and Tomcat write to belong to it
+USER 1000:1000
 
 # Containers based on this image are expected to invoke the Gradle-based CLI
 ENTRYPOINT ["./demo.sh"]

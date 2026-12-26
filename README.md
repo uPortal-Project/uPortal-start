@@ -424,6 +424,8 @@ intact before invoking any of the `dockerBuildImage<type>` tasks.
 `tests/docker/check-images.sh` starts the images and checks that a user can sign in and that an import
 and an export work.  Its first lines say what it needs.
 
+[docs/docker-images.md](docs/docker-images.md) says how to run the images and how to keep them up to date.
+
 ### How To Run Integration Tests
 uPortal-start comes with integration tests that leverages [Playwright][]. These tests are meant to run out-of-the-box on the quickstart data set of uPortal-start. uPortal should already be running before launching `playwrightRun`. It's encouraged for adopters to add additional tests to meet their specific needs.
 

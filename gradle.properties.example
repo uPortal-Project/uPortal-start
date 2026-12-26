@@ -108,3 +108,5 @@ org.gradle.jvmargs=-Xmx1g -XX:MaxMetaspaceSize=384m
 # (e.g. $ ./gradlew dockerBuildImages -PdockerImageVersion=latest)
 dockerImageBaseName=apereo/uportal
 dockerImageVersion=latest
+# Webapps to leave out of the portal image, separated by spaces (docs/docker-images.md)
+dockerImageWithoutWebapps=

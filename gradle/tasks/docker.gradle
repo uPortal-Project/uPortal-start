@@ -20,6 +20,8 @@ task dockerBuildImageWeb(type: DockerBuildImage) {
     mustRunAfter allprojects.collect { it.tasks.matching { it.name.equals('tomcatDeploy') } }
 
     dockerFile = file('docker/Dockerfile')
+    buildArgs = [ 'uPortalVersion': uPortalVersion,
+                  'withoutWebapps': findProperty('dockerImageWithoutWebapps') ?: '' ]
     inputDir = rootProject.projectDir
     images.add("${dockerImageBaseName}:${dockerImageVersion}")
 
@@ -53,6 +55,11 @@ task dockerBuildImageDemo(type: DockerBuildImage) {
     inputDir = rootProject.projectDir
     images.add("${dockerImageBaseName}-demo:${dockerImageVersion}")
 
+}
+
+tasks.withType(DockerBuildImage).configureEach {
+    // Docker keeps the layer with the operating system's updates.  -PdockerNoCache takes them again
+    noCache = project.hasProperty('dockerNoCache')
 }
 
 task dockerBuildImages {
