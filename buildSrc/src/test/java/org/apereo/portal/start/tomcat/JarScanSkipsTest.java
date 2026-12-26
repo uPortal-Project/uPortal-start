@@ -162,6 +162,32 @@ class JarScanSkipsTest {
         JarScanSkips.check(war, scanning.toFile(), dir.resolve("no-tomcat").toFile());
     }
 
+    /** As in an image with the data tools, which has a Tomcat and not the whole checkout. */
+    @Test
+    void checksTheInstalledListAloneWhereTheCommittedOneIsMissing() throws IOException {
+        problems("guava-1.jar", "META-INF/our.tld", new byte[] {1});
+        final File war = dir.resolve("test.war").toFile();
+        final File missing = dir.resolve("etc/catalina.properties").toFile();
+        final File installed = dir.resolve("catalina.properties").toFile();
+
+        final String message =
+                assertThrows(
+                                IllegalStateException.class,
+                                () -> JarScanSkips.check(war, missing, installed))
+                        .getMessage();
+        assertTrue(message.contains("jarsToScan in " + installed), message);
+
+        problems("guava-1.jar", "META-INF/our.txt", new byte[] {1});
+        JarScanSkips.check(war, missing, installed);
+
+        final String neither =
+                assertThrows(
+                                IllegalStateException.class,
+                                () -> JarScanSkips.check(war, missing, missing))
+                        .getMessage();
+        assertTrue(neither.contains("copy it into your image"), neither);
+    }
+
     @Test
     void ignoresWhatTomcatScans() throws IOException {
         assertEquals(

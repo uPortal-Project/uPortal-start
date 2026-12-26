@@ -24,6 +24,9 @@ COPY gradle.properties gradle.properties
 COPY gradle.properties.example gradle.properties.example
 COPY settings.gradle settings.gradle
 
+# jarScanCheck, a part of tomcatDeploy and so of dataInit, reads the jars that Tomcat skips
+COPY etc/tomcat/conf/catalina.properties etc/tomcat/conf/catalina.properties
+
 # We need the data sets
 COPY data data
 

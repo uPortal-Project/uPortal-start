@@ -26,7 +26,7 @@ class JarScanCheckPlugin implements Plugin<Project> {
             group = 'Verification'
             description = 'Fails when a jar that Tomcat\'s scan skips has a servlet, WebSocket or Spring class, tag library or page for it'
             war.set(project.tasks.named('war', War).flatMap { it.archiveFile })
-            catalinaProperties.set(project.rootProject.file('etc/tomcat/conf/catalina.properties'))
+            catalinaProperties.from(project.rootProject.file('etc/tomcat/conf/catalina.properties'))
             installedProperties.from(project.provider { installedProperties(project) })
             // They write the installed file
             mustRunAfter project.rootProject.tasks.tomcatInstall, project.rootProject.tasks.tomcatConfig
@@ -48,9 +48,10 @@ abstract class JarScanCheckTask extends DefaultTask {
     @PathSensitive(PathSensitivity.NONE)
     abstract RegularFileProperty getWar()
 
-    @InputFile
+    /** The file of the checkout.  An image with the data tools can lack it. */
+    @InputFiles
     @PathSensitive(PathSensitivity.NONE)
-    abstract RegularFileProperty getCatalinaProperties()
+    abstract ConfigurableFileCollection getCatalinaProperties()
 
     /** The file of the installed Tomcat, if there is one. */
     @InputFiles
@@ -63,7 +64,7 @@ abstract class JarScanCheckTask extends DefaultTask {
     @TaskAction
     void check() {
         File file = war.get().asFile
-        JarScanSkips.check(file, catalinaProperties.get().asFile, installedProperties.singleFile)
+        JarScanSkips.check(file, catalinaProperties.singleFile, installedProperties.singleFile)
         report.get().asFile.text = "${file.name}:  the jars that Tomcat's scan skips hold nothing it looks for\n"
     }
 }

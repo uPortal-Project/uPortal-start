@@ -97,11 +97,23 @@ public final class JarScanSkips {
     /**
      * Fails when Tomcat would miss something in the WAR, with the committed list or with the one of
      * the installed Tomcat. A change of the committed list reaches that Tomcat only through
-     * tomcatConfig.
-     *
-     * @param installed the installed {@code catalina.properties}, which need not exist
+     * tomcatConfig. One of the two files can be missing: a checkout may have no Tomcat, and an image
+     * with the data tools may have only what is installed.
      */
     public static void check(File war, File committed, File installed) throws IOException {
+        if (!committed.isFile()) {
+            if (!installed.isFile()) {
+                throw new IllegalStateException(
+                        "Neither "
+                                + committed
+                                + " nor "
+                                + installed
+                                + " exists, so the check can't tell which jars Tomcat skips. Restore"
+                                + " the first one, or copy it into your image.");
+            }
+            fail(read(installed).problems(war), war, "Add each jar to jarsToScan in " + installed);
+            return;
+        }
         final JarScanSkips list = read(committed);
         fail(
                 list.problems(war),
