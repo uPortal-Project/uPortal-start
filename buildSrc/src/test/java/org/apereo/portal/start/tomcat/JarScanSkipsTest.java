@@ -2,9 +2,11 @@ package org.apereo.portal.start.tomcat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
@@ -130,6 +132,34 @@ class JarScanSkipsTest {
             assertEquals(
                     List.of("guava-1.jar: " + path), problems("guava-1.jar", path, new byte[] {1}));
         }
+    }
+
+    @Test
+    void checksTheInstalledListWhenItDiffersFromTheCommittedOne() throws IOException {
+        problems("guava-1.jar", "META-INF/our.tld", new byte[] {1});
+        final File war = dir.resolve("test.war").toFile();
+        final File skipping = dir.resolve("catalina.properties").toFile();
+        final Path scanning = dir.resolve("scanning.properties");
+        Files.writeString(
+                scanning, Files.readString(skipping.toPath()).replace("log4j-web*", "guava-*"));
+
+        final String committedMessage =
+                assertThrows(
+                                IllegalStateException.class,
+                                () -> JarScanSkips.check(war, skipping, skipping))
+                        .getMessage();
+        assertTrue(committedMessage.contains("Add each jar to jarsToScan"), committedMessage);
+
+        // The site added the jar to jarsToScan and didn't run tomcatConfig
+        final String installedMessage =
+                assertThrows(
+                                IllegalStateException.class,
+                                () -> JarScanSkips.check(war, scanning.toFile(), skipping))
+                        .getMessage();
+        assertTrue(installedMessage.contains("installed Tomcat has another"), installedMessage);
+
+        JarScanSkips.check(war, scanning.toFile(), scanning.toFile());
+        JarScanSkips.check(war, scanning.toFile(), dir.resolve("no-tomcat").toFile());
     }
 
     @Test

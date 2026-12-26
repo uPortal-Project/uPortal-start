@@ -4,6 +4,8 @@ import org.apache.pluto.util.assemble.AssemblerFactory
 import org.apache.commons.io.FilenameUtils
 import org.apereo.portal.start.gradle.plugins.JakartaTransformPlugin
 import org.apereo.portal.start.gradle.plugins.JakartaWarTask
+import org.apereo.portal.start.gradle.plugins.JarScanCheckPlugin
+import org.apereo.portal.start.tomcat.JarScanSkips
 
 task deployPortletApp() {
     group = 'Tomcat'
@@ -21,6 +23,9 @@ task deployPortletApp() {
         if (!warfile.exists()) {
             throw new GradleException("The specified portlet application does not exist: ${warfile}")
         }
+
+        JarScanSkips.check(warfile, file('etc/tomcat/conf/catalina.properties'),
+                JarScanCheckPlugin.installedProperties(project))
 
         File destinationDir = layout.buildDirectory.dir('pluto').get().asFile
         destinationDir.mkdir()

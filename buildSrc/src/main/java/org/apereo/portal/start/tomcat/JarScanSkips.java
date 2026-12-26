@@ -10,6 +10,7 @@ import java.util.Collections;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Properties;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -31,7 +32,8 @@ public final class JarScanSkips {
     /**
      * What makes Tomcat or Spring's {@code ServletContainerInitializer} pick up a class: the
      * servlet and WebSocket annotations, and the types that a webapp's initializers and endpoints
-     * extend. Class files hold these names as they are, in {@code javax} or {@code jakarta}.
+     * extend. Class files hold these names as they are, in {@code javax} or {@code jakarta}. Types
+     * that another initializer asks for with {@code @HandlesTypes}, such as Jersey's, aren't here.
      */
     private static final Pattern FOUND_BY_SCAN =
             Pattern.compile(
@@ -81,6 +83,55 @@ public final class JarScanSkips {
     /** Whether Tomcat skips a jar of this name: {@code jarsToScan} wins over {@code jarsToSkip}. */
     public boolean skips(String jarName) {
         return matches(skip, jarName) && !matches(scan, jarName);
+    }
+
+    /** Whether both lists have the same patterns, in any order. */
+    public boolean hasSamePatternsAs(JarScanSkips other) {
+        return texts(skip).equals(texts(other.skip)) && texts(scan).equals(texts(other.scan));
+    }
+
+    private static Set<String> texts(List<Pattern> patterns) {
+        return patterns.stream().map(Pattern::pattern).collect(Collectors.toSet());
+    }
+
+    /**
+     * Fails when Tomcat would miss something in the WAR, with the committed list or with the one of
+     * the installed Tomcat. A change of the committed list reaches that Tomcat only through
+     * tomcatConfig.
+     *
+     * @param installed the installed {@code catalina.properties}, which need not exist
+     */
+    public static void check(File war, File committed, File installed) throws IOException {
+        final JarScanSkips list = read(committed);
+        fail(
+                list.problems(war),
+                war,
+                "Add each jar to jarsToScan in " + committed + ", and run ./gradlew tomcatConfig");
+        if (installed.isFile()) {
+            final JarScanSkips installedList = read(installed);
+            if (!installedList.hasSamePatternsAs(list)) {
+                fail(
+                        installedList.problems(war),
+                        war,
+                        "The list in "
+                                + committed
+                                + " is right, but the installed Tomcat has another one. Run"
+                                + " ./gradlew tomcatConfig");
+            }
+        }
+    }
+
+    private static void fail(List<String> problems, File war, String remedy) {
+        if (!problems.isEmpty()) {
+            throw new IllegalStateException(
+                    "Tomcat would miss these in "
+                            + war.getName()
+                            + ", because jarsToSkip names their jars:\n  "
+                            + String.join("\n  ", problems)
+                            + "\n"
+                            + remedy
+                            + ".");
+        }
     }
 
     private static boolean matches(List<Pattern> patterns, String name) {

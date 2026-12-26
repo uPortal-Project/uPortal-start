@@ -2,11 +2,12 @@ package org.apereo.portal.start.gradle.plugins
 
 import org.apereo.portal.start.tomcat.JarScanSkips
 import org.gradle.api.DefaultTask
-import org.gradle.api.GradleException
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
@@ -15,21 +16,30 @@ import org.gradle.api.tasks.bundling.War
 
 /**
  * Adds 'jarScanCheck', which fails the build when Tomcat would miss something in the overlay's WAR,
- * because etc/tomcat/conf/catalina.properties skips the jar that holds it (JarScanSkips).  'check'
- * and 'tomcatDeploy' depend on it.
+ * because etc/tomcat/conf/catalina.properties, or the copy in the installed Tomcat, skips the jar that
+ * holds it (JarScanSkips).  'check' and 'tomcatDeploy' depend on it.
  */
 class JarScanCheckPlugin implements Plugin<Project> {
     @Override
     void apply(Project project) {
         def check = project.tasks.register('jarScanCheck', JarScanCheckTask) {
             group = 'Verification'
-            description = 'Fails when a jar that Tomcat\'s scan skips holds something the scan looks for'
+            description = 'Fails when a jar that Tomcat\'s scan skips has a servlet, WebSocket or Spring class, tag library or page for it'
             war.set(project.tasks.named('war', War).flatMap { it.archiveFile })
             catalinaProperties.set(project.rootProject.file('etc/tomcat/conf/catalina.properties'))
+            installedProperties.from(project.provider { installedProperties(project) })
+            // They write the installed file
+            mustRunAfter project.rootProject.tasks.tomcatInstall, project.rootProject.tasks.tomcatConfig
             report.set(project.layout.buildDirectory.file('reports/jar-scan.txt'))
         }
         project.tasks.named('check') { dependsOn check }
         project.tasks.matching { it.name == 'tomcatDeploy' }.configureEach { dependsOn check }
+    }
+
+    /** The catalina.properties that tomcatConfig writes. */
+    static File installedProperties(Project project) {
+        String serverHome = project.rootProject.ext['buildProperties'].getProperty('server.home')
+        return project.rootProject.file("${serverHome}/conf/catalina.properties")
     }
 }
 
@@ -42,18 +52,18 @@ abstract class JarScanCheckTask extends DefaultTask {
     @PathSensitive(PathSensitivity.NONE)
     abstract RegularFileProperty getCatalinaProperties()
 
+    /** The file of the installed Tomcat, if there is one. */
+    @InputFiles
+    @PathSensitive(PathSensitivity.NONE)
+    abstract ConfigurableFileCollection getInstalledProperties()
+
     @OutputFile
     abstract RegularFileProperty getReport()
 
     @TaskAction
     void check() {
         File file = war.get().asFile
-        List<String> problems = JarScanSkips.read(catalinaProperties.get().asFile).problems(file)
-        if (problems) {
-            throw new GradleException("Tomcat would miss these in ${file.name}, because jarsToSkip in " +
-                    "etc/tomcat/conf/catalina.properties names their jars.  Add each jar to jarsToScan there:\n  " +
-                    problems.join('\n  '))
-        }
+        JarScanSkips.check(file, catalinaProperties.get().asFile, installedProperties.singleFile)
         report.get().asFile.text = "${file.name}:  the jars that Tomcat's scan skips hold nothing it looks for\n"
     }
 }
