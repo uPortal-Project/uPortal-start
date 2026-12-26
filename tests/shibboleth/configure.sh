@@ -24,10 +24,11 @@ connector = f"""<!-- tests/shibboleth -->
                maxParameterCount="10000" maxPartCount="50" />
     <!-- end of tests/shibboleth -->"""
 text = re.sub(r"\s*<!-- tests/shibboleth -->.*?<!-- end of tests/shibboleth -->", "", text, flags=re.S)
-service = '<Service name="Catalina">'
-if text.count(service) != 1:
-    sys.exit(f"{path}: found no {service}")
-text = text.replace(service, service + "\n    " + connector)
+services = list(re.finditer(r'<Service\s[^>]*\bname="Catalina"[^>]*>', text))
+if len(services) != 1:
+    sys.exit(f'{path}: found no single <Service name="Catalina">')
+end = services[0].end()
+text = text[:end] + "\n    " + connector + text[end:]
 open(path, "w", encoding="utf-8").write(text)
 
 # For the spec that asks Tomcat without httpd
