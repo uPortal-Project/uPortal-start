@@ -6,7 +6,9 @@ import com.sun.tools.attach.VirtualMachineDescriptor;
 import java.io.File;
 import java.io.IOException;
 import java.net.ConnectException;
+import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -14,11 +16,18 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
 import org.xml.sax.SAXException;
 
 /**
@@ -28,45 +37,86 @@ import org.xml.sax.SAXException;
 public final class TomcatProcess {
 
     private static final String MAIN_CLASS = "org.apache.catalina.startup.Bootstrap";
+    private static final Duration ATTACH_TIME = Duration.ofSeconds(10);
     private static final String BASE_ARGUMENT = "-Dcatalina.base=";
 
     private TomcatProcess() {}
 
-    /** The JVMs of this user that run Tomcat in this directory. */
-    public static List<ProcessHandle> find(File catalinaBase) throws IOException {
+    /**
+     * The JVMs that run Tomcat in this directory.
+     *
+     * @param notAsked gets each Tomcat that didn't say its directory. It can be this one. Never
+     *     called where the system shows the arguments of processes.
+     */
+    public static List<ProcessHandle> find(File catalinaBase, Consumer<ProcessHandle> notAsked)
+            throws IOException, InterruptedException {
         final File base = catalinaBase.getCanonicalFile();
         final List<ProcessHandle> found =
                 ProcessHandle.allProcesses()
                         .filter(process -> isTomcatIn(process, base))
                         .collect(Collectors.toList());
-        return found.isEmpty() ? findByAttaching(base) : found;
+        return found.isEmpty() && !Files.exists(commandLine(ProcessHandle.current()))
+                ? findByAttaching(base, ATTACH_TIME, notAsked)
+                : found;
     }
 
     /**
      * Asks each Tomcat for its directory, because Java can't read the arguments of other processes
      * on Windows.
      */
-    static List<ProcessHandle> findByAttaching(File catalinaBase) throws IOException {
+    static List<ProcessHandle> findByAttaching(
+            File catalinaBase, Duration time, Consumer<ProcessHandle> notAsked)
+            throws IOException, InterruptedException {
         final File base = catalinaBase.getCanonicalFile();
         final List<ProcessHandle> found = new ArrayList<>();
+        final List<ProcessHandle> silent = new ArrayList<>();
         for (VirtualMachineDescriptor jvm : VirtualMachine.list()) {
-            if (jvm.displayName().startsWith(MAIN_CLASS) && isBase(attachedBase(jvm), base)) {
-                ProcessHandle.of(Long.parseLong(jvm.id())).ifPresent(found::add);
+            final Optional<ProcessHandle> process = ProcessHandle.of(Long.parseLong(jvm.id()));
+            if (!jvm.displayName().startsWith(MAIN_CLASS) || process.isEmpty()) {
+                continue;
             }
+            final String answer = askForBase(jvm, time);
+            if (answer == null) {
+                silent.add(process.get());
+            } else if (isBase(answer, base)) {
+                found.add(process.get());
+            }
+        }
+        if (found.isEmpty()) {
+            silent.stream().filter(TomcatProcess::runs).forEach(notAsked);
         }
         return found;
     }
 
-    private static String attachedBase(VirtualMachineDescriptor jvm) {
+    /**
+     * Null when the JVM doesn't answer in time, or refuses, such as one with more rights. In a
+     * thread of its own, because attaching to a JVM that hangs has no end.
+     */
+    private static String askForBase(VirtualMachineDescriptor jvm, Duration time)
+            throws InterruptedException {
+        final CompletableFuture<String> answer = new CompletableFuture<>();
+        final Thread asking =
+                new Thread(
+                        () -> {
+                            try {
+                                final VirtualMachine attached = VirtualMachine.attach(jvm);
+                                try {
+                                    answer.complete(
+                                            attached.getSystemProperties()
+                                                    .getProperty("catalina.base"));
+                                } finally {
+                                    attached.detach();
+                                }
+                            } catch (AttachNotSupportedException | IOException e) {
+                                answer.complete(null);
+                            }
+                        },
+                        "ask Tomcat " + jvm.id());
+        asking.setDaemon(true);
+        asking.start();
         try {
-            final VirtualMachine attached = VirtualMachine.attach(jvm);
-            try {
-                return attached.getSystemProperties().getProperty("catalina.base");
-            } finally {
-                attached.detach();
-            }
-        } catch (AttachNotSupportedException | IOException e) {
-            // It has just ended, or belongs to another user
+            return answer.get(time.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException | ExecutionException e) {
             return null;
         }
     }
@@ -106,23 +156,50 @@ public final class TomcatProcess {
      * ended. Tomcat listens for the command only when it has started all webapps, so this tries again
      * until then. The script can't tell: it reports success when nobody listens.
      *
-     * @param serverXml the installed server.xml, which has the port and the command
+     * <p>Where server.xml doesn't say the port in numbers, or turns it off, it asks the system to end
+     * the processes. On SIGTERM Tomcat stops in the same way, but one that is still starting ends at
+     * once. Windows can only kill, so there it fails.
+     *
+     * @param serverXml the server.xml that the Tomcat runs with
      * @param startTime how long a Tomcat that is still starting may take
-     * @param stopTime how long it may take to end afterwards
+     * @param stopTime how long it may take to end after its wait for running requests
      * @throws IllegalStateException when a process still runs after these times
      */
     public static void stop(
             List<ProcessHandle> processes, File serverXml, Duration startTime, Duration stopTime)
             throws IOException, InterruptedException {
         final Element server = server(serverXml);
-        final int port = Integer.parseInt(server.getAttribute("port"));
-        final byte[] command = server.getAttribute("shutdown").getBytes(StandardCharsets.UTF_8);
-        if (port <= 0) {
+        final Duration limit = stopTime.plusMillis(gracefulWaitMillis(server));
+        final int port = shutdownPort(server);
+        if (port > 0) {
+            sendUntilTaken(processes, server, port, startTime);
+        } else if (processes.stream().allMatch(ProcessHandle::supportsNormalTermination)) {
+            processes.forEach(ProcessHandle::destroy);
+        } else {
             throw new IllegalStateException(
-                    "The shutdown port is off in " + serverXml + ", stop " + describe(processes));
+                    serverXml
+                            + " has no shutdown port in numbers, so stop Tomcat yourself, "
+                            + describe(processes));
         }
+        if (!awaitExit(processes, limit)) {
+            throw new IllegalStateException(
+                    "Tomcat still runs "
+                            + limit.toSeconds()
+                            + " s after the stop, "
+                            + describe(processes));
+        }
+    }
+
+    private static void sendUntilTaken(
+            List<ProcessHandle> processes, Element server, int port, Duration startTime)
+            throws IOException, InterruptedException {
+        final String address =
+                server.hasAttribute("address") ? server.getAttribute("address") : "localhost";
+        final byte[] command =
+                (server.hasAttribute("shutdown") ? server.getAttribute("shutdown") : "SHUTDOWN")
+                        .getBytes(StandardCharsets.UTF_8);
         final long deadline = System.nanoTime() + startTime.toNanos();
-        while (!send(command, port) && processes.stream().anyMatch(TomcatProcess::runs)) {
+        while (!send(command, address, port) && processes.stream().anyMatch(TomcatProcess::runs)) {
             if (System.nanoTime() > deadline) {
                 throw new IllegalStateException(
                         "Tomcat didn't take the stop command on port "
@@ -134,13 +211,37 @@ public final class TomcatProcess {
             }
             Thread.sleep(500);
         }
-        if (!awaitExit(processes, stopTime)) {
-            throw new IllegalStateException(
-                    "Tomcat still runs "
-                            + stopTime.toSeconds()
-                            + " s after the stop, "
-                            + describe(processes));
+    }
+
+    /** 0 when it is off, or when an attribute it needs has a placeholder. */
+    private static int shutdownPort(Element server) {
+        if (server.getAttribute("address").contains("${")
+                || server.getAttribute("shutdown").contains("${")) {
+            return 0;
         }
+        try {
+            final int port = Integer.parseInt(server.getAttribute("port"));
+            final String offset = server.getAttribute("portOffset");
+            return port <= 0 ? 0 : port + (offset.isEmpty() ? 0 : Integer.parseInt(offset));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    /** How long Tomcat waits for running requests; 20 s, as in our server.xml, if it isn't clear. */
+    private static long gracefulWaitMillis(Element server) {
+        long longest = 0;
+        final NodeList services = server.getElementsByTagName("Service");
+        for (int i = 0; i < services.getLength(); i++) {
+            final String wait =
+                    ((Element) services.item(i)).getAttribute("gracefulStopAwaitMillis");
+            try {
+                longest = Math.max(longest, wait.isEmpty() ? 0 : Long.parseLong(wait));
+            } catch (NumberFormatException e) {
+                longest = Math.max(longest, 20_000);
+            }
+        }
+        return longest;
     }
 
     private static Element server(File serverXml) throws IOException {
@@ -155,11 +256,12 @@ public final class TomcatProcess {
     }
 
     /** False when nobody listens. */
-    private static boolean send(byte[] command, int port) throws IOException {
-        try (Socket socket = new Socket("localhost", port)) {
+    private static boolean send(byte[] command, String address, int port) throws IOException {
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress(address, port), 5000);
             socket.getOutputStream().write(command);
             return true;
-        } catch (ConnectException e) {
+        } catch (ConnectException | SocketTimeoutException e) {
             return false;
         }
     }

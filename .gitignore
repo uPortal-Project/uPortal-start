@@ -441,3 +441,6 @@ playwright-report/
 .github/vale/styles/ai-tells/
 .github/vale/styles/ai-tells-commits/
 .github/vale/styles/.version
+
+# Left by a JVM that another one attaches to (TomcatProcess)
+.attach_pid*

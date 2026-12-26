@@ -36,10 +36,10 @@ class JarScanCheckPlugin implements Plugin<Project> {
         project.tasks.matching { it.name == 'tomcatDeploy' }.configureEach { dependsOn check }
     }
 
-    /** The catalina.properties that tomcatConfig writes. */
+    /** The catalina.properties that Tomcat reads. */
     static File installedProperties(Project project) {
-        String serverHome = project.rootProject.ext['buildProperties'].getProperty('server.home')
-        return project.rootProject.file("${serverHome}/conf/catalina.properties")
+        String serverBase = project.rootProject.ext['buildProperties'].getProperty('server.base')
+        return project.rootProject.file("${serverBase}/conf/catalina.properties")
     }
 }
 

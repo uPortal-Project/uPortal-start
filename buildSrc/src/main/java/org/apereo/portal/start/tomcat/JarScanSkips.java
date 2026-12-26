@@ -115,8 +115,9 @@ public final class JarScanSkips {
                         war,
                         "The list in "
                                 + committed
-                                + " is right, but the installed Tomcat has another one. Run"
-                                + " ./gradlew tomcatConfig");
+                                + " is right, but the installed Tomcat has another one, "
+                                + installed
+                                + ". Run ./gradlew tomcatConfig");
             }
         }
     }

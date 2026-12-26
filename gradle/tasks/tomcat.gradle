@@ -53,22 +53,19 @@ dependencies {
 }
 
 /*
- * Used by tasks in this file to avoid trying to start the Tomcat service twice, etc.
+ * The running Tomcat of this checkout.  Its port isn't enough:  it opens only when every webapp is
+ * deployed, and closes before Tomcat has ended.
  */
-private boolean verifyTomcatState(Project project, boolean verifyRunning) {
-    // Not in an Ant property: that keeps its first value for the whole build, so tomcatStart after
-    // tomcatStop took the Tomcat that had just stopped for running and started nothing
-    boolean running
+private List<ProcessHandle> runningTomcat(Closure<Void> notAsked) {
+    TomcatProcess.find(file(rootProject.ext['buildProperties'].getProperty('server.base')), notAsked)
+}
+
+private boolean tomcatPortAnswers() {
     try {
-        new Socket('localhost', project.tomcatHttpPort as int).close()
-        running = true
+        new Socket('localhost', rootProject.tomcatHttpPort as int).close()
+        return true
     } catch (IOException ignored) {
-        // Its port opens only once every webapp is deployed
-        running = !TomcatProcess.find(file(rootProject.ext['buildProperties'].getProperty('server.base'))).isEmpty()
-    }
-    if (running != verifyRunning) {
-        logger.lifecycle("The embedded Tomcat servlet container ${verifyRunning ? 'is not currently' : 'is already'} running; nothing to do")
-        throw new StopExecutionException()
+        return false
     }
 }
 
@@ -258,7 +255,13 @@ task tomcatStart() {
     mustRunAfter allprojects.collect { it.tasks.matching { it.name.equals('dataInit') } }
 
     doLast {
-        verifyTomcatState(rootProject, false)
+        boolean running = tomcatPortAnswers() || runningTomcat {
+            logger.warn("Process ${it.pid()} is a Tomcat that doesn't say its directory.  If it is this checkout's, stop it first")
+        }
+        if (running) {
+            logger.lifecycle('The embedded Tomcat servlet container is already running; nothing to do')
+            throw new StopExecutionException()
+        }
 
         String serverHome = rootProject.ext['buildProperties'].getProperty('server.home')
         String portalHome = rootProject.ext['buildProperties'].getProperty('portal.home')
@@ -334,22 +337,29 @@ task tomcatStop() {
     dependsOn ':portalProperties'
 
     doLast {
-        verifyTomcatState(rootProject, true)
-
-        String serverHome = rootProject.ext['buildProperties'].getProperty('server.home')
-        List<ProcessHandle> processes = TomcatProcess.find(file(rootProject.ext['buildProperties'].getProperty('server.base')))
-        if (!processes) {
-            throw new GradleException("Something answers on port ${tomcatHttpPort}, but it isn't this checkout's Tomcat, " +
-                    'or it belongs to another user:  stop it yourself')
+        String serverBase = rootProject.ext['buildProperties'].getProperty('server.base')
+        List<ProcessHandle> processes = runningTomcat {
+            throw new GradleException("Process ${it.pid()} is a Tomcat that doesn't say its directory, so it can be this " +
+                    "checkout's:  it belongs to another user or runs with more rights, hangs, or has " +
+                    '-XX:+DisableAttachMechanism.  Stop it yourself')
         }
-        logger.lifecycle("Stopping Tomcat servlet container in ${serverHome}")
+        if (!processes) {
+            if (tomcatPortAnswers()) {
+                throw new GradleException("Something answers on port ${tomcatHttpPort}, but it isn't a Tomcat in ${serverBase} " +
+                        'that this task can find.  On Windows that is also a service, and a Tomcat with -XX:-UsePerfData or ' +
+                        '-XX:+DisableAttachMechanism.  Stop it yourself')
+            }
+            logger.lifecycle('The embedded Tomcat servlet container is not currently running; nothing to do')
+            throw new StopExecutionException()
+        }
+        logger.lifecycle("Stopping Tomcat servlet container in ${serverBase}")
         /*
          * The port closes at once, and Tomcat then finishes the running requests (up to 20 s, see
          * gracefulStopAwaitMillis in etc/tomcat/conf/server.xml) and stops the webapps.  What
          * follows a stop, such as dataInit, a deploy or a start, needs it gone, so the task fails
          * when it isn't.
          */
-        TomcatProcess.stop(processes, file("${serverHome}/conf/server.xml"), Duration.ofMinutes(3), Duration.ofSeconds(60))
+        TomcatProcess.stop(processes, file("${serverBase}/conf/server.xml"), Duration.ofMinutes(3), Duration.ofSeconds(40))
     }
 }
 
