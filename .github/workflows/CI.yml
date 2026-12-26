@@ -161,6 +161,10 @@ jobs:
         run: ./gradlew -i build :buildSrc:test
       - name: Tomcat Install
         run: ./gradlew -i tomcatInstall
+      # A running request gets its answer when Tomcat gets SIGTERM (needs no portal)
+      - name: Check that Tomcat stops gracefully
+        if: ${{ runner.os == 'Linux' }}
+        run: tests/stop/graceful-stop.sh
       - name: Start Tomcat
         run: ./gradlew -i tomcatStart
       - name: Stop Tomcat
