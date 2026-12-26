@@ -253,6 +253,9 @@ You probably want to perform this task against the production portal database ex
 the beginning).  In the case of non-production deployments, however, using `dataInit` for a full
 "database reset" is fairly common.
 
+To set up portals often, such as in containers or CI, see
+[docs/faster-setup.md](docs/faster-setup.md).
+
 ### How To Start Tomcat
 
 Once you have deployed uPortal technology, you will need to start the Tomcat server before you can

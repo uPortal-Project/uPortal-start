@@ -1,0 +1,44 @@
+# Faster setup in containers and CI
+
+What takes the time when a portal is set up and started, and the settings that shorten it. The
+times are from uPortal 6.0 on PostgreSQL 18, with all bundled portlets. Measure your own: slower
+processors change them more than anything else.
+
+| Step | 4 processors | 2 processors |
+| --- | --- | --- |
+| `dataInit` on a deployed checkout | 41 s | not measured |
+| Tomcat's start to the first page for a guest | 29 s | 48 s |
+
+The processors are the limit in both. The database server ran the statements of a `dataInit` in
+less than 1 s. More memory at the start and more deploy threads in `server.xml` didn't help.
+
+## What you can set
+
+* **Restore a dump in place of `dataInit`.** Run `dataInit` once when you build your image or your
+  test data, dump the database with its own tool, and restore the dump for each new environment.
+  `pg_restore` took 0.8 s. Make a new dump when uPortal's version or your data changes.
+* **Deploy when you build the image.** The web image of `docker/Dockerfile` holds the deployed
+  Tomcat, so its containers start without Gradle.
+* **Leave out the portlets that you don't use.** Take their `include` lines out of
+  `settings.gradle`. With uPortal and resource-server alone, the first page came after 19 s in
+  place of 29 s.
+* **Turn off the second JIT compiler in test portals.** With
+  `CATALINA_OPTS=-XX:TieredStopAtLevel=1` in the environment, the first page came after 36 s in
+  place of 48 s on 2 processors, and after 25 s in place of 29 s on 4. The first sign-in after it
+  took longer, 4 to 5 s in place of 2 to 3 s. Don't set it in production, where the portal runs long
+  enough to need that compiler's faster code.
+* **Turn off the cluster's cache messages on a single server.** Set
+  `org.apereo.portal.cache.cluster.enabled=false` in `uPortal.properties`. It made the start of the
+  import tool about 1 s shorter. The start of Tomcat wasn't measured with it. Never set it on a server that shares its database with another.
+
+## The jars that Tomcat doesn't scan
+
+At its start, Tomcat reads every class in the jars of a webapp, to look for servlet annotations and
+initializers. `etc/tomcat/conf/catalina.properties` names the libraries that have none, in
+`tomcat.util.scan.StandardJarScanFilter.jarsToSkip`. Your own jars are not on the list and work as
+before.
+
+If `jarScanCheck` fails, one of the jars on the list has something that Tomcat needs, such as a tag
+library. Add the jar that the message names to `jarsToScan`, further down in the same file.
+
+A Tomcat that is installed already gets the list from `./gradlew tomcatConfig`.
