@@ -90,8 +90,10 @@ follows the supertypes of a class through all jars.
 
 It can't tell in a few cases:
 
-* A supertype is only in Tomcat's `lib`, and no Tomcat is installed yet. `tomcatDeploy` runs after
-  `tomcatInstall`, so the check knows it then.
+* A supertype is only in Tomcat's `lib` or `shared/lib`, and no Tomcat is installed yet. `tomcatDeploy`
+  runs after `tomcatInstall`, so the check knows it then.
+* A jar has other supertypes for a newer Java, in `META-INF/versions`. The check follows the ones for
+  the oldest.
 * Your code adds an initializer itself and doesn't name it in `META-INF/services`.
 * A class file has a kind of constant that the check doesn't know. No Java version up to 25 has one.
 

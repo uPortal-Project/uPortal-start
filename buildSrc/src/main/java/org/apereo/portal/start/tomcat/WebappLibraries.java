@@ -9,7 +9,9 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -17,11 +19,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipException;
 import java.util.zip.ZipFile;
 
 /**
  * The classes that a webapp sees: those of the WAR, of its libraries, of Tomcat and of the JDK. The
- * libraries are copied out of the WAR while this is open, to get at single classes in them.
+ * libraries are copied out of the WAR while this is open, to get at single classes in them. The
+ * supertypes in a multi-release jar are read from its base classes only.
  */
 final class WebappLibraries implements Closeable {
 
@@ -48,30 +52,41 @@ final class WebappLibraries implements Closeable {
     private final Map<String, String> handledSupertypes = new HashMap<>();
 
     /**
-     * @param tomcatLib the lib directory of the installed Tomcat, which may not exist
+     * @param tomcatJars the jars of the installed Tomcat that every webapp sees, if there is one
+     * @param directory where the libraries of the WAR go while this is open
      */
-    WebappLibraries(File war, File tomcatLib) throws IOException {
-        this.directory = Files.createTempDirectory("jar-scan");
-        this.war = new ZipFile(war);
+    WebappLibraries(File war, Collection<File> tomcatJars, File directory) throws IOException {
+        this.directory = Files.createDirectories(directory.toPath());
+        this.war = open(war, war.toString());
         try {
             for (ZipEntry entry : Collections.list(this.war.entries())) {
                 final String path = entry.getName();
                 if (path.startsWith(LIB) && path.endsWith(".jar")) {
-                    final Path copy = directory.resolve(libraries.size() + ".jar");
+                    final Path copy = this.directory.resolve(libraries.size() + ".jar");
                     try (InputStream in = this.war.getInputStream(entry)) {
-                        Files.copy(in, copy);
+                        // A build that was killed can have left one
+                        Files.copy(in, copy, StandardCopyOption.REPLACE_EXISTING);
                     }
-                    libraries.put(path.substring(LIB.length()), new ZipFile(copy.toFile()));
+                    libraries.put(
+                            path.substring(LIB.length()),
+                            open(copy.toFile(), path + " in " + war.getName()));
                 }
             }
-            final File[] jars = tomcatLib.listFiles((dir, name) -> name.endsWith(".jar"));
-            for (File jar : jars == null ? new File[0] : jars) {
-                tomcat.add(new ZipFile(jar));
+            for (File jar : tomcatJars) {
+                tomcat.add(open(jar, jar.toString()));
             }
             readInitializers();
         } catch (IOException | RuntimeException e) {
             close();
             throw e;
+        }
+    }
+
+    private static ZipFile open(File jar, String name) throws IOException {
+        try {
+            return new ZipFile(jar);
+        } catch (ZipException e) {
+            throw new IOException("Can't read " + name + ": " + e.getMessage(), e);
         }
     }
 
@@ -213,6 +228,5 @@ final class WebappLibraries implements Closeable {
         for (int i = 0; Files.deleteIfExists(directory.resolve(i + ".jar")); i++) {
             // the next one
         }
-        Files.delete(directory);
     }
 }

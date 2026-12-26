@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -90,41 +91,53 @@ public final class JarScanSkips {
      * the installed Tomcat. A change of the committed list reaches that Tomcat only through
      * tomcatConfig. One of the two files can be missing: a checkout may have no Tomcat, and an
      * image with the data tools may have only what is installed.
+     *
+     * @param tomcatJars the jars of the installed Tomcat that every webapp sees, if there is one
+     * @param directory for copies of the WAR's libraries, which are gone again at the end
      */
-    public static void check(File war, File committed, File installed) throws IOException {
-        final File tomcatLib = new File(installed.getParentFile().getParentFile(), "lib");
-        if (!committed.isFile()) {
-            if (!installed.isFile()) {
-                throw new IllegalStateException(
-                        "Neither "
-                                + committed
-                                + " nor "
-                                + installed
-                                + " exists, so the check can't tell which jars Tomcat skips."
-                                + " Restore the first one, or copy it into your image.");
-            }
-            fail(
-                    read(installed).problems(war, tomcatLib),
-                    war,
-                    "Add each jar to jarsToScan in " + installed);
-            return;
+    public static void check(
+            File war,
+            File committed,
+            File installed,
+            Collection<File> tomcatJars,
+            File directory)
+            throws IOException {
+        if (!committed.isFile() && !installed.isFile()) {
+            throw new IllegalStateException(
+                    "Neither "
+                            + committed
+                            + " nor "
+                            + installed
+                            + " exists, so the check can't tell which jars Tomcat skips."
+                            + " Restore the first one, or copy it into your image.");
         }
-        final JarScanSkips list = read(committed);
-        fail(
-                list.problems(war, tomcatLib),
-                war,
-                "Add each jar to jarsToScan in " + committed + ", and run ./gradlew tomcatConfig");
-        if (installed.isFile()) {
-            final JarScanSkips installedList = read(installed);
-            if (!installedList.hasSamePatternsAs(list)) {
+        try (WebappLibraries webapp = new WebappLibraries(war, tomcatJars, directory)) {
+            if (!committed.isFile()) {
                 fail(
-                        installedList.problems(war, tomcatLib),
+                        read(installed).problems(webapp),
                         war,
-                        "The list in "
-                                + committed
-                                + " is right, but the installed Tomcat has another one, "
-                                + installed
-                                + ". Run ./gradlew tomcatConfig");
+                        "Add each jar to jarsToScan in " + installed);
+                return;
+            }
+            final JarScanSkips list = read(committed);
+            fail(
+                    list.problems(webapp),
+                    war,
+                    "Add each jar to jarsToScan in "
+                            + committed
+                            + ", and run ./gradlew tomcatConfig");
+            if (installed.isFile()) {
+                final JarScanSkips installedList = read(installed);
+                if (!installedList.hasSamePatternsAs(list)) {
+                    fail(
+                            installedList.problems(webapp),
+                            war,
+                            "The list in "
+                                    + committed
+                                    + " is right, but the installed Tomcat has another one, "
+                                    + installed
+                                    + ". Run ./gradlew tomcatConfig");
+                }
             }
         }
     }
@@ -147,20 +160,16 @@ public final class JarScanSkips {
     }
 
     /**
-     * What Tomcat would miss in this WAR, one line for each skipped jar that has something. Empty
-     * when the list is right for the WAR.
-     *
-     * @param tomcatLib the lib directory of the installed Tomcat, which may not exist
+     * What Tomcat would miss in this webapp, one line for each skipped jar that has something.
+     * Empty when the list is right for it.
      */
-    public List<String> problems(File war, File tomcatLib) throws IOException {
+    List<String> problems(WebappLibraries webapp) throws IOException {
         final List<String> problems = new ArrayList<>();
-        try (WebappLibraries webapp = new WebappLibraries(war, tomcatLib)) {
-            for (Map.Entry<String, ZipFile> library : webapp.libraries().entrySet()) {
-                if (skips(library.getKey())) {
-                    final String find = firstFind(library.getValue(), webapp);
-                    if (find != null) {
-                        problems.add(library.getKey() + ": " + find);
-                    }
+        for (Map.Entry<String, ZipFile> library : webapp.libraries().entrySet()) {
+            if (skips(library.getKey())) {
+                final String find = firstFind(library.getValue(), webapp);
+                if (find != null) {
+                    problems.add(library.getKey() + ": " + find);
                 }
             }
         }
@@ -168,7 +177,10 @@ public final class JarScanSkips {
         return problems;
     }
 
-    /** The first thing in the jar that Tomcat's scan would use, or null. */
+    /**
+     * The first thing in the jar that Tomcat's scan would use, or null. In a multi-release jar, a
+     * class for any Java version counts, also for one that is newer than the Java that runs Tomcat.
+     */
     private static String firstFind(ZipFile jar, WebappLibraries webapp) throws IOException {
         for (ZipEntry entry : Collections.list(jar.entries())) {
             final String name = entry.getName();

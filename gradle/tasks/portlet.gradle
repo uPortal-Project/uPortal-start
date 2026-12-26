@@ -25,7 +25,8 @@ task deployPortletApp() {
         }
 
         JarScanSkips.check(warfile, file('etc/tomcat/conf/catalina.properties'),
-                JarScanCheckPlugin.installedProperties(project))
+                JarScanCheckPlugin.installedProperties(project),
+                JarScanCheckPlugin.tomcatLibraries(project).files, temporaryDir)
 
         File destinationDir = layout.buildDirectory.dir('pluto').get().asFile
         destinationDir.mkdir()

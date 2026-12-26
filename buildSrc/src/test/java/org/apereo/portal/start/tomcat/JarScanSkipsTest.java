@@ -5,6 +5,21 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -13,21 +28,6 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 
-import java.io.ByteArrayOutputStream;
-import java.io.File;
-import java.io.IOException;
-import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.TreeMap;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
-
 /** Seeded faults: whatever Tomcat's scan would find in a skipped jar must be reported. */
 class JarScanSkipsTest {
 
@@ -35,6 +35,7 @@ class JarScanSkipsTest {
 
     @TempDir Path dir;
     private JarScanSkips skips;
+    private final List<File> tomcatJars = new ArrayList<>();
 
     @BeforeEach
     void readList() throws IOException {
@@ -73,7 +74,16 @@ class JarScanSkipsTest {
         }
         final Path file = dir.resolve("test.war");
         Files.write(file, zip(war));
-        return skips.problems(file.toFile(), dir.resolve("lib").toFile());
+        return problems(file);
+    }
+
+    private List<String> problems(Path war) throws IOException {
+        try (WebappLibraries webapp =
+                new WebappLibraries(war.toFile(), tomcatJars, dir.resolve("copies").toFile())) {
+            return skips.problems(webapp);
+        } finally {
+            assertEquals(0, dir.resolve("copies").toFile().list().length, "copies left behind");
+        }
     }
 
     /** A library with an initializer that asks for {@code edu.example.Handled}. */
@@ -277,14 +287,72 @@ class JarScanSkipsTest {
 
     @Test
     void readsTheInitializersInTheTomcat() throws IOException {
-        Files.createDirectory(dir.resolve("lib"));
-        Files.write(dir.resolve("lib/shared.jar"), zip(initializer("jakarta")));
+        final Path shared = dir.resolve("shared.jar");
+        Files.write(shared, zip(initializer("jakarta")));
+        tomcatJars.add(shared.toFile());
         assertEquals(
                 List.of("guava-1.jar: edu/example/Found.class, for edu.example.Init"),
                 problems(
                         "guava-1.jar",
                         "edu/example/Found.class",
                         classFile("edu/example/Handled", null)));
+    }
+
+    @Test
+    void followsSupertypesIntoTheWebappsOwnClasses() throws IOException {
+        final Map<String, byte[]> war = new LinkedHashMap<>();
+        war.put(
+                "WEB-INF/classes/edu/example/Base.class",
+                type(
+                        Opcodes.ACC_PUBLIC,
+                        "edu/example/Base",
+                        "java/lang/Object",
+                        "edu/example/Handled"));
+        war.put("WEB-INF/lib/our-init-1.jar", zip(initializer("jakarta")));
+        war.put(
+                "WEB-INF/lib/guava-1.jar",
+                zip(Map.of("edu/example/Found.class", classFile("edu/example/Base", null))));
+        final Path file = dir.resolve("own.war");
+        Files.write(file, zip(war));
+        assertEquals(
+                List.of("guava-1.jar: edu/example/Found.class, for edu.example.Init"),
+                problems(file));
+    }
+
+    @Test
+    void endsAtAClassThatIsItsOwnAncestor() throws IOException {
+        assertEquals(
+                List.of(),
+                problems(
+                        Map.of(
+                                "our-init-1.jar",
+                                initializer("jakarta"),
+                                "guava-1.jar",
+                                Map.of(
+                                        "edu/example/Found.class",
+                                        classFile("edu/example/Next", null),
+                                        "edu/example/Next.class",
+                                        type(
+                                                Opcodes.ACC_PUBLIC,
+                                                "edu/example/Next",
+                                                "edu/example/Found")))));
+    }
+
+    @Test
+    void namesAJarThatItCanNotRead() throws IOException {
+        for (byte[] damaged : new byte[][] {{}, {1, 2, 3, 4}}) {
+            final Path file = dir.resolve("test.war");
+            Files.write(
+                    file,
+                    zip(
+                            Map.of(
+                                    "WEB-INF/lib/our-1.jar", zip(Map.of()),
+                                    "WEB-INF/lib/our-2.jar", damaged)));
+            final String message =
+                    assertThrows(IOException.class, () -> problems(file)).getMessage();
+            assertTrue(
+                    message.startsWith("Can't read WEB-INF/lib/our-2.jar in test.war: "), message);
+        }
     }
 
     @Test
@@ -300,9 +368,21 @@ class JarScanSkipsTest {
         naming.visitField(0, "handled", "Ledu/example/Handled;", null, null)
                 .visitAnnotation("Ljakarta/servlet/annotation/WebServlet;", true);
         naming.visitEnd();
+        // An annotation that isn't there at run time
+        final ClassWriter invisible = new ClassWriter(0);
+        invisible.visit(
+                Opcodes.V21,
+                Opcodes.ACC_PUBLIC,
+                "edu/example/Found",
+                null,
+                "java/lang/Object",
+                null);
+        invisible.visitAnnotation("Ledu/example/Handled;", false).visitEnd();
+        invisible.visitEnd();
         for (byte[] other :
                 new byte[][] {
                     naming.toByteArray(),
+                    invisible.toByteArray(),
                     type(
                             Opcodes.ACC_ANNOTATION | Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT,
                             "edu/example/Found",
@@ -343,13 +423,15 @@ class JarScanSkipsTest {
     void findsFragmentsTagLibrariesAndPages() throws IOException {
         for (String path :
                 new String[] {
-                    "META-INF/web-fragment.xml",
-                    "META-INF/tags/our.tld",
-                    "META-INF/resources/our.js"
+                    "META-INF/web-fragment.xml", "META-INF/tags/our.tld", "META-INF/resources/our.js"
                 }) {
             assertEquals(
                     List.of("guava-1.jar: " + path), problems("guava-1.jar", path, new byte[] {1}));
         }
+    }
+
+    private void check(File war, File committed, File installed) throws IOException {
+        JarScanSkips.check(war, committed, installed, tomcatJars, dir.resolve("copies").toFile());
     }
 
     @Test
@@ -364,7 +446,7 @@ class JarScanSkipsTest {
         final String committedMessage =
                 assertThrows(
                                 IllegalStateException.class,
-                                () -> JarScanSkips.check(war, skipping, skipping))
+                                () -> check(war, skipping, skipping))
                         .getMessage();
         assertTrue(committedMessage.contains("Add each jar to jarsToScan"), committedMessage);
 
@@ -372,12 +454,12 @@ class JarScanSkipsTest {
         final String installedMessage =
                 assertThrows(
                                 IllegalStateException.class,
-                                () -> JarScanSkips.check(war, scanning.toFile(), skipping))
+                                () -> check(war, scanning.toFile(), skipping))
                         .getMessage();
         assertTrue(installedMessage.contains("installed Tomcat has another"), installedMessage);
 
-        JarScanSkips.check(war, scanning.toFile(), scanning.toFile());
-        JarScanSkips.check(war, scanning.toFile(), dir.resolve("no-tomcat").toFile());
+        check(war, scanning.toFile(), scanning.toFile());
+        check(war, scanning.toFile(), dir.resolve("no-tomcat").toFile());
     }
 
     /** As in an image with the data tools, which has a Tomcat and not the whole checkout. */
@@ -391,17 +473,17 @@ class JarScanSkipsTest {
         final String message =
                 assertThrows(
                                 IllegalStateException.class,
-                                () -> JarScanSkips.check(war, missing, installed))
+                                () -> check(war, missing, installed))
                         .getMessage();
         assertTrue(message.contains("jarsToScan in " + installed), message);
 
         problems("guava-1.jar", "META-INF/our.txt", new byte[] {1});
-        JarScanSkips.check(war, missing, installed);
+        check(war, missing, installed);
 
         final String neither =
                 assertThrows(
                                 IllegalStateException.class,
-                                () -> JarScanSkips.check(war, missing, missing))
+                                () -> check(war, missing, missing))
                         .getMessage();
         assertTrue(neither.contains("copy it into your image"), neither);
     }
@@ -418,8 +500,7 @@ class JarScanSkipsTest {
         final JarScanSkips committed = JarScanSkips.read(COMMITTED.toFile());
         for (String jar :
                 new String[] {
-                    "hibernate-core-6.6.59.Final.jar", "bcprov-jdk18on-1.84.jar",
-                            "groovy-3.0.25.jar",
+                    "hibernate-core-6.6.59.Final.jar", "bcprov-jdk18on-1.84.jar", "groovy-3.0.25.jar",
                     "byte-buddy-1.17.jar", "lucene-core-8.11.4.jar", "spring-core-6.2.19.jar",
                     "tomcat-juli.jar", "log4j-api-2.25.jar"
                 }) {
@@ -427,15 +508,10 @@ class JarScanSkipsTest {
         }
         for (String jar :
                 new String[] {
-                    "spring-web-6.2.19.jar",
-                    "spring-webmvc-6.2.19.jar",
-                    "spring-security-taglibs-6.5.11.jar",
-                    "spring-boot-autoconfigure-2.7.18.jar",
-                    "taglibs-standard-impl-1.2.5.jar",
-                    "resource-server-utils-1.5.3.jar",
-                    "bootstrap-5.3.8.jar",
-                    "log4j-web-2.25.jar",
-                    "joda-time-jsptags-1.1.1.jar",
+                    "spring-web-6.2.19.jar", "spring-webmvc-6.2.19.jar",
+                    "spring-security-taglibs-6.5.11.jar", "spring-boot-autoconfigure-2.7.18.jar",
+                    "taglibs-standard-impl-1.2.5.jar", "resource-server-utils-1.5.3.jar",
+                    "bootstrap-5.3.8.jar", "log4j-web-2.25.jar", "joda-time-jsptags-1.1.1.jar",
                     "our-own-code-1.0.jar"
                 }) {
             assertFalse(committed.skips(jar), jar);

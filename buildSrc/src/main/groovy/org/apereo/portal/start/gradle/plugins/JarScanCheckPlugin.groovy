@@ -5,6 +5,7 @@ import org.gradle.api.DefaultTask
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.file.FileCollection
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.InputFiles
@@ -28,9 +29,7 @@ class JarScanCheckPlugin implements Plugin<Project> {
             war.set(project.tasks.named('war', War).flatMap { it.archiveFile })
             catalinaProperties.from(project.rootProject.file('etc/tomcat/conf/catalina.properties'))
             installedProperties.from(project.provider { installedProperties(project) })
-            tomcatLibraries.from(project.provider {
-                project.fileTree(new File(installedProperties(project).parentFile.parentFile, 'lib')) { include '*.jar' }
-            })
+            tomcatLibraries.from(project.provider { tomcatLibraries(project) })
             // They write the installed files
             mustRunAfter project.rootProject.tasks.tomcatInstall, project.rootProject.tasks.tomcatConfig
             report.set(project.layout.buildDirectory.file('reports/jar-scan.txt'))
@@ -43,6 +42,17 @@ class JarScanCheckPlugin implements Plugin<Project> {
     static File installedProperties(Project project) {
         String serverBase = project.rootProject.ext['buildProperties'].getProperty('server.base')
         return project.rootProject.file("${serverBase}/conf/catalina.properties")
+    }
+
+    /** The jars of the installed Tomcat that every webapp sees:  common.loader and shared.loader. */
+    static FileCollection tomcatLibraries(Project project) {
+        Properties buildProperties = project.rootProject.ext['buildProperties']
+        List<String> directories = ['server.home', 'server.base']
+                .collect { buildProperties.getProperty(it) }.unique()
+                .collectMany { ["${it}/lib".toString(), "${it}/shared/lib".toString()] }
+        return project.files(directories.collect { directory ->
+            project.fileTree(project.rootProject.file(directory)) { include '*.jar' }
+        })
     }
 }
 
@@ -72,7 +82,7 @@ abstract class JarScanCheckTask extends DefaultTask {
     @TaskAction
     void check() {
         File file = war.get().asFile
-        JarScanSkips.check(file, catalinaProperties.singleFile, installedProperties.singleFile)
+        JarScanSkips.check(file, catalinaProperties.singleFile, installedProperties.singleFile, tomcatLibraries.files, temporaryDir)
         report.get().asFile.text = "${file.name}:  the jars that Tomcat's scan skips hold nothing it looks for\n"
     }
 }

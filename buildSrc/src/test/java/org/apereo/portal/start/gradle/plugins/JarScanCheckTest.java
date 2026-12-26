@@ -3,18 +3,17 @@ package org.apereo.portal.start.gradle.plugins;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import org.gradle.testkit.runner.BuildResult;
-import org.gradle.testkit.runner.GradleRunner;
-import org.gradle.testkit.runner.TaskOutcome;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.gradle.testkit.runner.BuildResult;
+import org.gradle.testkit.runner.GradleRunner;
+import org.gradle.testkit.runner.TaskOutcome;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Small builds of a webapp with two libraries: one has a made-up initializer that asks for a type,
@@ -45,6 +44,7 @@ class JarScanCheckTest {
                         + "apply plugin: 'war'\n"
                         + "ext.buildProperties = new Properties()\n"
                         + "buildProperties['server.base'] = 'tomcat'\n"
+                        + "buildProperties['server.home'] = 'tomcat-home'\n"
                         + "tasks.register('tomcatInstall')\n"
                         + "tasks.register('tomcatConfig')\n"
                         + "sourceSets { asking; asked { compileClasspath += asking.output } }\n"
@@ -56,7 +56,14 @@ class JarScanCheckTest {
                         + "    archiveFileName = 'large-library-1.jar'\n"
                         + "    from sourceSets.asked.output\n"
                         + "}\n"
-                        + "war { into('WEB-INF/lib') { from askingJar, askedJar } }\n"
+                        + "war { into('WEB-INF/lib') {\n"
+                        + "    from askedJar\n"
+                        + "    if (!project.hasProperty('shared')) { from askingJar }\n"
+                        + "} }\n"
+                        + "tasks.register('share', Copy) {\n"
+                        + "    from askingJar\n"
+                        + "    into 'tomcat-home/shared/lib'\n"
+                        + "}\n"
                         + "apply plugin:"
                         + " org.apereo.portal.start.gradle.plugins.JarScanCheckPlugin\n");
         // The only part of the servlet API that the check looks at
@@ -100,7 +107,11 @@ class JarScanCheckTest {
     }
 
     private GradleRunner check() {
-        return GradleRunner.create().withProjectDir(dir.toFile()).withArguments("jarScanCheck");
+        return build("jarScanCheck");
+    }
+
+    private GradleRunner build(String... arguments) {
+        return GradleRunner.create().withProjectDir(dir.toFile()).withArguments(arguments);
     }
 
     @Test
@@ -118,5 +129,20 @@ class JarScanCheckTest {
         writeLists("large-library-*.jar");
         assertEquals(TaskOutcome.SUCCESS, check().build().task(":jarScanCheck").getOutcome());
         assertEquals(TaskOutcome.UP_TO_DATE, check().build().task(":jarScanCheck").getOutcome());
+    }
+
+    /** As catalina.properties sets it with shared.loader, and tomcatConfig fills it. */
+    @Test
+    void readsTheJarsThatTomcatSharesAmongTheWebapps() {
+        assertEquals(
+                TaskOutcome.SUCCESS,
+                build("jarScanCheck", "-Pshared").build().task(":jarScanCheck").getOutcome());
+
+        build("share").build();
+        final String output = build("jarScanCheck", "-Pshared").buildAndFail().getOutput();
+        assertTrue(
+                output.contains(
+                        "large-library-1.jar: edu/example/library/Mail.class, for edu.example.Init"),
+                output);
     }
 }
