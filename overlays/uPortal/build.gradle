@@ -477,7 +477,10 @@ ${PortalShellInvoker.importSummaryScript(uPortalProject, entitiesLocation, logDi
     doLast {
         File scriptFile = rootProject.file(new File(shellDir, 'dataInit.groovy'))
         PortalShellInvoker psi = new PortalShellInvoker()
-        psi.invokeWith(rootProject.ext.dataInitJvmArgs, uPortalProject, scriptFile.getAbsolutePath())
+        // Without the cluster's cache messages:  the portals they are for must not run while dataInit
+        // drops their tables, JGROUPSPING among them
+        psi.invokeWith(rootProject.ext.dataInitJvmArgs + '-Dorg.apereo.portal.cache.cluster.enabled=false',
+                uPortalProject, scriptFile.getAbsolutePath())
     }
 }
 
