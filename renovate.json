@@ -127,6 +127,19 @@
       "minimumReleaseAge": "7 days"
     },
     {
+      "description": "A tag of an action that points to another commit than before isn't taken over. Renovate would count its week from the first release of that version, so there would be no wait. A new version is a new update.",
+      "matchManagers": ["github-actions"],
+      "matchDatasources": ["github-tags", "github-releases", "github-digest"],
+      "matchUpdateTypes": ["digest"],
+      "enabled": false
+    },
+    {
+      "description": "The registry in the rehearsal of publish-demo-image.yml. The base image, eclipse-temurin, has no wait, because its new digests bring the fixes for Java.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["registry"],
+      "minimumReleaseAge": "7 days"
+    },
+    {
       "description": "The Java version of the Docker images (docker/Dockerfile*) is a decision. Only its updates are automatic.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["eclipse-temurin"],
