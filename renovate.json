@@ -31,8 +31,8 @@
     },
     {
       "customType": "regex",
-      "description": "Database images of the harness and copy-migration vendors (tests/db/vendors), and the session stores of tests/redis, pinned as name:tag@digest. ignorePaths repeats the preset's list without **/tests/**, so these files are read; no other package file lives under tests/.",
-      "managerFilePatterns": ["/^tests/db/vendors/[^/]+\\.properties$/", "/^tests/redis/servers\\.properties$/"],
+      "description": "Database images of the harness and copy-migration vendors (tests/db/vendors), the session stores of tests/redis, and the scanner of tests/docker, pinned as name:tag@digest. ignorePaths repeats the preset's list without **/tests/**, so these files are read; no other package file lives under tests/.",
+      "managerFilePatterns": ["/^tests/db/vendors/[^/]+\\.properties$/", "/^tests/redis/servers\\.properties$/", "/^tests/docker/scanner\\.properties$/"],
       "matchStrings": [
         "\\w+\\.image=(?<depName>[a-z0-9][a-z0-9./_-]*):(?<currentValue>[A-Za-z0-9][A-Za-z0-9._-]*)@(?<currentDigest>sha256:[a-f0-9]{64})"
       ],
@@ -110,6 +110,22 @@
       "matchManagers": ["custom.regex"],
       "matchDatasources": ["docker"],
       "matchUpdateTypes": ["major", "minor"],
+      "enabled": false
+    },
+    {
+      "description": "The scanner of the Docker images (tests/docker/scan.sh) is no part of a supported matrix, so it takes every version. It waits a week, because bad releases of a scanner have been published before.",
+      "groupName": "image scanner",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["aquasec/trivy"],
+      "matchUpdateTypes": ["major", "minor", "patch", "digest"],
+      "minimumReleaseAge": "7 days",
+      "enabled": true
+    },
+    {
+      "description": "The Java version of the Docker images (docker/Dockerfile*) is a decision. Only its updates are automatic.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["eclipse-temurin"],
+      "matchUpdateTypes": ["major"],
       "enabled": false
     }
   ]

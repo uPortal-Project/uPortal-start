@@ -2,7 +2,9 @@ name: Docker images
 #
 # Builds the three Docker images that uPortal-start's README describes and checks that they work
 # (tests/docker/check-images.sh): a user signs in to the portal image and to the demo image, and the
-# CLI image exports and imports a portlet definition. It never pushes an image.
+# CLI image exports and imports a portlet definition. It never pushes an image. It does so on amd64
+# and on arm64. A job of its own scans the operating system of the images (tests/docker/scan.sh). Its
+# log only says whether they pass.
 #
 # Nightly and by hand, it also checks the database dumps that can take the place of dataInit
 # (etc/db/dump.sh), for each database, and adds and removes instances of the portal image on
@@ -233,11 +235,47 @@ jobs:
           echo "uPortal under test: ${UPORTAL:-none chosen}"
           echo "Built uPortal ${VERSION:-(no build)}${REUSED:+ in run $REUSED, reused}"
 
+  # Needs no uPortal: these layers are the same in every image. The runner is new each time, so the
+  # packages have the updates of the day
+  scan:
+    name: "Scan the base layers (${{ matrix.arch }})"
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read # to check out the plan files
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the base layers
+        run: |
+          docker build --target os -t portal-base -f docker/Dockerfile docker
+          docker build --target os -t cli-base -f docker/Dockerfile-cli docker
+      - name: Scan them
+        run: tests/docker/scan.sh portal-base cli-base
+
   images:
-    name: "Docker images"
+    name: "Docker images (${{ matrix.arch }})"
     needs: uportal
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -280,7 +318,7 @@ jobs:
         run: |
           gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
           mkdir -p "$gradle_user_home"
-          echo "org.gradle.java.installations.fromEnv=JAVA_HOME_21_X64" >> "$gradle_user_home/gradle.properties"
+          echo "org.gradle.java.installations.fromEnv=JAVA_HOME" >> "$gradle_user_home/gradle.properties"
       # Leaves HSQLDB running, which the portal image and the CLI image use
       - name: Initialize portal
         run: ./gradlew portalInit
@@ -291,6 +329,11 @@ jobs:
         run: ./gradlew dockerBuildImages
       - name: Check the images
         run: tests/docker/check-images.sh
+      - name: Write the bills of materials
+        run: |
+          for image in uportal uportal-cli; do
+            tests/docker/scan.sh --sbom "build/docker-images/$image.cdx.json" "apereo/$image:latest"
+          done
       - name: Show Docker's images and disk
         if: always()
         run: docker images && df -h /
@@ -298,7 +341,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: docker-images
+          name: docker-images-${{ matrix.arch }}
           path: build/docker-images/
 
   # A database loaded from a dump (etc/db/dump.sh) is the same as one that dataInit filled
