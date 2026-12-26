@@ -23,8 +23,9 @@ branch of that name. `docs/docker-images.md` describes the images.
 * The build doesn't print the names of the packages that it updates, and the scan prints only whether an
   image passes. The logs of this repository are public.
 * `Docker images` runs every night, so there is no weekly workflow.
-* The project doesn't publish images. Sites build their own, because of their overlays, portlets and
-  settings. The default image keeps every webapp.
+* Sites build their own portal and CLI images, because of their overlays, portlets and settings. Whether
+  a demo image of 6.0 is published isn't decided, so there is no workflow for it.
+* The default image keeps every webapp.
 
 ## The start, with and without a cache
 

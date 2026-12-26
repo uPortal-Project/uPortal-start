@@ -69,8 +69,11 @@ error in its place, so take the portlet out of your data too.
 
 ## Build your own images and keep them up to date
 
-The project doesn't publish images, because every site has its own overlays, portlets and settings. Build
-your own and put them into your own registry.
+Build your own portal and CLI images, with your overlays, your portlets and your settings, and put them
+into your own registry. uPortal-start has the three Dockerfiles, in `docker/`, and the Gradle tasks.
+
+A demo image to try uPortal out has been published on Docker Hub as `apereo/uportal-demo`. Look there for
+the versions that it has. To try out another one, build the demo image yourself.
 
 Rebuild at least once a week, and when the scan fails:
 
