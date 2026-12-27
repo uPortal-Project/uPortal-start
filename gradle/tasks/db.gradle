@@ -5,6 +5,7 @@ import org.apereo.portal.start.db.GeneratorInventory
 import org.apereo.portal.start.db.PostgresLobReport
 import org.apereo.portal.start.db.SchemaSnapshot
 import org.apereo.portal.start.db.SnapshotComparison
+import org.apereo.portal.start.db.SourceSeed
 
 /*
  * Database upgrade harness (see docs/db-upgrade-harness.md).
@@ -325,6 +326,34 @@ task dbVerifyCopy {
             throw new GradleException("The copy in ${requireHarness().vendor} differs from ${harnessBaselineDir()}:\n" + problems.join('\n'))
         }
         logger.lifecycle("The copy in ${requireHarness().vendor} has the schema of ${harnessBaselineDir()}, and the generators are above the ids in use")
+    }
+}
+
+task dbSeed {
+    group 'Database harness'
+    description 'G-migrate: adds rows to the tables of uPortal 5.17 that a short use leaves empty (-PdbSeedCharset for a database without Unicode)'
+
+    doLast {
+        harnessConnector().connect().withCloseable { Connection c ->
+            SourceSeed.write(c, findProperty('dbSeedCharset')).each { String table, Integer rows -> logger.lifecycle("  ${table}: ${rows}") }
+        }
+    }
+}
+
+task dbVerifySeed {
+    group 'Database harness'
+    description 'G-migrate: checks that the rows of dbSeed and of the use of the portal are in the target'
+
+    doLast {
+        Map<String, Integer> fresh = [:]
+        SnapshotComparison.sections(new File(harnessBaselineDir(), SnapshotComparison.NORMALIZED).readLines('UTF-8'))['[row counts]'].each {
+            fresh[it.split(' ')[0]] = it.split(' ')[1] as int
+        }
+        harnessConnector().connect().withCloseable { Connection c ->
+            List<String> missing = SourceSeed.missing(c, fresh, findProperty('dbSeedCharset'))
+            if (missing) throw new GradleException("Not in ${requireHarness().vendor} after the copy:\n" + missing.join('\n'))
+        }
+        logger.lifecycle('The rows of the source are in the target')
     }
 }
 

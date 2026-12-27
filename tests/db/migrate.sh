@@ -7,13 +7,15 @@
 #   1. start both databases (throwaway containers, or uPortal-start's HSQLDB server);
 #   2. source: deploy uPortal 5.17 (OLD_UPORTAL_VERSION) and every overlay for it, dataInit, start the
 #      portal and let four users use it, so it holds a used 5.17 portal's data (events, layouts,
-#      portlet lists, the tables that Bookmarks, Feedback and Notification create on first start);
-#   3. target: deploy the build under test for it, dataInit, start the portal once (MOD-I92: those portlet tables must
-#      exist before the copy) and stop it;
+#      portlet lists, the tables that Bookmarks, Feedback and Notification create on first start).
+#      dbSeed adds rows to the tables that this leaves empty, such as those of the statistics;
+#   3. target: deploy the build under test for it, dataInit, start the portal once (MOD-I92: those
+#      portlet tables must exist before the copy) and stop it;
 #   4. ./gradlew dbMigrate -PsourceDbVendor=<source> -PtargetDbVendor=<target>
 #      -PdbMigrateClearTarget -PdbMigrateTargetProfile=6.0 -PdbMigrateSourceZone=UTC, which copies,
 #      positions the generators and verifies every table; the same again must be refused. The copy
-#      must then have the schema of the 6.0 baseline, with no generator behind the ids in use;
+#      must then have those rows and the schema of the 6.0 baseline, with every generator above the ids
+#      in use;
 #   5. with --playwright: start the portal on the migrated target and run the whole Playwright suite
 #      (needs `npx playwright install chromium`).
 #
@@ -167,6 +169,15 @@ migrate() {  # migrate <gradle arguments>
     use_vendor ''
     # A copy into 6.0 converts the timestamps 5.17 stored as the JVM's clock time to UTC, from the
     # source portal's zone (MOD-I141), which is the TZ of this script
+# SQL Server's columns of 5.17 keep windows-1252 only (MOD-I196)
+SEED_CHARSET=()
+case "$SOURCE" in sqlserver-*) SEED_CHARSET=(-PdbSeedCharset=windows-1252) ;; esac
+
+seed_source() {  # rows for the tables that the short use of the portal leaves empty
+    use_vendor "$SOURCE"
+    gradle -PdbVendor="$SOURCE" "${SEED_CHARSET[@]+"${SEED_CHARSET[@]}"}" dbSeed
+}
+
     gradle dbMigrate -PsourceDbVendor="$SOURCE" -PtargetDbVendor="$TARGET" \
         -PdbMigrateTargetProfile=6.0 -PdbMigrateSourceZone=UTC "$@"
 }
@@ -240,9 +251,9 @@ expect_refused_again() {
     fi
 }
 
-verify_copy() {  # the schema of the baseline, and no generator behind the ids in use
+verify_copy() {  # the rows, the schema of the baseline, and generators above the ids in use
     use_vendor "$TARGET"
-    gradle -PdbVendor="$TARGET" dbSnapshot dbVerifyCopy
+    gradle -PdbVendor="$TARGET" "${SEED_CHARSET[@]+"${SEED_CHARSET[@]}"}" dbVerifySeed dbSnapshot dbVerifyCopy
 }
 
 migrate_and_try_again() {
@@ -280,7 +291,8 @@ step "source: deploy $OLD, dataInit" source-init.log deploy_and_init "$SOURCE" -
     else
         step "dbMigrate (copy, generators, verify)" db-migrate.log migrate_and_try_again
     fi &&
-    step "target: schema and generators" verify-copy.log verify_copy &&
+    step "target: rows, schema and generators" verify-copy.log verify_copy &&
+    step "source: add rows to the empty tables" source-seed.log seed_source &&
     if [ "$PLAYWRIGHT" = true ]; then
         step "target: whole Playwright suite" target-playwright.log \
             run_specs "$TARGET" "$OUT/target-playwright"

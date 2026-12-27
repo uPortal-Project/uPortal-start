@@ -119,6 +119,8 @@ docker run -d --name pg -p 15418:5432 -e POSTGRES_DB=uportal -e POSTGRES_USER=up
 | `dbVerify` | Compares them with the baseline and fails on any drift |
 | `dbVerifyCopy` | Checks the schema and the generators of a database that `dbMigrate` filled |
 | `dbRecord` | Copies them into the baseline directory |
+| `dbSeed` | G-migrate: adds rows to the tables of a 5.17 database that a short use leaves empty |
+| `dbVerifySeed` | G-migrate: checks that those rows are in the target |
 | `dbLobReport` | PostgreSQL only: which columns hold large-object OIDs, and what `vacuumlo` would delete |
 
 `dbSnapshot` reads the entity classes of the deployed uPortal (`.gradle/tomcat/webapps/uPortal`),
@@ -414,10 +416,15 @@ upgrades:
    without `--discard-target-changes` must then be refused, because the copy has finished.
    With `--raw-events` this takes three runs, as on a large site: `--raw-events recent`, then
    `older` with a target that has just purged (nothing is left to copy), and `older` again with one
+   `./gradlew dbSeed` adds rows to the tables that this leaves empty, such as the statistics and their
+   dates and times. One of its events has over 32,768 characters of Unicode text (windows-1252 text on
+   SQL Server, where 5.17 keeps nothing else).
    that keeps its events for longer. The script counts the raw events after each.
-5. `./gradlew dbSnapshot dbVerifyCopy` checks that the target has the schema of the `6.0` baseline, and
-   that no generator is behind the ids in use. The rows are the source's and aren't
-   compared.
+5. `./gradlew dbVerifySeed dbSnapshot dbVerifyCopy` checks the target. It must have those rows, and the
+   text of that event as it was written. The tables of the events, portlet lists and layout nodes must
+   have more rows than in a fresh database. It must have the schema of the `6.0` baseline, without extra
+   columns or `UP_` tables. The next value of each generator must be at least the highest id plus the
+   allocationSize. `dbMigrate` itself compares every row with the source.
 6. With `--playwright`, the whole Playwright suite then runs on the migrated portal.
 
 In every set, MariaDB → PostgreSQL 18 copies its raw events that way.
@@ -438,7 +445,8 @@ the `integration.yml` job matrix, failing when a set misses its rules:
   each target once, after a copy from another vendor.
 
 CI results (uPortal 5.17.10-SNAPSHOT built from source, 2026-10-10). Nightly run 38087260340 copied
-and verified all 36 pairs. Each source held about 3,200 rows in 114 tables. The copy took 1 to 4 s
+and verified all 36 pairs. That build filled the sources itself, with about 3,200 rows in 114 tables
+each. Since then they come from 5.17.9 and `dbSeed`. The copy took 1 to 4 s
 and verification under 2 s. A job takes 10 to 20 minutes, almost all of it deploying the portal
 twice and filling both databases. The whole Playwright suite passed on migrated PostgreSQL 18,
 MySQL 9.7, MariaDB 12.3, SQL Server 2025, Oracle Free 23.26 and HSQLDB portals. The first runs found
