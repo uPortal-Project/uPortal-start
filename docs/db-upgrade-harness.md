@@ -432,7 +432,10 @@ upgrades:
    have more rows than in a fresh database. It must have the schema of the `6.0` baseline, without extra
    columns or `UP_` tables. The next value of each generator must be at least the highest id plus the
    allocationSize. `dbMigrate` itself compares every row with the source.
-6. With `--playwright`, the whole Playwright suite then runs on the migrated portal.
+6. The portal starts on the target, and `tests/db/migrate/copied-data.spec.ts` checks through its API,
+   without a browser, that each user has the tab from the source and that the admin pages list the rows
+   of `dbSeed`. It removes the tabs, because the suite expects the tabs of the quickstart data.
+7. With `--playwright`, the whole Playwright suite then runs on the migrated portal.
 
 In every set, MariaDB → PostgreSQL 18 copies its raw events that way.
 

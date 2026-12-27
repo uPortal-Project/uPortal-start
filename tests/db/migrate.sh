@@ -142,6 +142,10 @@ run_specs() {  # run_specs <vendor> <output dir> [spec paths]: Playwright agains
     return $status
 }
 
+use_copy() {  # the users find their tabs in the target, and the pages that list seeded rows open
+    COPIED_DATA=true run_specs "$TARGET" "$OUT/target-copied-data" tests/db/migrate/copied-data.spec.ts
+}
+
 use_old_portal() {  # use_old_portal <vendor>: what the source's users did. The specs need a 6.0 portal
     local vendor="$1" user jar status=0
     start_portal "$vendor" || return 1
@@ -305,6 +309,7 @@ step "source: deploy $OLD, dataInit" source-init.log deploy_and_init "$SOURCE" -
         step "dbMigrate (copy, generators, verify)" db-migrate.log migrate_and_try_again
     fi &&
     step "target: rows, schema and generators" verify-copy.log verify_copy &&
+    step "target: the portal reads the copied data" target-copied-data-specs.log use_copy &&
     if [ "$PLAYWRIGHT" = true ]; then
         step "target: whole Playwright suite" target-playwright.log \
             run_specs "$TARGET" "$OUT/target-playwright"

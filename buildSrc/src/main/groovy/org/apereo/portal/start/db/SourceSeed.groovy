@@ -117,7 +117,8 @@ class SourceSeed {
         insert('UP_ANALYTICS_EVENTS', EVENT_ID: ID, TIMESTAMP: now, EVENT_DATA: eventData)
 
         insert('UP_TENANT', TENANT_ID: ID)
-        insert('UP_TENANT_ATTRIBUTES', TENANT_ID: ID, ATTR_NAME: 'n' * 460, ATTR_VALUE: 'v' * 1990)
+        // The portal stores both with an underscore in front, and refuses to read them without it
+        insert('UP_TENANT_ATTRIBUTES', TENANT_ID: ID, ATTR_NAME: '_' + 'n' * 459, ATTR_VALUE: '_' + 'v' * 1989)
         insert('UP_PORTLET_PREFS', PORTLET_PREFS_ID: ID)
         insert('UP_PORTLET_ENT', PORTLET_ENT_ID: ID, PORTLET_PREFS_ID: ID, PORTLET_DEF_ID: definition, USER_ID: user)
         insert('UP_ENTITY_LOCK', ENTITY_TYPE_ID: 3, LOCK_TYPE: 0, EXPIRATION_TIME: FRACTION)
@@ -194,13 +195,14 @@ class SourceSeed {
         return column[1] in [Types.DOUBLE, Types.FLOAT, Types.REAL] || column[1] == Types.NUMERIC && column[3] == -127
     }
 
+    /** The text is also a valid functional name, because the portal can't read a row with another one. */
     private static Object filler(String table, List column, int i) {
         if (column[0] == 'ENTITY_VERSION') return 0
         if (isDouble(column)) return i + 1 / 3d
         switch (column[1] as int) {
             case Types.BIT: case Types.BOOLEAN: return true
             case Types.DATE: case Types.TIMESTAMP: return FRACTION
-            case Types.CHAR: case Types.VARCHAR: case Types.NVARCHAR: case Types.LONGVARCHAR: case Types.CLOB: return "seed ${table}".toString()
+            case Types.CHAR: case Types.VARCHAR: case Types.NVARCHAR: case Types.LONGVARCHAR: case Types.CLOB: return "seed_${table}".toString()
             default: return i + 1
         }
     }
