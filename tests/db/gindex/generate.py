@@ -614,10 +614,9 @@ def raw_event_parts(s):
 
 
 @table("up_raw_events", ["event_id", "timestamp", "server_id", "session_id", "event_type", "user_name",
-                         "aggregated", "error_aggr", "event_data", "own_lob"], raw_event_parts)
+                         "aggregated", "error_aggr", "event_data"], raw_event_parts)
 def raw_events(s, seed, part, parts):
-    """Raw events of the last 31 days. own_lob says whether the row needs its own large object on
-    PostgreSQL (events the aggregation job will still read); the others share one per type."""
+    """Raw events of the last 31 days. The aggregation job hasn't read the last ones yet."""
     cutoff = s.now - dt.timedelta(minutes=UNAGGREGATED_MINUTES)
     for day in range(RAW_EVENT_DAYS):
         if day % parts != part:
@@ -630,8 +629,7 @@ def raw_events(s, seed, part, parts):
                 n += 1
                 fresh = t >= cutoff
                 yield [ID_BASE + day * 100_000_000 + n, ts(t), e["serverId"], e["eventSessionId"], etype,
-                       e["userName"], "f" if fresh else "t", "f", json.dumps(e, separators=(",", ":")),
-                       "t" if fresh else "f"]
+                       e["userName"], "f" if fresh else "t", "f", json.dumps(e, separators=(",", ":"))]
 
 
 @table("up_event_session", ["id", "last_accessed", "session_id"])
@@ -920,28 +918,21 @@ def sql(vendor, container, text):
     return out.stdout
 
 
-STAGE = "gx_raw_events_stage"
-
-
-def copy_target(vendor, name, columns):
-    """The SQL that reads one table's CSV from stdin, and the table it fills."""
-    target = STAGE if (name == "up_raw_events" and vendor == "postgres") else name
+def copy_statement(vendor, name, columns):
+    """The SQL that reads one table's CSV from stdin."""
     if vendor == "postgres":
-        return f"\\copy {target} ({', '.join(columns)}) FROM STDIN WITH (FORMAT csv, NULL '\\N')", target
-    # MariaDB: LOAD DATA from the client's stdin; booleans (bit(1)) and own_lob go through variables
+        return f"\\copy {name} ({', '.join(columns)}) FROM STDIN WITH (FORMAT csv, NULL '\\N')"
+    # MariaDB: LOAD DATA from the client's stdin; booleans (bit(1)) go through variables
     cols, sets = [], []
     for c in columns:
-        if c == "own_lob":
-            cols.append("@own_lob")
-        elif c in BOOLEAN_COLUMNS:
+        if c in BOOLEAN_COLUMNS:
             cols.append(f"@{c}")
             sets.append(f"{c} = IF(@{c} = 't', 1, IF(@{c} = 'f', 0, NULL))")
         else:
             cols.append(c)
-    text = (f"LOAD DATA LOCAL INFILE '/dev/stdin' INTO TABLE {target} CHARACTER SET utf8mb4 "
+    return (f"LOAD DATA LOCAL INFILE '/dev/stdin' INTO TABLE {name} CHARACTER SET utf8mb4 "
             f"FIELDS TERMINATED BY ',' OPTIONALLY ENCLOSED BY '\"' ESCAPED BY '\\\\' LINES TERMINATED BY '\\n' "
             f"({', '.join(cols)})" + (f" SET {', '.join(sets)}" if sets else ""))
-    return text, target
 
 
 BOOLEAN_COLUMNS = {"aggregated", "error_aggr", "null_values", "read_only", "stats_complete", "secure",
@@ -960,15 +951,12 @@ def load(args):
 
     # Rows the template capture run left in the analytics tables are replaced by the history
     if vendor == "postgres":
-        sql(vendor, container, "TRUNCATE " + ", ".join(CLEAR) + ";\n"
-            f"DROP TABLE IF EXISTS {STAGE};\n"
-            f"CREATE UNLOGGED TABLE {STAGE} (LIKE up_raw_events INCLUDING DEFAULTS);\n"
-            f"ALTER TABLE {STAGE} ADD COLUMN own_lob boolean;\n")
+        sql(vendor, container, "TRUNCATE " + ", ".join(CLEAR) + ";\n")
     else:
         sql(vendor, container, "SET FOREIGN_KEY_CHECKS = 0;\n" + "".join(f"DELETE FROM {t};\n" for t in CLEAR))
 
     def one_part(name, columns, part, parts):
-        text, _ = copy_target(vendor, name, columns)
+        text = copy_statement(vendor, name, columns)
         if vendor == "postgres":
             loader = db_command(vendor, container) + ["-c", text]
         else:
@@ -987,25 +975,11 @@ def load(args):
         with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
             for f in [pool.submit(one_part, name, spec["columns"], p, parts) for p in range(parts)]:
                 f.result()
-        if name == "up_raw_events" and vendor == "postgres":
-            # 5.17 keeps EVENT_DATA as a large object whose OID is in the text column (MOD-I24).
-            # Events the aggregation job will still read get their own; the rest share one per type.
-            cols = ", ".join(c for c in spec["columns"] if c not in ("event_data", "own_lob"))
-            sql(vendor, container, f"""
-CREATE TEMP TABLE gx_shared AS
-  SELECT event_type, lo_from_bytea(0, convert_to(min(event_data), 'UTF8')) AS lob
-  FROM {STAGE} WHERE NOT own_lob GROUP BY event_type;
-INSERT INTO up_raw_events ({cols}, event_data)
-  SELECT {", ".join("s." + c for c in spec["columns"] if c not in ("event_data", "own_lob"))},
-         CASE WHEN s.own_lob THEN lo_from_bytea(0, convert_to(s.event_data, 'UTF8'))::text ELSE g.lob::text END
-  FROM {STAGE} s LEFT JOIN gx_shared g ON g.event_type = s.event_type;
-DROP TABLE {STAGE};
-""")
         rows = sql(vendor, container, f"SELECT COUNT(*) FROM {name};").strip()
         report.append((name, int(rows), time.time() - t0))
         print(f"{name}: {int(rows):,} rows in {time.time() - t0:.1f} s", file=sys.stderr, flush=True)
 
-    # Generators: every sequence (or MariaDB sequence table) above max(id); counters above the keys
+    # Generators: every sequence above max(id); counters above the keys
     plan_counters = json.loads(plan_json(s, args.scale))["counters"]
     stmts = []
     for t, c, q, inc in GENERATORS:
@@ -1013,8 +987,9 @@ DROP TABLE {STAGE};
             stmts.append(f"SELECT setval('{q}', greatest((SELECT coalesce(max({c}), 0) FROM {t}) + {inc}, "
                          f"(SELECT last_value FROM {q})));")
         else:
-            stmts.append(f"SELECT GREATEST((SELECT COALESCE(MAX({c}), 0) FROM {t}) + {inc}, "
-                         f"(SELECT next_val FROM {q})) INTO @v; UPDATE {q} SET next_val = @v;")
+            # SETVAL takes a constant only, and never lowers the sequence
+            above = int(sql(vendor, container, f"SELECT COALESCE(MAX({c}), 0) + {inc} FROM {t};"))
+            stmts.append(f"SELECT SETVAL({q}, {above});")
     for counter in plan_counters:
         stmts.append(f"UPDATE up_sequence SET sequence_value = {counter['value']} "
                      f"WHERE sequence_name = '{counter['name']}' AND sequence_value < {counter['value']};")

@@ -48,12 +48,6 @@ seq-scan up_user@4610284d vendor=postgres -- 6.0: R15, user search USER_NAME LIK
 seq-scan up_portlet_ent@f94710f4 vendor=postgres -- 6.0: R2, a definition's portlet entities by PORTLET_DEF_ID (portlet manager)
 seq-scan up_portlet_ent@44ee6a39 vendor=postgres -- 6.0: R2, as up_portlet_ent@f94710f4
 seq-scan up_portlet_ent@eb3fbf17 vendor=postgres -- 6.0: R2, the foreign-key check when a portlet definition is deleted
-seq-scan up_portlet_ent@5b351e59 vendor=postgres -- 6.0: R2, the foreign-key check when portlet preferences are deleted
-
-# Closing a login or concurrent-user interval deletes its UP_UNIQUE_STR row; PostgreSQL checks the
-# foreign keys that point at it (found on the integration branch, run 38116216723)
-seq-scan up_login_event_aggr@0e903d0f vendor=postgres required -- 6.0: R4, the foreign-key check on UNIQUE_STRINGS_ID when a closed interval's unique strings are deleted
-seq-scan up_concurrent_user_aggr@65e78d0a vendor=postgres required -- 6.0: R4, as up_login_event_aggr@0e903d0f
 
 # The specs of the old admin pages run these for the first time (run 51270974039). The portal's
 # code for them hasn't changed.
@@ -67,10 +61,8 @@ seq-scan up_person_dir@dfe68b9e vendor=mariadb -- as up_person_dir@d9d98f59 on P
 # --- Foreign keys without an index --------------------------------------------------------
 
 # 6.0 adds these: the parent rows are deleted in normal operation, or the column is a join key
-fk-no-index up_portlet_ent.* vendor=postgres -- 6.0: R2, deleting a portlet definition or a portlet entity's preferences checks UP_PORTLET_ENT (user-scale) on PORTLET_DEF_ID and PORTLET_PREFS_ID
+fk-no-index up_portlet_ent.* vendor=postgres -- 6.0: R2, deleting a portlet definition checks UP_PORTLET_ENT (user-scale) on PORTLET_DEF_ID
 fk-no-index up_portlet_cookies.* vendor=postgres -- 6.0: R3, the hourly expired-cookie purge deletes portal cookies, and each delete checks UP_PORTLET_COOKIES on the portal cookie id
-fk-no-index up_login_event_aggr.fk_a0ytd5or6pogsgpiw2dwrekar vendor=postgres -- 6.0: R4, closing an interval deletes its UP_UNIQUE_STR row, which checks UNIQUE_STRINGS_ID here
-fk-no-index up_concurrent_user_aggr.fk_fevflomiojm7s6aka5ar6md9b vendor=postgres -- 6.0: R4, as for UP_LOGIN_EVENT_AGGR.UNIQUE_STRINGS_ID
 fk-no-index up_unique_str_segment.* vendor=postgres -- 6.0: R4, deleting a UP_UNIQUE_STR row checks its segments
 fk-no-index up_portlet_def_param.* vendor=postgres -- 6.0: R5, a portlet definition's parameters are loaded by PORTLET_DEF_ID (one row set per definition; small, but a join key)
 fk-no-index up_portlet_lifecycle.* vendor=postgres -- 6.0: R5, the lifecycle of a definition is loaded by PORTLET_DEF_ID
@@ -103,4 +95,3 @@ duplicate-index up_*_aggr.idx_up_*_grp vendor=mariadb -- 6.0: R8 and R10, the sa
 duplicate-index up_portlet_pref.idx_upp_prefs_id vendor=mariadb -- 6.0: R10, the same PORTLET_PREFS_ID column as InnoDB's foreign-key index; keep one
 duplicate-index up_ss_user_pref_lay_attr.idx_ss_user_pref_id vendor=mariadb -- 6.0: R10, the same SS_USER_PREF_ID column as InnoDB's foreign-key index; keep one
 duplicate-index up_dlm_evaluator_paren.fk_* vendor=mariadb -- 6.0: R10, InnoDB's foreign-key index duplicates the unique key of the same name
-duplicate-index up_event_aggr_conf_groups_*.fk_* vendor=mariadb -- 6.0: R10, InnoDB's foreign-key index duplicates the unique key of the same name

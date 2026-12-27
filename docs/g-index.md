@@ -59,8 +59,7 @@ and comes out the same each time. `--now` pins the dataset's present. The defaul
 minute, which gives the analytics jobs fresh events to process. The generator keeps the portal working on the data:
 values that uPortal stores through `NullSafeStringColumnConverter` get its `_` prefix, profiles point
 at a layout only when the user has one of their own, raw events newer than 20 minutes are left
-for the aggregation job (each with its own large object on PostgreSQL, as 5.17 stores them, while older,
-already aggregated events share one per event type), and the aggregation status says where the
+for the aggregation job, and the aggregation status says where the
 jobs left off. Aggregations have a row per interval and portlet (or search term). Below scale 0.1 the
 number of portlets and terms shrinks with the scale, since a smaller campus has as many intervals but
 fewer portlets in use.
@@ -94,8 +93,8 @@ Hibernate upgrade that renumbers its aliases keeps them. Entries marked `6.0:` a
 removes. Delete them when that change is merged. A new statement that scans a large table fails the
 audit until it is fixed or reviewed into the list, and so do new foreign keys and duplicate indexes
 the checks report. The summary lists the entries that didn't match a finding. An entry marked
-`required` fails the audit when it doesn't match a finding: the R4 foreign-key checks use it, so their
-entries come out when R4's index lands and can't cover a later scan of the same tables.
+`required` fails the audit when it doesn't match a finding, so it comes out with the change that fixes it
+and can't cover a later scan of the same table.
 
 On GitHub Actions the load, workload and audit tables go to the job summary and every failing
 finding becomes an annotation with its suggested DDL.
