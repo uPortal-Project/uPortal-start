@@ -2641,7 +2641,7 @@
             "field": "body",
             "detail": "^- .*link(\\[type=text/css\\])?\\[rel=stylesheet\\]\\[href=https://fonts\\.googleapis\\.com/(css|icon)\\?family\\]$",
             "reason": "The skin linked the font Oxygen from Google on every page and used it nowhere, and the feedback-navigation portlet loaded an icon font from Google for one icon. A page's load event waited for both. The links are gone.",
-            "log": "uPortal notes/connection-holding.md",
+            "log": "MOD-I903",
             "visible": true,
             "upgrading": "Pages no longer load a font from Google"
         },
@@ -2652,7 +2652,7 @@
             "field": "body",
             "detail": "^\\$\\..*\\.staticContent: \\\".*Material\\+Icons.*\\\" -> \\\".*fa fa-commenting.*\\\"$",
             "reason": "The content of the quickstart's feedback-navigation portlet has its icon from Font Awesome, which the skin loads from the portal, and no longer from Google.",
-            "log": "uPortal notes/connection-holding.md",
+            "log": "MOD-I903",
             "visible": true,
             "upgrading": "Pages no longer load a font from Google"
         },
@@ -2663,7 +2663,7 @@
             "field": "body",
             "detail": "^\\$\\..*\\.staticContent: \\\".*Material\\+Icons.*\\\" -> \\\".*fa fa-commenting.*\\\"$",
             "reason": "The content of the quickstart's feedback-navigation portlet has its icon from Font Awesome, which the skin loads from the portal, and no longer from Google.",
-            "log": "uPortal notes/connection-holding.md",
+            "log": "MOD-I903",
             "visible": true,
             "upgrading": "Pages no longer load a font from Google"
         }
