@@ -123,6 +123,14 @@ of uPortal and the G-index job are skipped. A push to the integration branch, a 
 nightly run always run G-index. `.github/scripts/gindex-changes.test.sh` checks the rule with a
 table of example pushes.
 
+## The keys of SQL Server
+
+G-index doesn't run on SQL Server. `nvarchar` makes some primary keys there longer than the 900 bytes of
+a clustered index, so six tables of uPortal have one that isn't clustered (MOD-D44).
+`tests/db/gindex/sqlserver_keys.py --container <container>` measures what that costs: it loads those
+tables with data of the synthetic campus and counts the pages that the portal's statements read. Run it by
+hand after a change to these keys. CI doesn't run it.
+
 ## Full scale
 
 The whole campus (scale 1) needs a machine with about 16 cores, 64 GB of memory and 200 GB of
