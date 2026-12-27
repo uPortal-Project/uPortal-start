@@ -306,7 +306,13 @@ class SnapshotComparison {
         SnapshotComparison r = compare(baselineDir, currentDir, SequenceValues.INVARIANT)
         File normalized = new File(baselineDir, NORMALIZED)
         Set<String> tables = (normalized.file ? sections(normalized.readLines('UTF-8'))['[tables]'] ?: [] : []) as Set
-        List<String> schema = r.structuralDifferences().collectMany { String line ->
+        // SQL Server: dbMigrate restarts the sequences, which also changes their start
+        Closure<String> withoutStart = { String line -> sequenceDefinition(line).replaceFirst(/ start=\S+/, '') }
+        Set<String> restarted = r.removed[NORMALIZED].findAll { it.startsWith('[sequences]') }.collect(withoutStart)
+                .intersect(r.added[NORMALIZED].findAll { it.startsWith('[sequences]') }.collect(withoutStart)) as Set
+        List<String> differences = r.structuralDifferences()
+                .findAll { !(it.startsWith('[sequences]') && restarted.contains(withoutStart(it))) }
+        List<String> schema = differences.collectMany { String line ->
             boolean ofBaseline = r.removed[NORMALIZED].contains(line)
             String table = line.substring(line.indexOf(']') + 1).trim().split(' ')[0]
             ofBaseline || tables.contains(table) ? ["${ofBaseline ? '-' : '+'} ${line}"] : []

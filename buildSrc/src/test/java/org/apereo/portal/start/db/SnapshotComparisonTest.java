@@ -167,6 +167,25 @@ class SnapshotComparisonTest {
                         .size());
     }
 
+    /** RESTART WITH also changes the start of a sequence of SQL Server. */
+    @Test
+    void aRestartedSequenceIsFineAndAnotherIncrementIsNot() throws IOException {
+        File baseline = snapshot("baseline", WITHOUT_TABLE);
+        File current = snapshot("current", WITHOUT_TABLE);
+        writeSequence(baseline, "start=1 increment=5 min=1");
+        writeSequence(current, "start=21 increment=5 min=1");
+        assertEquals(Collections.emptyList(), SnapshotComparison.problemsOfCopy(baseline, current));
+        writeSequence(current, "start=21 increment=10 min=1");
+        assertEquals(1, SnapshotComparison.problemsOfCopy(baseline, current).size());
+    }
+
+    private static void writeSequence(File snapshot, String definition) throws IOException {
+        Files.write(
+                new File(snapshot, "schema-normalized.txt").toPath(),
+                Arrays.asList("[tables]", "UP_MUTEX", "[sequences]", "UP_MUTEX_SEQ " + definition + " value=1"),
+                StandardCharsets.UTF_8);
+    }
+
     private static final String KEY_INDEX = "index IDX_KEY on UP_MEMBER(KEY_ID,KIND) MOD-D12";
 
     @Test
