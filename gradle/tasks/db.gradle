@@ -236,6 +236,8 @@ task dbSnapshot {
             ]
             new File(out, SnapshotComparison.SCHEMA).setText(snapshot.render(false, header).join('\n') + '\n', 'UTF-8')
             new File(out, SnapshotComparison.NORMALIZED).setText(snapshot.render(true, header).join('\n') + '\n', 'UTF-8')
+            new File(out, SnapshotComparison.NEXT_VALUES).setText(
+                    snapshot.nextValues(c).collect { String name, String value -> "${name} ${value}\n" }.join(''), 'UTF-8')
             new File(out, SnapshotComparison.GENERATORS).setText(inventory.render(snapshot, c, header).join('\n') + '\n', 'UTF-8')
             logger.lifecycle("Snapshot of ${h.vendor} (${snapshot.productName} ${snapshot.productVersion}) written to ${out}")
             logger.lifecycle("  ${snapshot.tableNames.size()} tables, ${snapshot.sequenceInfo.size()} sequences, " +
@@ -322,7 +324,7 @@ task dbVerifyCopy {
         if (problems) {
             throw new GradleException("The copy in ${requireHarness().vendor} differs from ${harnessBaselineDir()}:\n" + problems.join('\n'))
         }
-        logger.lifecycle("The copy in ${requireHarness().vendor} has the schema of ${harnessBaselineDir()}, and no generator is behind the ids in use")
+        logger.lifecycle("The copy in ${requireHarness().vendor} has the schema of ${harnessBaselineDir()}, and the generators are above the ids in use")
     }
 }
 

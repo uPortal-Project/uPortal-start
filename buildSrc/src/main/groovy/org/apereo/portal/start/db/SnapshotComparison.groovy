@@ -57,6 +57,10 @@ class SnapshotComparison {
     static final String SCHEMA = 'schema.txt'
     static final String NORMALIZED = 'schema-normalized.txt'
     static final String GENERATORS = 'generators.txt'
+    /** The next value of each sequence. It isn't compared or recorded. */
+    static final String NEXT_VALUES = 'next-values.txt'
+    /** Simple Content has this sequence for its table SCM_ATTACHMENT. */
+    static final Set<String> OF_PORTLETS = ['UP_ATTACHMENT_SEQ']
     static final List<String> FILES = [SCHEMA, NORMALIZED, GENERATORS]
     /** In the baseline set's directory (tests/db/snapshots/<baseline>), next to the vendors. */
     static final String INTENDED_CHANGES = 'intended-changes.txt'
@@ -299,38 +303,58 @@ class SnapshotComparison {
 
     /**
      * What is wrong with a database that dbMigrate filled: its schema isn't the baseline's, or a
-     * generator is behind the ids in use. The rows are the source's, so they aren't compared.
-     * Tables that the baseline doesn't have are the portlets' and are left out.
+     * generator could hand out an id that is in use. The rows are the source's, so they aren't
+     * compared. What the portlets create is left out: it doesn't start with UP_, apart from
+     * {@link #OF_PORTLETS}.
      */
     static List<String> problemsOfCopy(File baselineDir, File currentDir) {
         SnapshotComparison r = compare(baselineDir, currentDir, SequenceValues.INVARIANT)
         File normalized = new File(baselineDir, NORMALIZED)
-        Set<String> tables = (normalized.file ? sections(normalized.readLines('UTF-8'))['[tables]'] ?: [] : []) as Set
+        Map<String, List<String>> baseline = normalized.file ? sections(normalized.readLines('UTF-8')) : [:]
+        Set<String> tables = (baseline['[tables]'] ?: []) as Set
         // SQL Server: dbMigrate restarts the sequences, which also changes their start
         Closure<String> withoutStart = { String line -> sequenceDefinition(line).replaceFirst(/ start=\S+/, '') }
         Set<String> restarted = r.removed[NORMALIZED].findAll { it.startsWith('[sequences]') }.collect(withoutStart)
                 .intersect(r.added[NORMALIZED].findAll { it.startsWith('[sequences]') }.collect(withoutStart)) as Set
-        List<String> differences = r.structuralDifferences()
-                .findAll { !(it.startsWith('[sequences]') && restarted.contains(withoutStart(it))) }
-        List<String> schema = differences.collectMany { String line ->
+        List<String> problems = r.missing.collect { "missing: ${it}".toString() }
+        r.structuralDifferences().each { String line ->
+            if (line.startsWith('[sequences]') && restarted.contains(withoutStart(line))) return
             boolean ofBaseline = r.removed[NORMALIZED].contains(line)
-            String table = line.substring(line.indexOf(']') + 1).trim().split(' ')[0]
-            ofBaseline || tables.contains(table) ? ["${ofBaseline ? '-' : '+'} ${line}"] : []
-        }
-        List<String> behind = []
-        File generators = new File(currentDir, GENERATORS)
-        if (generators.file) {
-            (sections(generators.readLines('UTF-8'))['[entities]'] ?: []).each { String line ->
-                String maxId = line.find(/ max-id=(-?\d+)/) { all, id -> id }
-                if (maxId == null) return
-                // Some databases give the next value and some the last one, which is null before the first use
-                line.findAll(/ (?:value|next_val)=(\S+)/) { all, value ->
-                    if (!(value ==~ /-?\d+/) || new BigInteger(value) < new BigInteger(maxId)) behind << line
-                }
+            // "[columns] TABLE.COLUMN type" or "[tables] TABLE"
+            String name = line.substring(line.indexOf(']') + 1).trim().split(/[ .]/)[0]
+            if (ofBaseline || tables.contains(name) || name.startsWith('UP_') && !OF_PORTLETS.contains(name)) {
+                problems << "schema: ${ofBaseline ? '-' : '+'} ${line}".toString()
             }
         }
-        return (r.missing.collect { "missing: ${it}" } + schema.collect { "schema: ${it}" } +
-                r.renames.collect { "renamed: ${it}" } + behind.collect { "generator behind max(id): ${it}" })*.toString()
+        problems.addAll(r.renames.collect { "renamed: ${it}".toString() })
+        File generators = new File(currentDir, GENERATORS)
+        File next = new File(currentDir, NEXT_VALUES)
+        if (!next.file) return problems + ["missing: ${NEXT_VALUES}".toString()]
+        Map<String, String> nextValues = new TreeMap<>(String.CASE_INSENSITIVE_ORDER)
+        next.readLines('UTF-8').findAll { !it.startsWith('#') }.each { nextValues.putAll([(it.split(' ')[0]): it.split(' ')[1]]) }
+        if (generators.file) {
+            (sections(generators.readLines('UTF-8'))['[entities]'] ?: []).each { problems.addAll(generatorProblems(it, nextValues)) }
+        }
+        return problems
+    }
+
+    /**
+     * Hibernate's pooled optimizer hands out the ids up to the value it gets, as many as the
+     * allocationSize says. So the next value has to be at least max(id) + allocationSize, which is
+     * also where dbMigrate sets it.
+     */
+    private static List<String> generatorProblems(String entity, Map<String, String> nextValues) {
+        String maxId = entity.find(/ max-id=(-?\d+)/) { all, id -> id }
+        if (maxId == null || entity.contains(' backing=NONE ')) return []
+        String table = entity.find(/ table=(\S+)/) { all, t -> t }
+        int allocation = (entity.find(/,alloc=(\d+)/) { all, n -> n } ?: '1') as int
+        BigInteger required = new BigInteger(maxId) + Math.max(1, allocation)
+        List<String> next = entity.findAll(/[ =]SEQUENCE (\S+) increment=/) { all, name -> nextValues[name] } +
+                entity.findAll(/ next_val=(\S+)/) { all, value -> value }
+        if (!next) return ["generator: nothing backs ${table}, which has ids up to ${maxId}".toString()]
+        return next.findAll { !(it ==~ /-?\d+/) || new BigInteger(it) < required }.collect {
+            "generator: the next value for ${table} is ${it} and has to be ${required} or more".toString()
+        }
     }
 
     static final List<String> DATA_SECTIONS = ['[row counts]', '[generator table rows]']

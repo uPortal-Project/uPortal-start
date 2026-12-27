@@ -117,73 +117,144 @@ class SnapshotComparisonTest {
         }
     }
 
-    /** The rows of a copy are the source's, and the portlets have tables of their own. */
+    /** What dbMigrate leaves: other rows, and tables of the portlets, which uPortal's snapshot shows. */
     @Test
-    void aCopyWithOtherRowsAndTheTablesOfPortletsIsFine() throws IOException {
-        File baseline = snapshot("baseline", WITHOUT_TABLE);
-        File current =
-                snapshot("current", WITHOUT_TABLE.replace("next_val=1 rows=0 max-id=null", "next_val=9 rows=8 max-id=8"));
-        for (String name : Arrays.asList("schema.txt", "schema-normalized.txt")) {
-            Files.write(
-                    new File(current, name).toPath(),
-                    Arrays.asList("[tables]", "UP_MUTEX", "BOOKMARKS", "[columns]", "BOOKMARKS ID bigint"),
-                    StandardCharsets.UTF_8);
+    void aCopyIsFineOnEveryDatabase() throws IOException {
+        for (File baseline : new File("../tests/db/snapshots/6.0").getCanonicalFile().listFiles(File::isDirectory)) {
+            File copy = copyOf(baseline);
+            append(copy, "[tables]", "BOOKMARK_STORE");
+            append(copy, "[columns]", "BOOKMARK_STORE.ID bigint(19,0) not null");
+            append(copy, "[row counts]", "BOOKMARK_STORE 7");
+            append(copy, "[sequences]", "UP_ATTACHMENT_SEQ increment=1 min=1 max=9 cycle=N cache=20 value=1");
+            assertEquals(Collections.emptyList(), SnapshotComparison.problemsOfCopy(baseline, copy), baseline.getName());
         }
-        assertEquals(Collections.emptyList(), SnapshotComparison.problemsOfCopy(baseline, current));
     }
 
     @Test
-    void aCopyWithAnotherSchemaOrAUsedIdIsNot() throws IOException {
-        File baseline = snapshot("baseline", WITHOUT_TABLE);
-        File current =
-                snapshot("current", WITHOUT_TABLE.replace("next_val=1 rows=0 max-id=null", "next_val=7 rows=8 max-id=8"));
-        Files.write(
-                new File(current, "schema-normalized.txt").toPath(),
-                Arrays.asList("[tables]", "UP_MUTEX", "[columns]", "UP_MUTEX EXTRA bigint"),
-                StandardCharsets.UTF_8);
-        List<String> problems = SnapshotComparison.problemsOfCopy(baseline, current);
-        assertEquals(2, problems.size(), problems.toString());
-        assertEquals("schema: + [columns] UP_MUTEX EXTRA bigint", problems.get(0));
-        assertTrue(problems.get(1).startsWith("generator behind max(id): "), problems.get(1));
+    void whatUPortalDoesNotDeclareIsAProblem() throws IOException {
+        File baseline = new File("../tests/db/snapshots/6.0/oracle-23").getCanonicalFile();
+        for (String[] extra :
+                new String[][] {
+                    {"[columns]", "UP_USER.EXTRA NUMBER(19,0)"},
+                    {"[columns]", "JGROUPSPING.EXTRA NUMBER(19,0)"},
+                    {"[tables]", "UP_EXTRA"},
+                    {"[sequences]", "UP_EXTRA_SEQ increment=1 min=1 max=9 cycle=N cache=20 value=1"},
+                    {"[indexes]", "UP_USER (USER_DFLT_USR_ID)"},
+                }) {
+            File copy = copyOf(baseline);
+            append(copy, extra[0], extra[1]);
+            List<String> problems = SnapshotComparison.problemsOfCopy(baseline, copy);
+            assertEquals(1, problems.size(), extra[1] + ": " + problems);
+            assertTrue(problems.get(0).startsWith("schema: + " + extra[0]), problems.get(0));
+        }
     }
 
-    /** PostgreSQL reports the last value of a sequence, and null for an unused one. */
     @Test
-    void aSequenceIsBehindWhenItIsUnusedAndIdsAreNot() throws IOException {
-        File baseline = snapshot("baseline", WITHOUT_TABLE);
-        String sequence = WITHOUT_TABLE.replace("TABLE UP_MUTEX_SEQ next_val=1", "SEQUENCE UP_MUTEX_SEQ increment=1 value=null");
+    void aMissingColumnIsAProblem() throws IOException {
+        File baseline = new File("../tests/db/snapshots/6.0/oracle-23").getCanonicalFile();
+        File copy = copyOf(baseline);
+        replace(copy, "schema-normalized.txt", "(?m)^UP_USER\\.USER_NAME .*\\R", "");
+        List<String> problems = SnapshotComparison.problemsOfCopy(baseline, copy);
+        assertEquals(1, problems.size(), problems.toString());
+        assertTrue(problems.get(0).startsWith("schema: - [columns] UP_USER.USER_NAME "), problems.get(0));
+    }
+
+    /** UP_PORTLET_DEF has ids up to 93 and an allocationSize of 5, so 98 is the first value that is safe. */
+    @Test
+    void theNextValueHasToLeaveRoomForAWholeAllocation() throws IOException {
+        File baseline = new File("../tests/db/snapshots/6.0/oracle-23").getCanonicalFile();
+        assertTrue(read(baseline, "generators.txt").contains("sequence(UP_PORTLET_DEF_SEQ,alloc=5) "));
+        assertTrue(read(baseline, "generators.txt").contains(" max-id=93"));
+        for (int next : new int[] {1, 93, 94, 97}) {
+            File copy = copyOf(baseline);
+            replace(copy, "next-values.txt", "(?m)^UP_PORTLET_DEF_SEQ .*", "UP_PORTLET_DEF_SEQ " + next);
+            assertEquals(
+                    Collections.singletonList(
+                            "generator: the next value for UP_PORTLET_DEF is " + next + " and has to be 98 or more"),
+                    SnapshotComparison.problemsOfCopy(baseline, copy));
+        }
+        File copy = copyOf(baseline);
+        replace(copy, "next-values.txt", "(?m)^UP_PORTLET_DEF_SEQ .*", "UP_PORTLET_DEF_SEQ 98");
+        assertEquals(Collections.emptyList(), SnapshotComparison.problemsOfCopy(baseline, copy));
+    }
+
+    /** MySQL has a table with one row for each generator. */
+    @Test
+    void theRowOfAGeneratorTableIsCheckedToo() throws IOException {
+        File baseline = new File("../tests/db/snapshots/6.0/mysql-9.7").getCanonicalFile();
+        File copy = copyOf(baseline);
+        replace(copy, "generators.txt", "(?i)(?<prefix>TABLE up_portlet_def_seq next_val=)\\d+", "${prefix}97");
+        List<String> problems = SnapshotComparison.problemsOfCopy(baseline, copy);
+        assertEquals(1, problems.size(), problems.toString());
+        assertTrue(problems.get(0).contains("is 97 and has to be 98 or more"), problems.get(0));
+    }
+
+    @Test
+    void idsWithoutAGeneratorAreAProblem() throws IOException {
+        File baseline = new File("../tests/db/snapshots/6.0/oracle-23").getCanonicalFile();
+        File copy = copyOf(baseline);
+        replace(copy, "generators.txt", "backing=SEQUENCE UP_PORTLET_DEF_SEQ increment=\\d+ value=\\d+", "backing=MISSING");
         assertEquals(
-                Collections.emptyList(),
-                SnapshotComparison.problemsOfCopy(baseline, snapshot("unused", sequence)));
-        assertEquals(
-                Collections.emptyList(),
-                SnapshotComparison.problemsOfCopy(
-                        baseline,
-                        snapshot("used", sequence.replace("value=null rows=0 max-id=null", "value=4 rows=4 max-id=4"))));
-        assertEquals(
-                1,
-                SnapshotComparison.problemsOfCopy(
-                                baseline, snapshot("behind", sequence.replace("max-id=null", "max-id=4")))
-                        .size());
+                Collections.singletonList("generator: nothing backs UP_PORTLET_DEF, which has ids up to 93"),
+                SnapshotComparison.problemsOfCopy(baseline, copy));
+
+        File unread = copyOf(baseline);
+        replace(unread, "next-values.txt", "(?m)^UP_PORTLET_DEF_SEQ .*\\R", "");
+        assertEquals(1, SnapshotComparison.problemsOfCopy(baseline, unread).size());
     }
 
     /** RESTART WITH also changes the start of a sequence of SQL Server. */
     @Test
     void aRestartedSequenceIsFineAndAnotherIncrementIsNot() throws IOException {
-        File baseline = snapshot("baseline", WITHOUT_TABLE);
-        File current = snapshot("current", WITHOUT_TABLE);
-        writeSequence(baseline, "start=1 increment=5 min=1");
-        writeSequence(current, "start=21 increment=5 min=1");
-        assertEquals(Collections.emptyList(), SnapshotComparison.problemsOfCopy(baseline, current));
-        writeSequence(current, "start=21 increment=10 min=1");
-        assertEquals(1, SnapshotComparison.problemsOfCopy(baseline, current).size());
+        File baseline = new File("../tests/db/snapshots/6.0/sqlserver-2025").getCanonicalFile();
+        File restarted = copyOf(baseline);
+        replace(restarted, "schema-normalized.txt", "(?m)^(UP_PORTLET_DEF_SEQ) start=1 ", "$1 start=98 ");
+        assertEquals(Collections.emptyList(), SnapshotComparison.problemsOfCopy(baseline, restarted));
+        File other = copyOf(baseline);
+        replace(other, "schema-normalized.txt", "(?m)^(UP_PORTLET_DEF_SEQ) start=1 increment=5 ", "$1 start=98 increment=1 ");
+        assertEquals(2, SnapshotComparison.problemsOfCopy(baseline, other).size());
     }
 
-    private static void writeSequence(File snapshot, String definition) throws IOException {
-        Files.write(
-                new File(snapshot, "schema-normalized.txt").toPath(),
-                Arrays.asList("[tables]", "UP_MUTEX", "[sequences]", "UP_MUTEX_SEQ " + definition + " value=1"),
-                StandardCharsets.UTF_8);
+    /** A copy of a baseline, with sequences that are far above the ids. */
+    private File copyOf(File baseline) throws IOException {
+        File copy = Files.createTempDirectory(dir, "copy").toFile();
+        for (String name : Arrays.asList("schema.txt", "schema-normalized.txt", "generators.txt")) {
+            Files.copy(baseline.toPath().resolve(name), copy.toPath().resolve(name));
+        }
+        List<String> next = new java.util.ArrayList<>();
+        boolean sequences = false;
+        for (String line : read(baseline, "schema.txt").split("\\R")) {
+            if (line.startsWith("[")) {
+                sequences = line.equals("[sequences]");
+            } else if (sequences) {
+                next.add(line.split(" ")[0] + " 1000000");
+            }
+        }
+        Files.write(copy.toPath().resolve("next-values.txt"), next, StandardCharsets.UTF_8);
+        return copy;
+    }
+
+    private static void append(File snapshot, String section, String line) throws IOException {
+        for (String name : Arrays.asList("schema.txt", "schema-normalized.txt")) {
+            String text = read(snapshot, name);
+            assertTrue(text.contains(section + "\n"), section);
+            write(snapshot, name, text.replace(section + "\n", section + "\n" + line + "\n"));
+        }
+    }
+
+    private static void replace(File snapshot, String name, String pattern, String replacement) throws IOException {
+        String before = read(snapshot, name);
+        String after = before.replaceAll(pattern, replacement);
+        assertFalse(before.equals(after), pattern + " matches nothing");
+        write(snapshot, name, after);
+    }
+
+    private static String read(File snapshot, String name) throws IOException {
+        return new String(Files.readAllBytes(snapshot.toPath().resolve(name)), StandardCharsets.UTF_8);
+    }
+
+    private static void write(File snapshot, String name, String text) throws IOException {
+        Files.write(snapshot.toPath().resolve(name), text.getBytes(StandardCharsets.UTF_8));
     }
 
     private static final String KEY_INDEX = "index IDX_KEY on UP_MEMBER(KEY_ID,KIND) MOD-D12";

@@ -362,13 +362,6 @@ class SchemaSnapshot {
                 query(c, '''select sequencename as seq_name, start_value as seq_start, increment_by as seq_increment,
                                    min_value as seq_min, max_value as seq_max, cycle, cache_size as seq_cache, last_value as seq_value
                             from pg_sequences where schemaname = current_schema()''', [], collect)
-                // null also for a sequence that dbMigrate has set and that wasn't used since
-                seqs.findAll { it.value == 'null' }.each { Map<String, String> seq ->
-                    query(c, "select last_value as seq_value from \"${seq.name}\"".toString(), []) { ResultSet rs ->
-                        String next = text(rs.getObject(1))
-                        if (next != seq.start) seq.value = next
-                    }
-                }
                 break
             case Family.HSQLDB:
                 query(c, '''select SEQUENCE_NAME as seq_name, START_WITH as seq_start, INCREMENT as seq_increment,
@@ -452,6 +445,29 @@ class SchemaSnapshot {
                 ? '# uPortal schema snapshot, normalized: identifiers upper-cased, constraint and index names removed'
                 : '# uPortal schema snapshot with object names (names the database generates itself are shown as ' + MASKED + ')')
         out << "# Lines starting with '#' are informational; snapshot comparison ignores them."
+    /**
+     * The value that each sequence hands out next, by name. The value in the snapshot is the last one
+     * on PostgreSQL and SQL Server, and there it doesn't say whether the sequence was used.
+     */
+    Map<String, String> nextValues(Connection c) {
+        Map<String, String> next = new TreeMap<>(String.CASE_INSENSITIVE_ORDER)
+        sequenceInfo.each { String name, Map<String, String> info -> next[name] = info.value }
+        if (family == Family.POSTGRESQL) {
+            sequenceInfo.each { String name, Map<String, String> info ->
+                query(c, "select last_value, is_called from ${q(name)}".toString(), []) { ResultSet rs ->
+                    next[name] = String.valueOf(rs.getLong(1) + (rs.getBoolean(2) ? info.increment as long : 0))
+                }
+            }
+        } else if (family == Family.SQLSERVER) {
+            query(c, '''select name, cast(start_value as bigint), cast(increment as bigint), cast(last_used_value as bigint)
+                        from sys.sequences where schema_id = schema_id()''', []) { ResultSet rs ->
+                long last = rs.getLong(4)
+                next[rs.getString(1)] = String.valueOf(rs.wasNull() ? rs.getLong(2) : last + rs.getLong(3))
+            }
+        }
+        return next
+    }
+
         (header ?: [:]).each { k, v -> out << "# ${k}: ${v}".toString() }
         out << "# database: ${productName} ${oneLine(productVersion)}".toString()
         out << "# jdbc driver: ${driverName} ${driverVersion}".toString()
