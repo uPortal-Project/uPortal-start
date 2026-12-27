@@ -155,8 +155,9 @@ class SnapshotComparisonTest {
         File copy = copyOf(baseline);
         replace(copy, "schema-normalized.txt", "(?m)^UP_USER\\.USER_NAME .*\\R", "");
         List<String> problems = SnapshotComparison.problemsOfCopy(baseline, copy);
-        assertEquals(1, problems.size(), problems.toString());
+        assertEquals(2, problems.size(), problems.toString());
         assertTrue(problems.get(0).startsWith("schema: - [columns] UP_USER.USER_NAME "), problems.get(0));
+        assertTrue(problems.get(1).startsWith("schema: - [text columns] UP_USER.USER_NAME "), problems.get(1));
     }
 
     /** UP_PORTLET_DEF has ids up to 93 and an allocationSize of 5, so 98 is the first value that is safe. */
