@@ -24,7 +24,7 @@ cp "$renderer" "$webapp/WEB-INF/lib/"
 # What the renderer needs (its build.gradle and that of uPortal-soffit-core)
 for name in uPortal-soffit-core jjwt-api jjwt-impl jjwt-jackson jackson-annotations jackson-core jackson-databind \
     spring-aop spring-beans spring-context spring-core spring-expression spring-web spring-webmvc \
-    spring-security-core spring-security-crypto spring-security-web \
+    spring-security-core spring-security-crypto spring-security-web jspecify \
     micrometer-commons micrometer-observation slf4j-api jcl-over-slf4j commons-lang3 jakarta.annotation-api; do
     cp "$lib/$name"-[0-9]*.jar "$webapp/WEB-INF/lib/"
 done
