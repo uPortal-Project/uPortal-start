@@ -297,6 +297,36 @@ class SnapshotComparison {
         return r
     }
 
+    /**
+     * What is wrong with a database that dbMigrate filled: its schema isn't the baseline's, or a
+     * generator is behind the ids in use. The rows are the source's, so they aren't compared.
+     * Tables that the baseline doesn't have are the portlets' and are left out.
+     */
+    static List<String> problemsOfCopy(File baselineDir, File currentDir) {
+        SnapshotComparison r = compare(baselineDir, currentDir, SequenceValues.INVARIANT)
+        File normalized = new File(baselineDir, NORMALIZED)
+        Set<String> tables = (normalized.file ? sections(normalized.readLines('UTF-8'))['[tables]'] ?: [] : []) as Set
+        List<String> schema = r.structuralDifferences().collectMany { String line ->
+            boolean ofBaseline = r.removed[NORMALIZED].contains(line)
+            String table = line.substring(line.indexOf(']') + 1).trim().split(' ')[0]
+            ofBaseline || tables.contains(table) ? ["${ofBaseline ? '-' : '+'} ${line}"] : []
+        }
+        List<String> behind = []
+        File generators = new File(currentDir, GENERATORS)
+        if (generators.file) {
+            (sections(generators.readLines('UTF-8'))['[entities]'] ?: []).each { String line ->
+                String maxId = line.find(/ max-id=(-?\d+)/) { all, id -> id }
+                if (maxId == null) return
+                // Some databases give the next value and some the last one, which is null before the first use
+                line.findAll(/ (?:value|next_val)=(\S+)/) { all, value ->
+                    if (!(value ==~ /-?\d+/) || new BigInteger(value) < new BigInteger(maxId)) behind << line
+                }
+            }
+        }
+        return (r.missing.collect { "missing: ${it}" } + schema.collect { "schema: ${it}" } +
+                r.renames.collect { "renamed: ${it}" } + behind.collect { "generator behind max(id): ${it}" })*.toString()
+    }
+
     static final List<String> DATA_SECTIONS = ['[row counts]', '[generator table rows]']
 
     /** Normalized lines that differ in structure rather than in data. */

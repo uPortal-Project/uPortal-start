@@ -117,6 +117,7 @@ docker run -d --name pg -p 15418:5432 -e POSTGRES_DB=uportal -e POSTGRES_USER=up
 | `dbSetup` | Runs the vendor's `setup.sql.N` statements, such as `CREATE DATABASE` on SQL Server |
 | `dbSnapshot` | Writes `schema.txt`, `schema-normalized.txt` and `generators.txt` |
 | `dbVerify` | Compares them with the baseline and fails on any drift |
+| `dbVerifyCopy` | Checks the schema and the generators of a database that `dbMigrate` filled |
 | `dbRecord` | Copies them into the baseline directory |
 | `dbLobReport` | PostgreSQL only: which columns hold large-object OIDs, and what `vacuumlo` would delete |
 
@@ -402,20 +403,22 @@ database"), with a practice run and times by size.
 upgrades:
 
 1. It starts both databases.
-2. It fills the source like a used 5.17 portal: every overlay is deployed for the source,
-   `dataInit` runs on the old server, and the portal is started once to run the Playwright API
-   specs. That leaves events, portlet lists and the tables that Bookmarks, Feedback and
-   Notification create on their first start.
-3. It prepares the target: deploy, `dataInit`, and one portal start (MOD-I92).
+2. It fills the source with uPortal 5.17.9 (`OLD_UPORTAL_VERSION`), like a used portal: every overlay
+   is deployed for the source, `dataInit` runs on the old server, and the portal is started once. Four
+   users then sign in, look at pages, and add a tab and a portlet list. That leaves events, layouts,
+   portlet lists and the tables that Bookmarks, Feedback and Notification create on their first start.
+3. It prepares the target with the build under test: deploy, `dataInit`, and one portal start (MOD-I92).
 4. `./gradlew dbMigrate -PsourceDbVendor=<source> -PtargetDbVendor=<target> -PdbMigrateClearTarget
    -PdbMigrateTargetProfile=6.0 -PdbMigrateSourceZone=UTC` must exit with 0: every table copied
-   and verified, every generator positioned. The zone is UTC because the build under test filled
-   the source, and it stores the converted timestamps in UTC already (MOD-I141). The same command
+   and verified, every generator positioned. The zone is UTC because the script runs every JVM in it (MOD-I141). The same command
    without `--discard-target-changes` must then be refused, because the copy has finished.
    With `--raw-events` this takes three runs, as on a large site: `--raw-events recent`, then
    `older` with a target that has just purged (nothing is left to copy), and `older` again with one
    that keeps its events for longer. The script counts the raw events after each.
-5. With `--playwright`, the whole Playwright suite then runs on the migrated portal.
+5. `./gradlew dbSnapshot dbVerifyCopy` checks that the target has the schema of the `6.0` baseline, and
+   that no generator is behind the ids in use. The rows are the source's and aren't
+   compared.
+6. With `--playwright`, the whole Playwright suite then runs on the migrated portal.
 
 In every set, MariaDB → PostgreSQL 18 copies its raw events that way.
 
@@ -457,9 +460,6 @@ port and in its own directory. An adopter serves an existing 2.5.1 database the 
     -PdbMigrateTargetProfile=6.0 -PdbMigrateSourceZone=<the 5.17 portal's zone>
 ```
 
-## 5.17 reference results
-
-Recorded with uPortal 5.17.10-SNAPSHOT (Hibernate 4.3.11) and the quickstart data, then
 ## 6.0 reference results
 
 Recorded from the 6.0 branch (Hibernate 7.4) with the quickstart data. uPortal's
@@ -478,6 +478,9 @@ difference with `--baseline 5.17`. uPortal has one dialect per database
 
 There are no `6.0` baselines for the older servers, because uPortal 6.0 doesn't run on them.
 
+## 5.17 reference results
+
+Recorded with uPortal 5.17.10-SNAPSHOT (Hibernate 4.3.11) and the quickstart data, then
 reproduced with zero drift by a second fresh run on every vendor.
 
 The baselines of the 6.0 runtime servers PostgreSQL 18.6, MySQL 9.7.2, MariaDB 12.3.3 and SQL

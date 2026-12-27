@@ -312,6 +312,20 @@ task dbVerify {
     }
 }
 
+task dbVerifyCopy {
+    group 'Database harness'
+    description 'Checks a snapshot of a database that dbMigrate filled: the schema of the baseline, and no generator behind the ids in use'
+    mustRunAfter dbSnapshot
+
+    doLast {
+        List<String> problems = SnapshotComparison.problemsOfCopy(harnessBaselineDir(), harnessOutputDir())
+        if (problems) {
+            throw new GradleException("The copy in ${requireHarness().vendor} differs from ${harnessBaselineDir()}:\n" + problems.join('\n'))
+        }
+        logger.lifecycle("The copy in ${requireHarness().vendor} has the schema of ${harnessBaselineDir()}, and no generator is behind the ids in use")
+    }
+}
+
 task dbRecord {
     group 'Database harness'
     description 'Records build/db-harness/<vendor> as the baseline tests/db/snapshots/<dbBaseline>/<vendor> (a new one; -PdbRecordReplace to overwrite)'

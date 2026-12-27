@@ -5,14 +5,15 @@
 #
 # For one source and one target vendor (files in tests/db/vendors):
 #   1. start both databases (throwaway containers, or uPortal-start's HSQLDB server);
-#   2. source: deploy every overlay for it, dataInit, start the portal and run the Playwright API
-#      specs, so it holds a used 5.17 portal's data (events, portlet lists, the tables that
-#      Bookmarks, Feedback and Notification create on first start);
-#   3. target: deploy for it, dataInit, start the portal once (MOD-I92: those portlet tables must
+#   2. source: deploy uPortal 5.17 (OLD_UPORTAL_VERSION) and every overlay for it, dataInit, start the
+#      portal and let four users use it, so it holds a used 5.17 portal's data (events, layouts,
+#      portlet lists, the tables that Bookmarks, Feedback and Notification create on first start);
+#   3. target: deploy the build under test for it, dataInit, start the portal once (MOD-I92: those portlet tables must
 #      exist before the copy) and stop it;
 #   4. ./gradlew dbMigrate -PsourceDbVendor=<source> -PtargetDbVendor=<target>
 #      -PdbMigrateClearTarget -PdbMigrateTargetProfile=6.0 -PdbMigrateSourceZone=UTC, which copies,
-#      positions the generators and verifies every table; the same again must be refused;
+#      positions the generators and verifies every table; the same again must be refused. The copy
+#      must then have the schema of the 6.0 baseline, with no generator behind the ids in use;
 #   5. with --playwright: start the portal on the migrated target and run the whole Playwright suite
 #      (needs `npx playwright install chromium`).
 #
@@ -22,6 +23,9 @@
 # keeps events for longer.
 #
 #   tests/db/migrate.sh [--playwright] [--raw-events] [--keep] <source> <target> [-- <extra Gradle arguments>]
+#
+# Environment:
+#   OLD_UPORTAL_VERSION   the 5.17 release that fills the source (default 5.17.9)
 #
 # Needs Docker, `npm ci`, and the uPortal build (uPortalVersion) including uPortal-db-migrate.
 # Everything a run produces is in build/db-migrate/ (the tool's JSON report) and
@@ -84,6 +88,10 @@ done
 # shellcheck source=tests/db/lib.sh
 . tests/db/lib.sh
 
+OLD=${OLD_UPORTAL_VERSION:-5.17.9}
+# 5.17 stores some timestamps as the clock time of its JVM
+export TZ=UTC
+
 PAIR="$SOURCE-to-$TARGET"
 OUT="build/db-migrate/$PAIR"
 mkdir -p "$OUT"
@@ -101,9 +109,11 @@ step() {  # step <name> <log> <command...>: run, log, time (see phase_begin); re
     return "$status"
 }
 
-deploy_and_init() {  # deploy_and_init <vendor>: every overlay against the vendor's database
-    use_vendor "$1"
-    gradle -PdbVendor="$1" tomcatInstall tomcatDeploy dbWait dbSetup dataInit
+deploy_and_init() {  # deploy_and_init <vendor> [Gradle arguments]: every overlay against the vendor's database
+    local vendor="$1"
+    shift
+    use_vendor "$vendor"
+    gradle -PdbVendor="$vendor" "$@" tomcatInstall tomcatDeploy dbWait dbSetup dataInit
 }
 
 start_and_stop_portal() {  # MOD-I92: the first start creates the remaining portlet tables
@@ -122,6 +132,33 @@ run_specs() {  # run_specs <vendor> <output dir> [spec paths]: Playwright agains
     return $status
 }
 
+use_old_portal() {  # use_old_portal <vendor>: what the source's users did. The specs need a 6.0 portal
+    local vendor="$1" user jar status=0
+    start_portal "$vendor" || return 1
+    for user in student faculty staff admin; do
+        jar=$(mktemp)
+        use_as "$user" "$jar" || { echo "$user could not use the portal" >&2; status=1; }
+        rm -f "$jar"
+        # The raw events are split by time later
+        sleep 2
+    done
+    stop_own_tomcat "$vendor"
+    return $status
+}
+
+use_as() {  # use_as <user> <cookie file>: sign in, look at pages, add a tab and a portlet list, sign out
+    local url="http://localhost:$HTTP_PORT/uPortal" page
+    ask() { curl -sS -L --fail -o /dev/null -b "$COOKIES" -c "$COOKIES" "$@"; }
+    local COOKIES="$2"
+    ask "$url/Login?userName=$1&password=$1" || return 1
+    for page in "/" "/p/bookmarks/max/render.uP" "/p/search/max/render.uP" "/api/v4-3/dlm/layout.json"; do
+        ask "$url$page" || return 1
+    done
+    ask --data-urlencode "tabName=Tab of $1" --data "widths%5B%5D=50&widths%5B%5D=50" "$url/api/layout?action=addTab" &&
+        ask -H 'Content-Type: application/json' --data '{"name":"list-of-'"$1"'","items":[]}' "$url/api/portlet-list/" &&
+        ask "$url/Logout"
+}
+
 # The target's portal starts after the source's has stopped here, the other way round than at a site.
 # To the copy tool that looks like a target in use, so its first run has --discard-target-changes
 migrate() {  # migrate <gradle arguments>
@@ -129,8 +166,7 @@ migrate() {  # migrate <gradle arguments>
     # not leak into the target's settings
     use_vendor ''
     # A copy into 6.0 converts the timestamps 5.17 stored as the JVM's clock time to UTC, from the
-    # source portal's zone (MOD-I141). The build under test filled the source, and it stores those
-    # columns in UTC already, so the zone is UTC whatever this machine's zone is.
+    # source portal's zone (MOD-I141), which is the TZ of this script
     gradle dbMigrate -PsourceDbVendor="$SOURCE" -PtargetDbVendor="$TARGET" \
         -PdbMigrateTargetProfile=6.0 -PdbMigrateSourceZone=UTC "$@"
 }
@@ -157,7 +193,7 @@ expect_raw_events() {  # expect_raw_events <count> <when>: how many the target h
 }
 
 migrate_raw_events_apart() {
-    # The aggregator's position in the middle of the events that the API specs left, so that both
+    # The aggregator's position in the middle of the events that the users left, so that both
     # runs have some, whatever the portal had counted when it stopped
     local all recent middle purged long_ago older
     all=$(dbsql "$SOURCE" "SELECT COUNT(*) FROM up_raw_events") || return 1
@@ -204,6 +240,11 @@ expect_refused_again() {
     fi
 }
 
+verify_copy() {  # the schema of the baseline, and no generator behind the ids in use
+    use_vendor "$TARGET"
+    gradle -PdbVendor="$TARGET" dbSnapshot dbVerifyCopy
+}
+
 migrate_and_try_again() {
     migrate -PdbMigrateClearTarget '-PdbMigrateArgs=--discard-target-changes' && expect_refused_again
 }
@@ -230,9 +271,8 @@ if ! timed "start the $SOURCE database" start_database "$SOURCE" || ! timed "sta
     exit 1
 fi
 
-step "source: deploy, dataInit" source-init.log deploy_and_init "$SOURCE" &&
-    step "source: API specs (portal activity)" source-api-specs.log \
-        run_specs "$SOURCE" "$OUT/source-playwright" tests/api &&
+step "source: deploy $OLD, dataInit" source-init.log deploy_and_init "$SOURCE" -PuPortalVersion="$OLD" &&
+    step "source: four users use the portal" source-use.log use_old_portal "$SOURCE" &&
     step "target: deploy, dataInit" target-init.log deploy_and_init "$TARGET" &&
     step "target: first start (portlet tables)" target-first-start.log start_and_stop_portal "$TARGET" &&
     if [ "$RAW_EVENTS" = true ]; then
@@ -240,6 +280,7 @@ step "source: deploy, dataInit" source-init.log deploy_and_init "$SOURCE" &&
     else
         step "dbMigrate (copy, generators, verify)" db-migrate.log migrate_and_try_again
     fi &&
+    step "target: schema and generators" verify-copy.log verify_copy &&
     if [ "$PLAYWRIGHT" = true ]; then
         step "target: whole Playwright suite" target-playwright.log \
             run_specs "$TARGET" "$OUT/target-playwright"

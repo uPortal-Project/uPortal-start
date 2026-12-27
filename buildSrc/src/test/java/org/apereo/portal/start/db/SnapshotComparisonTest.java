@@ -117,6 +117,56 @@ class SnapshotComparisonTest {
         }
     }
 
+    /** The rows of a copy are the source's, and the portlets have tables of their own. */
+    @Test
+    void aCopyWithOtherRowsAndTheTablesOfPortletsIsFine() throws IOException {
+        File baseline = snapshot("baseline", WITHOUT_TABLE);
+        File current =
+                snapshot("current", WITHOUT_TABLE.replace("next_val=1 rows=0 max-id=null", "next_val=9 rows=8 max-id=8"));
+        for (String name : Arrays.asList("schema.txt", "schema-normalized.txt")) {
+            Files.write(
+                    new File(current, name).toPath(),
+                    Arrays.asList("[tables]", "UP_MUTEX", "BOOKMARKS", "[columns]", "BOOKMARKS ID bigint"),
+                    StandardCharsets.UTF_8);
+        }
+        assertEquals(Collections.emptyList(), SnapshotComparison.problemsOfCopy(baseline, current));
+    }
+
+    @Test
+    void aCopyWithAnotherSchemaOrAUsedIdIsNot() throws IOException {
+        File baseline = snapshot("baseline", WITHOUT_TABLE);
+        File current =
+                snapshot("current", WITHOUT_TABLE.replace("next_val=1 rows=0 max-id=null", "next_val=7 rows=8 max-id=8"));
+        Files.write(
+                new File(current, "schema-normalized.txt").toPath(),
+                Arrays.asList("[tables]", "UP_MUTEX", "[columns]", "UP_MUTEX EXTRA bigint"),
+                StandardCharsets.UTF_8);
+        List<String> problems = SnapshotComparison.problemsOfCopy(baseline, current);
+        assertEquals(2, problems.size(), problems.toString());
+        assertEquals("schema: + [columns] UP_MUTEX EXTRA bigint", problems.get(0));
+        assertTrue(problems.get(1).startsWith("generator behind max(id): "), problems.get(1));
+    }
+
+    /** PostgreSQL reports the last value of a sequence, and null for an unused one. */
+    @Test
+    void aSequenceIsBehindWhenItIsUnusedAndIdsAreNot() throws IOException {
+        File baseline = snapshot("baseline", WITHOUT_TABLE);
+        String sequence = WITHOUT_TABLE.replace("TABLE UP_MUTEX_SEQ next_val=1", "SEQUENCE UP_MUTEX_SEQ increment=1 value=null");
+        assertEquals(
+                Collections.emptyList(),
+                SnapshotComparison.problemsOfCopy(baseline, snapshot("unused", sequence)));
+        assertEquals(
+                Collections.emptyList(),
+                SnapshotComparison.problemsOfCopy(
+                        baseline,
+                        snapshot("used", sequence.replace("value=null rows=0 max-id=null", "value=4 rows=4 max-id=4"))));
+        assertEquals(
+                1,
+                SnapshotComparison.problemsOfCopy(
+                                baseline, snapshot("behind", sequence.replace("max-id=null", "max-id=4")))
+                        .size());
+    }
+
     private static final String KEY_INDEX = "index IDX_KEY on UP_MEMBER(KEY_ID,KIND) MOD-D12";
 
     @Test
