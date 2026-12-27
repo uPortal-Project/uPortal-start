@@ -37,10 +37,6 @@ import org.w3c.dom.Node
  * An xs:dateTime value with an offset is printed as the same instant in UTC (Z): uPortal prints it
  * with the offset of the JVM's zone, and a run in another zone than UTC (EQUIVALENCE_ZONE, MOD-I141)
  * must still match the reference recorded in UTC. The instant itself is compared unchanged.
- *
- * With wholeSeconds, the fractional seconds of every xs:dateTime value are dropped: 5.17 stores
- * timestamps without fractions on MySQL and MariaDB (MOD-I95), so a copy into those servers cannot
- * keep them.
  */
 class DataExportNormalizer {
 
@@ -109,12 +105,10 @@ class DataExportNormalizer {
     static final DateTimeFormatter SECONDS = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss")
 
     final boolean maskVolatile
-    final boolean wholeSeconds
     private final DocumentBuilder builder
 
-    DataExportNormalizer(boolean maskVolatile, boolean wholeSeconds) {
+    DataExportNormalizer(boolean maskVolatile) {
         this.maskVolatile = maskVolatile
-        this.wholeSeconds = wholeSeconds
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance()
         factory.namespaceAware = true
         factory.expandEntityReferences = false
@@ -246,7 +240,7 @@ class DataExportNormalizer {
         }
         Matcher m = DATE_TIME.matcher(text)
         if (m.matches()) {
-            return dateTime(m.group(1), wholeSeconds ? '' : (m.group(2) ?: ''), m.group(3))
+            return dateTime(m.group(1), m.group(2) ?: '', m.group(3))
         }
         return text
     }

@@ -364,11 +364,13 @@ What the tool does, in order (exit status 0 only when everything matched):
    once afterwards.
    A table with more than 250,000 rows (`--part-rows`) is split by its numeric primary key, and its
    parts are copied, and later verified, in parallel.
-   Self-references and cycles are broken at nullable foreign keys, loaded in a second pass. Timestamps are read and written as wall-clock values, so the JVM
-   time zone cannot shift them; a lower-precision target column (MySQL/MariaDB `DATETIME`, SQL
-   Server `datetime`) gets truncated values, and the report lists those columns. PostgreSQL large
-   objects are resolved on the server (`lo_get`) and written as text into a 6.0
-   schema. For a PostgreSQL target of 5.17 they are created again, with their OID in the `text` column.
+   Self-references and cycles are broken at nullable foreign keys, loaded in a second pass.
+   Timestamps are read and written as wall-clock values, so the JVM time zone cannot shift them. 6.0
+   keeps microseconds on every server. A target column with fewer digits, as in a 5.17 schema on
+   MySQL, MariaDB or SQL Server, gets truncated values, and the report lists those columns.
+   PostgreSQL large objects are resolved on the server (`lo_get`) and written as text into a 6.0
+   schema. For a PostgreSQL target of 5.17 they are created again, with their OID in the `text`
+   column.
 3. **Generators.** Every sequence or one-row `*_SEQ` table ends up at or above
    `max(id) + allocationSize` of the columns it serves (safe under Hibernate's pooled optimizers),
    and never below the source generator's own position. uPortal's mapping comes from its entity

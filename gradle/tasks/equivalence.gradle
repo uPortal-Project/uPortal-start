@@ -8,7 +8,7 @@ import org.apereo.portal.start.db.DataExportNormalizer
  * the reference that 5.17 recorded in tests/db/equivalence/reference.
  *
  *   ./gradlew dataExportNormalize -PexportDir=<dataExport -Ddir> -PnormalizedDir=<dir>
- *       [-PmaskVolatile] [-PwholeSeconds]
+ *       [-PmaskVolatile]
  *   ./gradlew dataExportCompare -Pexpected=<dir> -Pactual=<dir> [-PexpectedDiff=<file>,...]
  *       [-PcompareReport=<file>] [-PcompareLabels=<expected label>,<actual label>]
  *   ./gradlew dataExportRecord -PnormalizedDir=<dir>   (writes tests/db/equivalence/reference)
@@ -26,21 +26,20 @@ Closure<File> optionalFile = { String name ->
 tasks.register('dataExportNormalize') {
     group = 'Database'
     description = 'Normalises a dataExport directory for comparison (-PexportDir, -PnormalizedDir, ' +
-            '-PmaskVolatile to mask values that change from one import to the next, -PwholeSeconds)'
+            '-PmaskVolatile to mask values that change from one import to the next)'
     File exportDir = optionalFile('exportDir')
     File normalizedDir = optionalFile('normalizedDir')
     boolean mask = findProperty('maskVolatile') != null && findProperty('maskVolatile') != 'false'
-    boolean wholeSeconds = findProperty('wholeSeconds') != null && findProperty('wholeSeconds') != 'false'
     doLast {
         if (exportDir == null || normalizedDir == null) {
             throw new GradleException('dataExportNormalize needs -PexportDir=<dir> and -PnormalizedDir=<dir>')
         }
-        int count = new DataExportNormalizer(mask, wholeSeconds).normalizeDirectory(exportDir, normalizedDir)
+        int count = new DataExportNormalizer(mask).normalizeDirectory(exportDir, normalizedDir)
         if (count == 0) {
             throw new GradleException("No exported .xml files below ${exportDir}")
         }
         logger.lifecycle("Normalised ${count} files from ${exportDir} into ${normalizedDir}" +
-                (mask ? ' (volatile values masked)' : '') + (wholeSeconds ? ' (whole seconds)' : ''))
+                (mask ? ' (volatile values masked)' : ''))
     }
 }
 

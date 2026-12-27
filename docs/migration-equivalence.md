@@ -83,10 +83,9 @@ changes with its reason.
   PUBLISHED lifecycle entry (user `system`) on each portlet definition that has no
   `<lifecycle>`. Its date is the time the job ran.
 
-The comparison of the two exports of one run masks nothing. A copy into a server that keeps less
-time precision loses fractional seconds: MySQL and MariaDB `DATETIME` under 5.17, and SQL Server
-`datetime` (MOD-I95). For those copies both sides compare timestamps in whole seconds
-(`-PwholeSeconds`), and the run's summary says so.
+The comparison of the two exports of one run masks nothing. 5.17 drops fractional seconds on MySQL
+and MariaDB and rounds to 1/300 s on SQL Server (MOD-I95), and its export shows what it stored. 6.0 keeps
+microseconds on every server, so the export after the copy has to show the same.
 
 ## One reference for every vendor
 

@@ -18,13 +18,12 @@
 # under test's export, masked, must equal the reference apart from the vendor's recorded diff. A copy
 # into Oracle must also differ by exactly vendors/oracle.diff: Oracle keeps empty text as null.
 #
-#   copy      The build under test (NEW_UPORTAL_VERSION) creates <target> with dataInit, dbMigrate copies <source> into
-#             it (--target-profile 6.0, --source-zone of the run's zone: MOD-I141), and the build
+#   copy      The build under test (NEW_UPORTAL_VERSION) creates <target> with dataInit, dbMigrate
+#             copies <source> into it (--target-profile 6.0, --source-zone of the run's zone: MOD-I141), and the build
 #             under test starts on <target> and exports; identical to 5.17's export of <source>,
 #             unmasked, apart from exactly tests/db/equivalence/copy-6.0.diff: the fixture's
-#             definitions of portlets that web components replaced (MOD-I133). Timestamps compare in
-#             whole seconds when one side keeps less precision than the other (MySQL/MariaDB
-#             DATETIME, SQL Server datetime: MOD-I95).
+#             definitions of portlets that web components replaced (MOD-I133). 6.0 keeps
+#             microseconds on every server, so it has to return the fractions that 5.17 stored.
 #   record    Only 5.17 runs, and its masked export becomes the new reference (on hsqldb; see the
 #             doc).
 #
@@ -334,13 +333,6 @@ write_summary() {
     if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then cat "$OUT/summary.md" >> "$GITHUB_STEP_SUMMARY"; fi
 }
 
-WHOLE_SECONDS=()
-if [ "$RECORD" = false ] && [ "$(family "$SOURCE")" != "$(family "$TARGET")" ]; then
-    case "$(family "$SOURCE") $(family "$TARGET")" in
-        *mysql*|*mariadb*|*sqlserver*) WHOLE_SECONDS=(-PwholeSeconds) ;;
-    esac
-fi
-
 echo "==== Migration equivalence $NAME: uPortal $OLD writes, uPortal $NEW reads, in $ZONE"
 if ! timed "start the $SOURCE database" start_database "$SOURCE" ||
     { [ "$TARGET" != "$SOURCE" ] && ! timed "start the $TARGET database" start_database "$TARGET"; }; then
@@ -369,7 +361,7 @@ old_exports() {  # 5.17 exports twice, where it can
         # first export changed the database. The build under test is compared with a second export,
         # of the database it will read; the reference with the first, of the database 5.17 left.
         step "5.17 on $SOURCE: dataExport again" old-export-again.log export_all "$SOURCE" "$OLD" "$OUT/export-5.17" &&
-        step "normalise the second 5.17 export" old-normalize.log normalize "$OUT/export-5.17" "$OUT/normalized-5.17" "${WHOLE_SECONDS[@]+"${WHOLE_SECONDS[@]}"}"
+        step "normalise the second 5.17 export" old-normalize.log normalize "$OUT/export-5.17" "$OUT/normalized-5.17"
 }
 
 # 1. uPortal 5.17 writes the data, runs once, and exports it
@@ -401,10 +393,10 @@ if [ "$RECORD" = false ] && [ "$OLD_OK" = true ]; then
             -PdbMigrateTargetProfile=6.0 -PdbMigrateSourceZone="$ZONE"
     }
     if [ "$OLD_EXPORTS" = true ]; then
-        normalize_current() { normalize "$OUT/export-current" "$OUT/normalized-current" "${WHOLE_SECONDS[@]+"${WHOLE_SECONDS[@]}"}"; }
+        normalize_current() { normalize "$OUT/export-current" "$OUT/normalized-current"; }
     else
         # Compared with the reference, so masked the same way
-        normalize_current() { normalize "$OUT/export-current" "$OUT/normalized-current" -PmaskVolatile "${WHOLE_SECONDS[@]+"${WHOLE_SECONDS[@]}"}"; }
+        normalize_current() { normalize "$OUT/export-current" "$OUT/normalized-current" -PmaskVolatile; }
     fi
     if step "$NEW on $TARGET: deploy, dataInit" new-init.log create_database "$TARGET" "$NEW" &&
         step "dbMigrate $SOURCE to $TARGET (copy, verify)" db-migrate.log migrate &&
