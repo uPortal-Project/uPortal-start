@@ -9,8 +9,8 @@
 //   push        as listed in equivalence/matrix.json (the integration branch); copies must cross
 //               vendors, and a copy's zone (EQUIVALENCE_ZONE) must be an IANA time zone
 //   workstream  the light profile for <type>/<topic> branches (MOD-D30), as listed
-//   nightly     one copy per vendor, from its oldest source into the
-//               next vendor's target, so every vendor is copied from and into once
+//   nightly     one copy per vendor, from its oldest source into the target of the next vendor in
+//               CYCLE, so every vendor is copied from and into once
 // Exits with 1 when a vendor file is missing or a pair breaks these rules.
 /* global process, console */
 import { existsSync, readFileSync } from 'node:fs';
@@ -24,14 +24,18 @@ const families = Object.keys(servers.targets);
 const familyOf = (vendor) => families.find((family) =>
     servers.targets[family] === vendor || servers.sources[family].includes(vendor));
 
+// 5.17 on SQL Server keeps windows-1252 only, so its copy goes into HSQLDB. Every other server gets
+// the fixture's Unicode text, Oracle and SQL Server included.
+const CYCLE = ['postgres', 'mysql', 'mariadb', 'sqlserver', 'hsqldb', 'oracle'];
+
 const set = process.argv[2];
 let copy;
 if (set === 'push' || set === 'workstream') {
     copy = config[set].copy;
 } else if (set === 'nightly') {
-    copy = families.map((family, i) => ({
+    copy = CYCLE.map((family, i) => ({
         source: servers.sources[family][0],
-        target: servers.targets[families[(i + 1) % families.length]],
+        target: servers.targets[CYCLE[(i + 1) % CYCLE.length]],
     }));
 } else {
     console.error('Usage: node tests/db/equivalence/matrix.mjs push|workstream|nightly');
@@ -39,6 +43,7 @@ if (set === 'push' || set === 'workstream') {
 }
 
 const errors = [];
+if ([...CYCLE].sort().join() !== [...families].sort().join()) errors.push('CYCLE and tests/db/migrate/matrix.json name other vendors');
 for (const vendor of copy.flatMap((pair) => [pair.source, pair.target])) {
     if (!existsSync(join(here, '..', 'vendors', `${vendor}.properties`))) {
         errors.push(`no tests/db/vendors/${vendor}.properties`);

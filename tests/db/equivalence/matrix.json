@@ -10,6 +10,10 @@
         "source": "mariadb-11.4",
         "target": "postgres-18",
         "zone": "America/New_York"
+      },
+      {
+        "source": "mariadb-10.6",
+        "target": "sqlserver-2025"
       }
     ]
   },

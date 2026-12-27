@@ -220,9 +220,12 @@ same way `integration.yml` builds it. `tests/db/equivalence/matrix.json` lists t
 `tests/db/migrate/matrix.json`.
 
 * **Push set** (a manual run without `nightly`, and every push to the integration branch or a staging
-  branch in this prototype, MOD-I74): copies from PostgreSQL 16 to MariaDB 12.3 and, in America/New_York, from MariaDB 11.4 to PostgreSQL 18.
-* **Workstream branches** (prototype only, MOD-D30): the copy from MariaDB 11.4 to PostgreSQL 18, in America/New_York.
-* **Nightly:** one copy per vendor from its oldest source into the next vendor's runtime server. Each vendor is copied from once and into once.
+  branch in this prototype, MOD-I74): copies from PostgreSQL 16 to MariaDB 12.3, from
+  MariaDB 10.6 to SQL Server 2025 and, in America/New_York, from MariaDB 11.4 to PostgreSQL 18.
+* **Workstream branches** (prototype only, MOD-D30): the copy from MariaDB 11.4 to PostgreSQL 18,
+  in America/New_York.
+* **Nightly:** one copy per vendor from its oldest source into another vendor's runtime server. Each
+  vendor is copied from once and into once. The sources of Oracle and SQL Server hold Unicode text.
 
 Until the schema of 6.0, the check also ran the build under test on the 5.17 database itself. Results
 from then: locally, in place on HSQLDB with 5.17.9 and 5.17.10-SNAPSHOT built from the
@@ -232,8 +235,8 @@ PostgreSQL 18 and the copy from MariaDB 11.4 to PostgreSQL 18.
 
 ## Faults the check caught
 
-Each fault was seeded locally, after a run on HSQLDB passed, on a copy of the database that run left. Each one changed stored rows the way a faulty upgrade or copy would. The build under test
-then exported again and was compared with that run's 5.17 export. The database was restored
+Each fault was seeded locally, after a run on HSQLDB passed, on a copy of the database
+that run left. Each one changed stored rows the way a faulty upgrade or copy would. The build under test then exported again and was compared with that run's 5.17 export. The database was restored
 afterwards.
 
 | Fault | SQL | Report |
