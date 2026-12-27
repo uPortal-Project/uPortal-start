@@ -362,6 +362,13 @@ class SchemaSnapshot {
                 query(c, '''select sequencename as seq_name, start_value as seq_start, increment_by as seq_increment,
                                    min_value as seq_min, max_value as seq_max, cycle, cache_size as seq_cache, last_value as seq_value
                             from pg_sequences where schemaname = current_schema()''', [], collect)
+                // null also for a sequence that dbMigrate has set and that wasn't used since
+                seqs.findAll { it.value == 'null' }.each { Map<String, String> seq ->
+                    query(c, "select last_value as seq_value from \"${seq.name}\"".toString(), []) { ResultSet rs ->
+                        String next = text(rs.getObject(1))
+                        if (next != seq.start) seq.value = next
+                    }
+                }
                 break
             case Family.HSQLDB:
                 query(c, '''select SEQUENCE_NAME as seq_name, START_WITH as seq_start, INCREMENT as seq_increment,
