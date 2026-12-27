@@ -173,6 +173,14 @@ class GeneratorInventory {
             id.idColumn = colName ?: memberName(idMember)
             id.strategy = String.valueOf(value(gv, 'strategy'))
             id.generator = (String) value(gv, 'generator')
+            if (id.generator == null && idMember.annotations.any { it.annotationType().simpleName == 'UuidGenerator' }) {
+                // The random UUIDs that 5.17 declared as @GenericGenerator:  the same definition, so
+                // that it matches the baselines
+                id.generator = 'UUID'
+                generatorsByName.computeIfAbsent(id.generator) { [] } << new GeneratorDef(
+                        kind: 'generic', name: id.generator, declaredOn: c.name,
+                        attrs: [strategy: 'org.hibernate.id.UUIDGenerator'] as Map<String, Object>)
+            }
             ids << id
             return
         }
@@ -180,7 +188,7 @@ class GeneratorInventory {
 
     /** Resolves each generator name to its definitions, preferring the entity's own hierarchy. */
     private List<GeneratorDef> definitionsFor(GeneratedId id) {
-        List<GeneratorDef> all = generatorsByName[id.generator] ?: []
+        List<GeneratorDef> all = id.generator == null ? [] : generatorsByName[id.generator] ?: []
         List<GeneratorDef> own = all.findAll { id.hierarchy.contains(it.declaredOn) }
         return own ?: all
     }
