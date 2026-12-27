@@ -130,8 +130,9 @@ The same function, `to_code_page`, converts both. Each character outside windows
 one. It leaves text already in windows-1252 unchanged. It writes `_` rather than SQL Server's `?`
 because 5.17 names exported files after group names, and `?` is not allowed in a GitHub Actions
 artifact. Both comparisons are exact: 5.17's export must equal the converted reference, and the
-export of the build under test must equal 5.17's. A copy into SQL Server uses the fixture unchanged,
-so it shows whether 6.0 on SQL Server keeps text outside windows-1252.
+export of the build under test must equal 5.17's. A copy into SQL Server keeps uPortal's part of the
+fixture unchanged, so it shows whether 6.0 on SQL Server keeps text outside windows-1252. Only the files of News
+Reader are converted, because that portlet still creates `varchar` columns.
 
 The conversion changes these fixture fields:
 

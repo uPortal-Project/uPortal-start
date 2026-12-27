@@ -169,6 +169,25 @@ if [ -n "$CODE_PAGE" ]; then
     REFERENCE="$OUT/reference-$CODE_PAGE"
 fi
 
+# The portlets still create varchar columns on SQL Server, so a copy into it can't hold News Reader's
+# Unicode feed. uPortal's own data stays as it is
+NEWS_CODE_PAGE=
+if [ "$RECORD" = false ] && [ -z "$CODE_PAGE" ]; then NEWS_CODE_PAGE=$(code_page "$TARGET"); fi
+if [ -n "$NEWS_CODE_PAGE" ]; then
+    FIXTURE="$OUT/fixture-news-$NEWS_CODE_PAGE"
+    REFERENCE="$OUT/reference-news-$NEWS_CODE_PAGE"
+fi
+
+convert_news_reader() {  # the fixture and the reference with News Reader's files in the code page
+    local tree
+    for tree in fixture reference; do
+        cp -R "$EQ/$tree" "$OUT/$tree-news-$NEWS_CODE_PAGE" &&
+            rm -r "$OUT/$tree-news-$NEWS_CODE_PAGE/news-reader" &&
+            python3 -B tests/db/equivalence/code_page.py "$NEWS_CODE_PAGE" "$EQ/$tree/news-reader" \
+                "$OUT/$tree-news-$NEWS_CODE_PAGE/news-reader" || return 1
+    done
+}
+
 convert_to_code_page() {  # the fixture and the reference as a 5.17 database on $SOURCE can hold them
     python3 -B tests/db/equivalence/code_page.py "$CODE_PAGE" "$EQ/fixture" "$FIXTURE" &&
         python3 -B tests/db/equivalence/code_page.py "$CODE_PAGE" "$EQ/reference" "$REFERENCE"
@@ -355,6 +374,7 @@ old_exports() {  # 5.17 exports twice, where it can
 
 # 1. uPortal 5.17 writes the data, runs once, and exports it
 if { [ -z "$CODE_PAGE" ] || step "convert the fixture and the reference to $CODE_PAGE" code-page.log convert_to_code_page; } &&
+    { [ -z "$NEWS_CODE_PAGE" ] || step "convert News Reader's fixture to $NEWS_CODE_PAGE" news-code-page.log convert_news_reader; } &&
     step "5.17 on $SOURCE: deploy, dataInit" old-init.log create_database "$SOURCE" "$OLD" &&
     step "5.17 on $SOURCE: import the fixture" old-import.log import_fixture "$SOURCE" "$OLD" &&
     step "5.17 on $SOURCE: start once" old-start.log start_once "$SOURCE" &&
