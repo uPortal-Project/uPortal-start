@@ -10,7 +10,7 @@ serve a request (MOD-I190).
 With 16 people using the portal at once they opened 48. Set `max_connections` to at least 150 for a
 portal on PostgreSQL, or size it from your own peak as described below.
 
-Before landing 56 the same load opened 84, and 127 in an older measurement. Each page kept a database
+Before landing 57 the same load opened 84, and 127 in an older measurement. Each page kept a database
 connection while its portlets rendered, and took more for its own reads. A page now gives its connection
 back after each read or transaction (MOD-I244).
 
