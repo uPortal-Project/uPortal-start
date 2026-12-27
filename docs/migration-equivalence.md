@@ -13,13 +13,9 @@ The migration-equivalence check (`tests/db/equivalence.sh`, MOD-D29 item 1) comp
 `dataExport`. The export of the build under test must be identical to 5.17's.
 
 ```bash
-tests/db/equivalence.sh in-place postgres-18              # new code on the 5.17 database
 tests/db/equivalence.sh copy postgres-16 mariadb-12.3     # upgrade by copying (dbMigrate)
-tests/db/equivalence.sh in-place hsqldb -- -PtomcatHttpPort=8180 -PtomcatShutdownPort=8105 -PhsqlPort=8987
+tests/db/equivalence.sh copy mariadb-11.4 hsqldb -- -PtomcatHttpPort=8180 -PtomcatShutdownPort=8105 -PhsqlPort=8987
 ```
-
-Sites upgrade by copying only. The `in-place` runs test that the new code reads what 5.17 wrote, for as
-long as the schema is the one of 5.17.
 
 The vendor names are the files in `tests/db/vendors`. Every vendor but HSQLDB needs Docker.
 
@@ -36,14 +32,12 @@ The vendor names are the files in `tests/db/vendors`. Every vendor but HSQLDB ne
 4. 5.17.9 exports a second time. The first export writes a default profile for each user without
    one (MOD-I154), so the second export is the one that shows the database the build under test
    will read.
-5. The build under test (`uPortalVersion`, or `NEW_UPORTAL_VERSION`) reads the data:
-   * **In place:** it is deployed on the same database without `dataInit` and starts once.
-   * **Copy:** it creates the target database with `dataInit`, `dbMigrate` copies the 5.17 database
-     into it with `--target-profile 6.0` and `--source-zone` (see "Time zones"), and it starts once
-     on the copy.
-6. The build under test exports everything. Its export must equal 5.17's second export with
-   nothing masked. After a copy it must differ by exactly `tests/db/equivalence/copy-6.0.diff`
-   (see "Definitions of replaced portlets").
+5. The build under test (`uPortalVersion`, or `NEW_UPORTAL_VERSION`) creates the target database
+   with `dataInit`, `dbMigrate` copies the 5.17 database into it with `--target-profile 6.0` and
+   `--source-zone` (see "Time zones"), and the portal starts once on the copy.
+6. The build under test exports everything. With nothing masked, its export must differ from 5.17's
+   second export by exactly `tests/db/equivalence/copy-6.0.diff` (see "Definitions of replaced
+   portlets").
 
 Only uPortal and News Reader are deployed. The other bundled portlets keep their data in tables
 that `dataExport` does not cover. The copy tool's row hashes cover those tables.
@@ -115,8 +109,7 @@ uPortal 6.0 replaced some of its portlets with web components, and `dbMigrate` c
 definitions that name them (uPortal's `docs/UPGRADING-6.0.md`). The fixture has such definitions for
 Favorites, the search box of the page header and Session Timeout. `tests/db/equivalence/copy-6.0.diff`
 records what the copy changes in their exports: the type, the portlet name and the parameters. The
-export after a copy must differ from 5.17's by exactly that. After an
-upgrade in place the definitions must be as 5.17 exported them.
+export after a copy must differ from 5.17's by exactly that.
 
 If the conversion rules change (`WebComponentConversion` in uPortal), take the new diff from the run's
 `equivalence-report.txt` and check it line by line.
@@ -130,7 +123,7 @@ inserted isn't found under that name. A UTF-8 collation doesn't help, because `v
 counts bytes and the fixture's longest values no longer fit. So no 5.17 site on SQL Server holds the
 fixture as it is.
 
-When the 5.17 side of a run is SQL Server (in place, or the source of a copy), `equivalence.sh`
+When the source is SQL Server, `equivalence.sh`
 converts the fixture and the reference with `tests/db/equivalence/code_page.py` before it starts.
 The same function, `to_code_page`, converts both. Each character outside windows-1252 becomes one
 `_`, whether it is in a file's text or a file name, and so does a numeric character reference to
@@ -170,10 +163,9 @@ plan job of `migration-equivalence.yml` runs it.
 uPortal 5.17's `dataExport` fails for every layout profile on Oracle (MOD-I200). Its
 `export-profile.crn` passes the profile's ids to Java methods that take a `long` or an `int`, and
 Oracle returns its `NUMBER` columns as `BigDecimal`, which Groovy doesn't convert. 6.0 converts
-them, but 5.17's export on Oracle can't be the comparison. When the 5.17 side of a run is Oracle
-(in place, or the source of a copy), `equivalence.sh` skips 5.17's export. The export of the build
+them, but 5.17's export on Oracle can't be the comparison. When the source is Oracle, `equivalence.sh` skips 5.17's export. The export of the build
 under test, masked like the reference, is then compared with the reference. It must differ by exactly
-`vendors/oracle.diff`, and a copy by exactly that and `copy-6.0.diff`.
+`vendors/oracle.diff` and `copy-6.0.diff`.
 
 `vendors/oracle.diff` has the empty descriptions of two permission activities, `FIXTURE_ACT_2` and
 the error channel's `VIEW`. Oracle stores empty text as null, so they aren't in the export. A copy
@@ -197,9 +189,6 @@ local clock times, and the export of the build under test equals 5.17's only if 
 them with the right offset. The copy from MariaDB 11.4 to PostgreSQL 18 in the push set runs in
 America/New_York for that reason (`zone` in `matrix.json`).
 
-An in-place run accepts UTC only. In place, the build under test reads 5.17's local clock times as
-UTC, and 6.0 upgrades by copying only (MOD-D11).
-
 ## Reading a failure
 
 Each comparison writes a report in `build/db-equivalence/<run>/`. `reference-report.txt` compares
@@ -215,8 +204,8 @@ under test did not.
 ## Re-recording
 
 * Re-record **the reference** only with uPortal 5.17 code, after a change to the fixture or to
-  the quickstart data. Run `tests/db/equivalence.sh --record in-place hsqldb` and commit
-  `tests/db/equivalence/reference` with the change. The script refuses `--record` for any other
+  the quickstart data. Run `tests/db/equivalence.sh record hsqldb` and commit
+  `tests/db/equivalence/reference` with the change. The script refuses to record with any other
   `OLD_UPORTAL_VERSION`. Then re-record the vendor diffs from the reports of the next nightly run.
 * To re-record **the customised layout** (`fixture/uportal/layout/fixture-zoe.layout.xml`), import
   the fixture into a 5.17 portal and log in as `fixture-zoe` (password `student`). Repeat the layout API calls
@@ -231,22 +220,19 @@ same way `integration.yml` builds it. `tests/db/equivalence/matrix.json` lists t
 `tests/db/migrate/matrix.json`.
 
 * **Push set** (a manual run without `nightly`, and every push to the integration branch or a staging
-  branch in this prototype, MOD-I74): in place on HSQLDB, PostgreSQL 18 and MariaDB 12.3. Copies from PostgreSQL 16
-  to MariaDB 12.3 and, in America/New_York, from MariaDB 11.4 to PostgreSQL 18.
-* **Workstream branches** (prototype only, MOD-D30): in place on PostgreSQL 18 and the copy from
-  MariaDB 11.4 to PostgreSQL 18, in America/New_York.
-* **Nightly:** in place on every 6.0 runtime server, and one copy per vendor from its oldest source
-  into the next vendor's runtime server. Each vendor is copied from once and into once.
+  branch in this prototype, MOD-I74): copies from PostgreSQL 16 to MariaDB 12.3 and, in America/New_York, from MariaDB 11.4 to PostgreSQL 18.
+* **Workstream branches** (prototype only, MOD-D30): the copy from MariaDB 11.4 to PostgreSQL 18, in America/New_York.
+* **Nightly:** one copy per vendor from its oldest source into the next vendor's runtime server. Each vendor is copied from once and into once.
 
-Results so far. Locally, in place on HSQLDB with 5.17.9 and 5.17.10-SNAPSHOT built from the
+Until the schema of 6.0, the check also ran the build under test on the 5.17 database itself. Results
+from then: locally, in place on HSQLDB with 5.17.9 and 5.17.10-SNAPSHOT built from the
 integration branch: 5.17's export equals the reference in 264 files, and the build under test's
 export equals 5.17's in 271 files (18 minutes). On CI, workstream run 38106407734 passed in place on
 PostgreSQL 18 and the copy from MariaDB 11.4 to PostgreSQL 18.
 
 ## Faults the check caught
 
-Each fault was seeded locally, after an in-place HSQLDB run passed, on a copy of the database that
-run left. Each one changed stored rows the way a faulty upgrade or copy would. The build under test
+Each fault was seeded locally, after a run on HSQLDB passed, on a copy of the database that run left. Each one changed stored rows the way a faulty upgrade or copy would. The build under test
 then exported again and was compared with that run's 5.17 export. The database was restored
 afterwards.
 

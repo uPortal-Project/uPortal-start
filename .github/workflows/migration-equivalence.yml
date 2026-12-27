@@ -6,24 +6,19 @@ name: Migration equivalence
 #   1. builds uPortal (by default the branch of the same name in <owner>/uPortal, else its integration
 #      branch feat/uportal-6, else master),
 #      as integration.yml does, and hands its ~/.m2 to the other jobs;
-#   2. in place: on each database, uPortal 5.17.9 creates the schema, imports the quickstart data
-#      and the fixture (tests/db/equivalence/fixture), starts once and exports everything; that
-#      export must match tests/db/equivalence/reference. The build under test then starts on the
-#      same database and exports again; the two exports must be identical;
-#   3. copy: 5.17.9 fills a database on an old server the same way, dbMigrate (from the build under
-#      test) copies it into a current server of another vendor, converting the timestamps 5.17
+#   2. copy: on an old server, uPortal 5.17.9 creates a database, imports the quickstart data and
+#      the fixture (tests/db/equivalence/fixture), starts once and exports everything; that export
+#      must match tests/db/equivalence/reference. dbMigrate (from the build under test) copies it into a current server of another vendor, converting the timestamps 5.17
 #      stored in the JVM's zone to UTC (MOD-I141), and the build under test, started on the copy,
 #      must export exactly what 5.17.9 exported from the original. A copy may run in another zone
 #      than UTC (matrix.json);
-#   4. round trip: the build under test exports a database and imports the files into an empty one,
+#   3. round trip: the build under test exports a database and imports the files into an empty one,
 #      and the contents of both must be the same (tests/db/round-trip.sh).
 #
-# The vendors come from tests/db/equivalence/matrix.json: on the integration branch HSQLDB,
-# PostgreSQL 18 and MariaDB 12.3 in place and two cross-vendor copies; on a manual run on a
-# workstream branch (<type>/<topic>, MOD-D30; a push there doesn't start this workflow)
-# PostgreSQL 18 in place and one copy; nightly every 6.0
-# runtime server in place and a copy from and into every vendor. Differences are shown in the job
-# summary and as annotations.
+# The vendors come from tests/db/equivalence/matrix.json: on the integration branch two copies
+# across vendors; on a manual run on a workstream branch (<type>/<topic>, MOD-D30; a push there
+# doesn't start this workflow) one copy; nightly a copy from and into every vendor. Differences are
+# shown in the job summary and as annotations.
 #
 on:
   push:
@@ -42,7 +37,7 @@ on:
   workflow_dispatch:
     inputs:
       nightly:
-        description: 'Run the nightly sets: every runtime server in place, a copy from and into every vendor'
+        description: 'Run the nightly set: a copy from and into every vendor'
         type: boolean
         required: false
         default: false
@@ -151,7 +146,6 @@ jobs:
       artifact: ${{ steps.reuse.outputs.artifact }}
       version: ${{ steps.uportal.outputs.version }}
       sha: ${{ steps.source.outputs.sha }}
-      in-place: ${{ steps.matrix.outputs.in-place }}
       copy: ${{ steps.matrix.outputs.copy }}
     steps:
       # The planning of the database jobs (MOD-I303) runs first in this job, not in a job of its
@@ -319,77 +313,11 @@ jobs:
           UPORTAL: ${{ steps.source.outputs.description }}
           VERSION: ${{ steps.uportal.outputs.version }}
           REUSED: ${{ steps.earlier.outputs.reused == 'true' && steps.reuse.outputs.run-id || '' }}
-          IN_PLACE: ${{ steps.matrix.outputs.in-place }}
           COPY: ${{ steps.matrix.outputs.copy }}
         run: |
           echo "uPortal under test: ${UPORTAL:-none chosen}"
           echo "Built uPortal ${VERSION:-(no build)}${REUSED:+ in run $REUSED, reused}"
-          echo "In place: $IN_PLACE"
           echo "Copy: $COPY"
-
-  in-place:
-    name: "In place: ${{ matrix.vendor }}"
-    needs: uportal
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.uportal.outputs.in-place) }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Download the uPortal build
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: ${{ needs.uportal.outputs.artifact }}
-          path: ~/.m2/repository/org/jasig/portal
-      - name: Bootstrap gradle.properties for the uPortal build
-        env:
-          UPORTAL_VERSION: ${{ needs.uportal.outputs.version }}
-        run: |
-          cp gradle.properties.example gradle.properties
-          sed -i "s/^uPortalVersion=.*/uPortalVersion=$UPORTAL_VERSION/" gradle.properties
-          grep '^uPortalVersion=' gradle.properties
-      - name: Setup Java
-        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
-        with:
-          distribution: temurin
-          # Runs the portal (JAVA_HOME) and the Gradle daemon
-          java-version: 21
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
-        with:
-          cache-provider: basic
-          cache-read-only: ${{ env.GRADLE_CACHE_READ_ONLY_SHARED }}
-      # Google's mirror of Maven Central in front of Maven Central, for every Gradle build of the
-      # job (prototype only); the repository variable CENTRAL_MIRROR=off turns it off
-      - name: Use the Maven Central mirror
-        shell: bash
-        env:
-          CENTRAL_MIRROR: ${{ vars.CENTRAL_MIRROR }}
-        run: .github/scripts/central-mirror.sh
-      # Topic and staging branches read the integration branch's Gradle home and save no cache
-      - name: Seed the Gradle home
-        uses: ./.github/actions/gradle-seed # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
-      - name: Point Gradle at the JDK 21 for its daemon
-        run: |
-          gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
-          mkdir -p "$gradle_user_home"
-          echo "org.gradle.java.installations.fromEnv=JAVA_HOME_21_X64" >> "$gradle_user_home/gradle.properties"
-      - name: 5.17.9 writes, the build under test reads on the same database
-        env:
-          VENDOR: ${{ matrix.vendor }}
-        run: tests/db/equivalence.sh in-place "$VENDOR" -- -PdbWaitSeconds=600
-      - name: Upload the exports, reports and logs
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: equivalence-in-place-${{ matrix.vendor }}
-          path: |
-            build/db-equivalence/
-            .gradle/tomcat/logs/
 
   round-trip:
     name: Export and import
@@ -523,7 +451,7 @@ jobs:
   # it needs passed.
   staged-mark:
     name: Record the pass for this tree
-    needs: [staged, uportal, in-place, round-trip, copy]
+    needs: [staged, uportal, round-trip, copy]
     # The default condition, so without !cancelled(): it also refuses a job that got no runner,
     # whose result is neither 'failure' nor 'cancelled'
     if: ${{ needs.staged.outputs.mark == 'true' }}

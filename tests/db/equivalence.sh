@@ -3,8 +3,8 @@
 # Migration equivalence (MOD-D29 item 1): does the build under test read back exactly the data
 # that uPortal 5.17 wrote? See docs/migration-equivalence.md.
 #
-#   tests/db/equivalence.sh [options] in-place <vendor> [-- <extra Gradle arguments>]
-#   tests/db/equivalence.sh [options] copy <source> <target> [-- <extra Gradle arguments>]
+#   tests/db/equivalence.sh [--keep] copy <source> <target> [-- <extra Gradle arguments>]
+#   tests/db/equivalence.sh [--keep] record <vendor> [-- <extra Gradle arguments>]
 #
 # Both start like a 5.17 portal: uPortal 5.17 (OLD_UPORTAL_VERSION) creates the database with
 # dataInit, imports the fixture (tests/db/equivalence/fixture), starts once and exports everything
@@ -18,19 +18,17 @@
 # under test's export, masked, must equal the reference apart from the vendor's recorded diff. A copy
 # into Oracle must also differ by exactly vendors/oracle.diff: Oracle keeps empty text as null.
 #
-#   in-place  The build under test (NEW_UPORTAL_VERSION) is deployed on the same database, starts
-#             once and exports everything; that export must be identical to 5.17's, unmasked.
-#   copy      The build under test creates <target> with dataInit, dbMigrate copies <source> into
+#   copy      The build under test (NEW_UPORTAL_VERSION) creates <target> with dataInit, dbMigrate copies <source> into
 #             it (--target-profile 6.0, --source-zone of the run's zone: MOD-I141), and the build
 #             under test starts on <target> and exports; identical to 5.17's export of <source>,
 #             unmasked, apart from exactly tests/db/equivalence/copy-6.0.diff: the fixture's
 #             definitions of portlets that web components replaced (MOD-I133). Timestamps compare in
 #             whole seconds when one side keeps less precision than the other (MySQL/MariaDB
 #             DATETIME, SQL Server datetime: MOD-I95).
+#   record    Only 5.17 runs, and its masked export becomes the new reference (on hsqldb; see the
+#             doc).
 #
 # Options:
-#   --record   in-place only: write the masked 5.17 export as the new reference instead of comparing
-#              (do this with uPortal 5.17 only, on hsqldb; see the doc)
 #   --keep     leave the database containers running
 #
 # Environment:
@@ -39,11 +37,10 @@
 #   EQUIVALENCE_CODE_PAGE the code page to convert the fixture to (default: cp1252 when the 5.17
 #                         side is SQL Server, else none); e.g. cp1252 to try SQL Server's on hsqldb
 #   EQUIVALENCE_ZONE      the time zone of every JVM the run starts (default UTC); 5.17 stores some
-#                         timestamps in it, and the copy converts them from it. Copy only, for any
-#                         zone but UTC: 6.0 reads those timestamps as UTC (MOD-I141)
+#                         timestamps in it, and the copy converts them from it (MOD-I141)
 #
 # Needs Docker for every vendor but hsqldb, and the build under test's uPortal-db-migrate for copy.
-# Everything a run produces is in build/db-equivalence/<in-place-vendor|source-to-target>/. On GitHub
+# Everything a run produces is in build/db-equivalence/<source-to-target|record-vendor>/. On GitHub
 # Actions the results go to the job summary and every difference becomes an annotation.
 # Exit status: 0 when every comparison matched, 1 otherwise, 2 for a usage error.
 #
@@ -58,7 +55,6 @@ ARGS=()
 GRADLE_EXTRA=()
 while [ $# -gt 0 ]; do
     case "$1" in
-        --record) RECORD=true ;;
         --keep) KEEP=true ;;
         --) shift; GRADLE_EXTRA=("$@"); break ;;
         -h|--help) sed -n '2,47p' "$0"; exit 0 ;;
@@ -70,13 +66,12 @@ done
 
 MODE=${ARGS[0]:-}
 case "$MODE" in
-    in-place) [ ${#ARGS[@]} -eq 2 ] || { echo "Usage: $0 [--record] [--keep] in-place <vendor>" >&2; exit 2; }
-        SOURCE=${ARGS[1]}; TARGET=${ARGS[1]}; NAME="in-place-$SOURCE" ;;
+    record) [ ${#ARGS[@]} -eq 2 ] || { echo "Usage: $0 [--keep] record <vendor>" >&2; exit 2; }
+        RECORD=true; SOURCE=${ARGS[1]}; TARGET=${ARGS[1]}; NAME="record-$SOURCE" ;;
     copy) [ ${#ARGS[@]} -eq 3 ] || { echo "Usage: $0 [--keep] copy <source> <target>" >&2; exit 2; }
         SOURCE=${ARGS[1]}; TARGET=${ARGS[2]}; NAME="$SOURCE-to-$TARGET"
-        if [ "$RECORD" = true ]; then echo "--record works with in-place only" >&2; exit 2; fi
         if [ "$SOURCE" = "$TARGET" ]; then echo "Source and target must be different databases" >&2; exit 2; fi ;;
-    *) echo "Usage: $0 [--record] [--keep] in-place <vendor> | copy <source> <target> [-- <gradle args>]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [--keep] copy <source> <target> | record <vendor> [-- <gradle args>]" >&2; exit 2 ;;
 esac
 for v in "$SOURCE" "$TARGET"; do
     if [ ! -f "tests/db/vendors/$v.properties" ]; then
@@ -102,10 +97,6 @@ fi
 ZONE=${EQUIVALENCE_ZONE:-UTC}
 if [ ! -f "/usr/share/zoneinfo/$ZONE" ]; then
     echo "Unknown time zone EQUIVALENCE_ZONE=$ZONE (no /usr/share/zoneinfo/$ZONE)" >&2
-    exit 2
-fi
-if [ "$MODE" = in-place ] && [ "$ZONE" != UTC ]; then
-    echo "EQUIVALENCE_ZONE=$ZONE works with copy only: in place, the build under test reads 5.17's local times as UTC, and 6.0 upgrades by copying (MOD-D11)" >&2
     exit 2
 fi
 export TZ="$ZONE"
@@ -153,10 +144,6 @@ vendor_diff() {  # vendor_diff <vendor>: the recorded difference of 5.17's expor
     else
         echo "$EQ/vendors/$(family "$1").diff"
     fi
-}
-
-copy_diff() {  # copy_diff: what a copy into 6.0 changes
-    if [ "$MODE" = copy ]; then echo "$EQ/copy-6.0.diff"; fi
 }
 
 empty_text_diff() {  # empty_text_diff: what a copy into Oracle changes, which keeps empty text as null
@@ -329,7 +316,7 @@ write_summary() {
 }
 
 WHOLE_SECONDS=()
-if [ "$MODE" = copy ] && [ "$(family "$SOURCE")" != "$(family "$TARGET")" ]; then
+if [ "$RECORD" = false ] && [ "$(family "$SOURCE")" != "$(family "$TARGET")" ]; then
     case "$(family "$SOURCE") $(family "$TARGET")" in
         *mysql*|*mariadb*|*sqlserver*) WHOLE_SECONDS=(-PwholeSeconds) ;;
     esac
@@ -386,37 +373,30 @@ else
     OLD_OK=false
 fi
 
-# 2. The build under test reads it: on the same database, or after a copy
+# 2. The build under test reads a copy of it
 if [ "$RECORD" = false ] && [ "$OLD_OK" = true ]; then
-    if [ "$MODE" = in-place ]; then
-        prepare() { step "$NEW on $TARGET: deploy" new-deploy.log deploy "$TARGET" "$NEW"; }
-    else
-        migrate() {
-            use_vendor ''
-            gradle -PuPortalVersion="$NEW" dbMigrate -PsourceDbVendor="$SOURCE" -PtargetDbVendor="$TARGET" -PdbMigrateClearTarget \
-                -PdbMigrateTargetProfile=6.0 -PdbMigrateSourceZone="$ZONE"
-        }
-        prepare() {
-            step "$NEW on $TARGET: deploy, dataInit" new-init.log create_database "$TARGET" "$NEW" &&
-                step "dbMigrate $SOURCE to $TARGET (copy, verify)" db-migrate.log migrate
-        }
-    fi
+    migrate() {
+        use_vendor ''
+        gradle -PuPortalVersion="$NEW" dbMigrate -PsourceDbVendor="$SOURCE" -PtargetDbVendor="$TARGET" -PdbMigrateClearTarget \
+            -PdbMigrateTargetProfile=6.0 -PdbMigrateSourceZone="$ZONE"
+    }
     if [ "$OLD_EXPORTS" = true ]; then
         normalize_current() { normalize "$OUT/export-current" "$OUT/normalized-current" "${WHOLE_SECONDS[@]+"${WHOLE_SECONDS[@]}"}"; }
     else
         # Compared with the reference, so masked the same way
         normalize_current() { normalize "$OUT/export-current" "$OUT/normalized-current" -PmaskVolatile "${WHOLE_SECONDS[@]+"${WHOLE_SECONDS[@]}"}"; }
     fi
-    if prepare &&
+    if step "$NEW on $TARGET: deploy, dataInit" new-init.log create_database "$TARGET" "$NEW" &&
+        step "dbMigrate $SOURCE to $TARGET (copy, verify)" db-migrate.log migrate &&
         step "$NEW on $TARGET: start once" new-start.log start_once "$TARGET" &&
         step "$NEW on $TARGET: dataExport" new-export.log export_all "$TARGET" "$NEW" "$OUT/export-current" &&
         step "normalise the export of the build under test" new-normalize.log normalize_current; then
         if [ "$OLD_EXPORTS" = true ]; then
             compare "$NEW on $TARGET = 5.17 on $SOURCE" "$OUT/normalized-5.17" "$OUT/normalized-current" 5.17,current \
-                "$OUT/equivalence-report.txt" "$(copy_diff)" "$(empty_text_diff)"
+                "$OUT/equivalence-report.txt" "$EQ/copy-6.0.diff" "$(empty_text_diff)"
         else
             compare "$NEW on $TARGET = reference" "$REFERENCE" "$OUT/normalized-current" reference,current \
-                "$OUT/equivalence-report.txt" "$(copy_diff)" "$(vendor_diff "$SOURCE")"
+                "$OUT/equivalence-report.txt" "$EQ/copy-6.0.diff" "$(vendor_diff "$SOURCE")"
         fi
     fi
 fi
