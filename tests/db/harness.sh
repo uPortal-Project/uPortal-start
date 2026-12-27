@@ -11,7 +11,8 @@
 # Options:
 #   --record        record the snapshots as the new baseline instead of comparing with it
 #   --baseline X    compare with (or record into) tests/db/snapshots/X (default: the directory
-#                   named after uPortalVersion's major.minor.patch if it exists, else 5.17);
+#                   named after uPortalVersion's major.minor.patch if it exists, else 5.17 for a
+#                   released uPortal 5 and 6.0 for any other);
 #                   --record needs it
 #   --external      the database is already running (e.g. a CI service container): no Docker
 #   --keep          leave the database container running afterwards
@@ -71,7 +72,7 @@ while [ $# -gt 0 ]; do
 done
 
 if [ "$RECORD" = true ] && [ -z "$BASELINE" ]; then
-    echo "--record needs --baseline <directory>, e.g. --baseline 5.17.9; never re-record 5.17" >&2
+    echo "--record needs --baseline <directory>, e.g. --baseline 6.0.1; never re-record one" >&2
     exit 2
 fi
 
@@ -217,7 +218,7 @@ run_portal() {
     timed "stop the portal" stop_own_tomcat "$vendor"
     use_vendor "$vendor"
     if [ "${vendor#postgres}" != "$vendor" ]; then
-        # The portal has now written events (EVENT_DATA is a @Lob String); look at the LOBs again
+        # The portal has now written events; look at the LOBs again
         timed "Gradle: the LOB report after the portal" gradle -PdbVendor="$vendor" -PdbLobReportName=lob-report-after-portal.txt dbLobReport || status=1
         if [ "$reachable" = true ]; then
             vacuumlo_dry_run "$container" > "$out/vacuumlo-dry-run-after-portal.txt"

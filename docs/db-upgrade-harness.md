@@ -1,9 +1,8 @@
 # Database upgrade harness
 
 The harness answers one question for every supported database: does this uPortal build create
-exactly the same schema, and back its generated IDs with exactly the same database objects, as
-uPortal 5.17 did? With a "yes" on every vendor, a difference in behavior can't come from the schema,
-and the copy tool only has to move rows between equal tables. It is the `G-db` required check of the uPortal 6.0 modernization plan.
+exactly the recorded schema, and back its generated IDs with exactly the recorded database objects?
+There are two recordings, or baselines: the schema of uPortal 5.17 and that of 6.0. It is the `G-db` required check of the uPortal 6.0 modernization plan.
 
 For each vendor, the harness:
 
@@ -190,8 +189,7 @@ file without the key uses `verify.sequenceValues=exact`.
 
 A change to uPortal-start's data changes the rows of a fresh database. Publishing Favorites as a
 Web Component channel adds one `UP_PORTLET_TYPE` row and two `UP_PORTLET_DEF_PARAM` rows
-(MOD-I134). The 5.17 baselines keep what 5.17 produced, because every upgrade check compares with
-them. The change goes in `tests/db/snapshots/<baseline>/intended-changes.txt`, one table per line:
+(MOD-I134). The baselines keep what was recorded. The change goes in `tests/db/snapshots/<baseline>/intended-changes.txt`, one table per line:
 
 ```text
 # <TABLE> rows <+n|-n> <MOD reference>
@@ -232,7 +230,7 @@ generators declared -table(hibernate_sequences) MOD-D33
 
 Hibernate 5.2 (P2-3) removed the 49 `@TableGenerator` definitions in `hibernate_sequences`, each
 under the name of the entity's `@SequenceGenerator`. Hibernate always used the sequence definition, and no
-database ever had a `hibernate_sequences` table (MOD-D33, ADR 0006). `dbVerify` drops the
+database ever had a `hibernate_sequences` table (MOD-D33, ADR 0006). The `6.0` baseline has no such definitions. `dbVerify` drops the
 `table(hibernate_sequences[...],alloc=n)` parts from the baseline's `declared=` text and compares
 the rest of each line exactly: the backing object, its increment and value, the row count and
 `max(id)`. The entry is listed in the report like an intended data change. It reads `NOT FOUND`,
@@ -241,7 +239,7 @@ with that table, because removing a definition that allocated IDs is a real chan
 
 ### Added indexes
 
-The same file lists an index that uPortal added since 5.17:
+The same file lists an index that uPortal added since the baseline:
 
 ```text
 # index <NAME> on <TABLE>(<COLUMN>,...) <MOD reference>
@@ -259,9 +257,9 @@ same columns. The report then says which index of the baseline the new one repla
 ## Choosing the baseline
 
 Without `--baseline` (or `-PdbBaseline` for the Gradle tasks), the harness compares with
-`tests/db/snapshots/<major.minor.patch of uPortalVersion>` when that directory exists, and with
-`5.17` otherwise. So `uPortalVersion=5.17.9` uses `tests/db/snapshots/5.17.9` once it is
-recorded, while `5.17.10-SNAPSHOT` (no `5.17.10` directory) still uses `5.17`. The
+`tests/db/snapshots/<major.minor.patch of uPortalVersion>` when that directory exists. Otherwise a
+released uPortal 5, such as `5.17.9`, is compared with `5.17`, and any other version with `6.0`. The
+6.0 branch builds `5.17.10-SNAPSHOT`, which gets `6.0`. The
 `HARNESS_BASELINE` environment variable sets the default for `--baseline`; `db-harness.yml` fills
 it from its `baseline` input, which is empty unless a manual run sets it.
 
@@ -295,25 +293,11 @@ results").
 ## How later phases use it
 
 * **Fresh-install check, every persistence change (P1 to P7).** Point `uPortalVersion` at the
-  new build, run the harness for every vendor, and treat any drift against `5.17` as a failure. A
+  new build, run the harness for every vendor, and treat any drift against `6.0` as a failure. A
   new index goes in `intended-changes.txt` (see "Added indexes"). Any other
   change that is meant to change the schema records a new baseline in its own directory (e.g.
-  `--record --baseline 6.0-p2`) in the same PR, with the drift report in the PR description.
-  Never re-record `5.17`.
-* **Expected name drift.** Hibernate 5 names foreign keys and unique keys differently from 4.3.
-  If a phase cannot reproduce the 4.3 names, the report shows `STRUCTURE: no drift` and
-  `NAMES: DRIFT, n renamed`, with every rename listed, so a reviewer can see that nothing else
-  moved.
-* **New code on a 5.17 database (from P2-2).** Sites can't upgrade this way. It is a test that the
-  new code reads what 5.17 wrote, for as long as the schema is the one of 5.17. Create the database with the old build and keep it:
-  `tests/db/harness.sh --keep postgres-18 -- -PuPortalVersion=<5.17.x>`. Start the new build on
-  that database without `dataInit`; it must start and pass the API specs:
-  `tests/db/harness.sh --external --skip-init --keep --portal postgres-18 -- -PuPortalVersion=<new>`.
-  Then snapshot the database the new code has run against:
-  `tests/db/harness.sh --external --skip-init postgres-18 -- -PuPortalVersion=<new>`.
-  `STRUCTURE` and `NAMES` must not drift. `DATA` and `GENERATORS` move, because the portal
-  wrote rows. The harness does not insert one row per entity yet. Add that when the generator
-  mappings change (P2-3, P6-1).
+  `--record --baseline 6.1`) in the same PR, with the drift report in the PR description.
+  Never re-record `5.17` or `6.0`.
 
 ## Copy migration (`dbMigrate`)
 
@@ -380,8 +364,8 @@ What the tool does, in order (exit status 0 only when everything matched):
    Self-references and cycles are broken at nullable foreign keys, loaded in a second pass. Timestamps are read and written as wall-clock values, so the JVM
    time zone cannot shift them; a lower-precision target column (MySQL/MariaDB `DATETIME`, SQL
    Server `datetime`) gets truncated values, and the report lists those columns. PostgreSQL large
-   objects are resolved on the server (`lo_get`) and, on a PostgreSQL target, created again with
-   their OID in the `text` column, as 5.17 expects.
+   objects are resolved on the server (`lo_get`) and written as text into a 6.0
+   schema. For a PostgreSQL target of 5.17 they are created again, with their OID in the `text` column.
 3. **Generators.** Every sequence or one-row `*_SEQ` table ends up at or above
    `max(id) + allocationSize` of the columns it serves (safe under Hibernate's pooled optimizers),
    and never below the source generator's own position. uPortal's mapping comes from its entity
@@ -476,6 +460,24 @@ port and in its own directory. An adopter serves an existing 2.5.1 database the 
 ## 5.17 reference results
 
 Recorded with uPortal 5.17.10-SNAPSHOT (Hibernate 4.3.11) and the quickstart data, then
+## 6.0 reference results
+
+Recorded from the 6.0 branch (Hibernate 7.4) with the quickstart data. uPortal's
+`docs/UPGRADING-6.0.md` lists how the schema differs from 5.17. The harness shows each
+difference with `--baseline 5.17`. uPortal has one dialect per database
+(`org.apereo.portal.utils.hibernate7.dialects`), and `PortalDialectResolver` picks it:
+
+| Vendor | Dialect | Generated IDs are backed by |
+| --- | --- | --- |
+| `hsqldb` | `PortalHsqlDialect` | sequences |
+| `postgres-18` | `PortalPostgreSQLDialect` | sequences |
+| `mysql-9.7` | `PortalMySQLDialect` | one-row tables, because MySQL has no sequences |
+| `mariadb-12.3` | `PortalMariaDBDialect` | sequences |
+| `sqlserver-2025` | `PortalSQLServerDialect` | sequences |
+| `oracle-23` | `PortalOracleDialect` | sequences |
+
+There are no `6.0` baselines for the older servers, because uPortal 6.0 doesn't run on them.
+
 reproduced with zero drift by a second fresh run on every vendor.
 
 The baselines of the 6.0 runtime servers PostgreSQL 18.6, MySQL 9.7.2, MariaDB 12.3.3 and SQL

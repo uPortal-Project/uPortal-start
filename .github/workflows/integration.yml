@@ -15,9 +15,8 @@ name: Integration
 #      directory (tests/directory), the spec with a stand-in for Grouper (tests/grouper), all
 #      specs of sessions in Valkey and in Redis, and all specs with Shibboleth;
 #   3. runs the database upgrade harness (tests/db/harness.sh --portal) on every 6.0 runtime
-#      database (MOD-D25), comparing with the baseline for the built version:
-#      tests/db/snapshots/5.17 (recorded from 5.17.10-SNAPSHOT) unless one for its
-#      major.minor.patch exists;
+#      database (MOD-D25), comparing with the baseline tests/db/snapshots/6.0, unless one for the
+#      major.minor.patch of the built version exists;
 #   4. runs the full Playwright suite on PostgreSQL 18 and MariaDB 12.3, and nightly on MySQL 9.7
 #      (tests/db/harness.sh --full-suite);
 #   5. G-migrate: fills 5.17 databases on old servers and copies them into current ones with
@@ -1414,7 +1413,7 @@ jobs:
           ./gradlew -i tomcatStop
           tests/shibboleth/stop.sh
 
-  # The in-place upgrade harness (G-db) on every 6.0 runtime database (MOD-D25). The scripts
+  # The database harness (G-db) on every 6.0 runtime database (MOD-D25). The scripts
   # start each database themselves (MySQL and MariaDB need server options that a service container
   # cannot be given), from the pinned image in its vendor file.
   harness:

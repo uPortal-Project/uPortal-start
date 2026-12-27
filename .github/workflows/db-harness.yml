@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       baseline:
-        description: 'Snapshot directory under tests/db/snapshots to compare with; empty picks the one for uPortalVersion, else 5.17'
+        description: 'Snapshot directory under tests/db/snapshots to compare with; empty picks the one for uPortalVersion'
         required: false
         default: ''
 permissions:

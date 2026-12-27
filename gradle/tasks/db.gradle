@@ -20,14 +20,14 @@ import org.apereo.portal.start.db.SnapshotComparison
 
 /*
  * The baseline is tests/db/snapshots/<major.minor.patch of uPortalVersion> when one is recorded
- * there (e.g. 5.17.9), else 5.17 (recorded from 5.17.10-SNAPSHOT); -PdbBaseline overrides it.
+ * there, else 5.17 for a released uPortal 5 and 6.0 for any other; -PdbBaseline overrides it.
  */
 String defaultDbBaseline() {
     def version = (uPortalVersion =~ /^(\d+\.\d+\.\d+)/)
     if (version.find() && file("tests/db/snapshots/${version.group(1)}").directory) {
         return version.group(1)
     }
-    return '5.17'
+    return jakarta ? '6.0' : '5.17'
 }
 
 ext {
@@ -280,7 +280,7 @@ task dbContents {
 
 task dbVerify {
     group 'Database harness'
-    description 'Compares build/db-harness/<vendor> with tests/db/snapshots/<dbBaseline>/<vendor> (-PdbBaseline, default 5.17), ' +
+    description 'Compares build/db-harness/<vendor> with tests/db/snapshots/<dbBaseline>/<vendor> (-PdbBaseline, default 5.17 or 6.0 by uPortalVersion), ' +
             'plus the row-count deltas, removed generator definitions and added indexes in tests/db/snapshots/<dbBaseline>/intended-changes.txt; ' +
             'fails on any drift'
     mustRunAfter dbSnapshot

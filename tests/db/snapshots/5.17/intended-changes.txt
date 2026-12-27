@@ -15,10 +15,6 @@ UP_PORTLET_TYPE rows +1 MOD-I134
 UP_PORTLET_DEF_PARAM rows +20 MOD-I134
 UP_PORTLET_PREF rows -8 MOD-I134
 UP_PORTLET_PREF_VALUES rows -8 MOD-I134
-# Hibernate 5.2 (P2-3): the 49 @TableGenerator definitions in hibernate_sequences, each under the
-# name of the entity's @SequenceGenerator, are removed. Hibernate always used the sequence
-# definition, and no database ever had a hibernate_sequences table (MOD-D33, ADR 0006).
-generators declared -table(hibernate_sequences) MOD-D33
 # riley, a quickstart student whose layout only the Reset My Layout UX spec changes: the user, the
 # local account with its four attributes and their values, and the Students membership.
 UP_USER rows +1 MOD-I363
@@ -26,9 +22,3 @@ UP_PERSON_DIR rows +1 MOD-I363
 UP_PERSON_ATTR rows +4 MOD-I363
 UP_PERSON_ATTR_VALUES rows +4 MOD-I363
 UP_GROUP_MEMBERSHIP rows +1 MOD-I363
-# The groups of a person or a group, the attributes of a local account and the layout nodes of a
-# user are read through these indexes (R12 and R1 in docs/developer/modernization/notes/g-index.md,
-# and R16).
-index IDX_UP_GROUP_MEMBERSHIP__KEY on UP_GROUP_MEMBERSHIP(MEMBER_KEY,MEMBER_SERVICE,MEMBER_IS_GROUP) MOD-D12
-index IDX_UP_PERSON_ATTR__USER_DIR on UP_PERSON_ATTR(USER_DIR_ID) MOD-D12
-index IDX_UP_LAYOUT_STRUCT__USER on UP_LAYOUT_STRUCT(USER_ID) MOD-D12
