@@ -2621,6 +2621,19 @@
             "log": "MOD-I873",
             "visible": true,
             "upgrading": "The REST API deletes users"
+        },
+        {
+            "id": "id-token-has-sign-in-id",
+            "path": "/uPortal/api/v5-1/userinfo",
+            "roles": ["student", "staff", "faculty", "admin"],
+            "method": "GET",
+            "status": 200,
+            "field": "body",
+            "detail": "^\\$\\.jwtClaims\\.sid: added \\(\"\\{uuid\\}\"\\)$",
+            "reason": "An ID token of the portal ends with the session it was issued in. The claim \"sid\" has the id of the sign-in.",
+            "log": "MOD-I898",
+            "visible": true,
+            "upgrading": "A bearer token is for one request"
         }
     ]
 }
