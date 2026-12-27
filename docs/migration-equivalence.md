@@ -13,10 +13,13 @@ The migration-equivalence check (`tests/db/equivalence.sh`, MOD-D29 item 1) comp
 `dataExport`. The export of the build under test must be identical to 5.17's.
 
 ```bash
-tests/db/equivalence.sh in-place postgres-18              # upgrade in place
+tests/db/equivalence.sh in-place postgres-18              # new code on the 5.17 database
 tests/db/equivalence.sh copy postgres-16 mariadb-12.3     # upgrade by copying (dbMigrate)
 tests/db/equivalence.sh in-place hsqldb -- -PtomcatHttpPort=8180 -PtomcatShutdownPort=8105 -PhsqlPort=8987
 ```
+
+Sites upgrade by copying only. The `in-place` runs test that the new code reads what 5.17 wrote, for as
+long as the schema is the one of 5.17.
 
 The vendor names are the files in `tests/db/vendors`. Every vendor but HSQLDB needs Docker.
 

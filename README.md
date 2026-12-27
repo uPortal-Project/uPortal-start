@@ -180,7 +180,7 @@ uPortal 6.0 runs on, and is tuned for, current database servers. These are its m
 | Oracle Database | 23.26 ("26ai") | 21 (tested with XE 21, the closest free stand-in for 19c) |
 | HSQLDB (development only) | 2.7.4 | 2.5.1 |
 
-A uPortal 5.17 database on an older server is not upgraded in place: the copy migration reads it
+A uPortal 5.17 database is not upgraded in place, on any server. The copy migration reads it
 and writes a fresh database on a current server, of the same or another vendor, and verifies every
 table (`./gradlew dbMigrate`, see "Copy migration" in
 [docs/db-upgrade-harness.md](docs/db-upgrade-harness.md)). The old database is left untouched.

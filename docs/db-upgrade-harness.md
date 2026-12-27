@@ -2,8 +2,8 @@
 
 The harness answers one question for every supported database: does this uPortal build create
 exactly the same schema, and back its generated IDs with exactly the same database objects, as
-uPortal 5.17 did? A "yes" on every vendor is what lets an existing production database upgrade in
-place without manual SQL. It is the `G-db` required check of the uPortal 6.0 modernization plan.
+uPortal 5.17 did? With a "yes" on every vendor, a difference in behavior can't come from the schema,
+and the copy tool only has to move rows between equal tables. It is the `G-db` required check of the uPortal 6.0 modernization plan.
 
 For each vendor, the harness:
 
@@ -256,9 +256,6 @@ isn't listed is still drift.
 MySQL and MariaDB create an index for each foreign key, and drop it when a declared index has the
 same columns. The report then says which index of the baseline the new one replaces. HSQLDB keeps both.
 
-A database that is upgraded in place has these indexes only after someone creates them (see
-"Create the new indexes on an existing database" in uPortal's `docs/UPGRADING-6.0.md`).
-
 ## Choosing the baseline
 
 Without `--baseline` (or `-PdbBaseline` for the Gradle tasks), the harness compares with
@@ -307,7 +304,8 @@ results").
   If a phase cannot reproduce the 4.3 names, the report shows `STRUCTURE: no drift` and
   `NAMES: DRIFT, n renamed`, with every rename listed, so a reviewer can see that nothing else
   moved.
-* **In-place upgrade (from P2-2).** Create the database with the old build and keep it:
+* **New code on a 5.17 database (from P2-2).** Sites can't upgrade this way. It is a test that the
+  new code reads what 5.17 wrote, for as long as the schema is the one of 5.17. Create the database with the old build and keep it:
   `tests/db/harness.sh --keep postgres-18 -- -PuPortalVersion=<5.17.x>`. Start the new build on
   that database without `dataInit`; it must start and pass the API specs:
   `tests/db/harness.sh --external --skip-init --keep --portal postgres-18 -- -PuPortalVersion=<new>`.
