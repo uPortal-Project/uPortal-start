@@ -39,12 +39,15 @@ class SchemaSnapshot {
     /** Sections in the order they are written. */
     static final List<String> SECTIONS = [
         'tables', 'table options', 'columns', 'primary keys', 'unique constraints', 'foreign keys',
-        'check constraints', 'indexes', 'sequences', 'row counts', 'generator table rows',
+        'check constraints', 'indexes', 'index options', 'text columns', 'sequences', 'row counts', 'generator table rows',
     ]
+
+    /** Sections that the 5.17 baselines were recorded without. A database with nothing to say leaves them out. */
+    static final List<String> LATER_SECTIONS = ['index options', 'text columns']
 
     /** Sections whose lines are "<table> <name> <definition>". */
     static final List<String> NAMED_SECTIONS = [
-        'primary keys', 'unique constraints', 'foreign keys', 'check constraints', 'indexes',
+        'primary keys', 'unique constraints', 'foreign keys', 'check constraints', 'indexes', 'index options',
     ]
 
     Family family
@@ -114,6 +117,8 @@ class SchemaSnapshot {
         readForeignKeys(md)
         readCheckConstraints(c)
         readIndexes(md)
+        readIndexOptions(c)
+        readTextColumns(c)
         readRowCounts(c)
         readGeneratorTables(c, extraGeneratorTables)
 
@@ -345,6 +350,42 @@ class SchemaSnapshot {
         }
     }
 
+    /** SQL Server only: whether an index is clustered, and its filter. JDBC shows neither. */
+    private void readIndexOptions(Connection c) {
+        if (family != Family.SQLSERVER) return
+        Map<List<String>, Map> indexes = [:]
+        query(c, '''select t.name, i.name, i.type_desc, i.filter_definition, col.name
+                    from sys.indexes i
+                    join sys.tables t on t.object_id = i.object_id
+                    join sys.index_columns ic on ic.object_id = i.object_id and ic.index_id = i.index_id
+                    join sys.columns col on col.object_id = ic.object_id and col.column_id = ic.column_id
+                    where t.schema_id = schema_id() and ic.is_included_column = 0
+                    order by t.name, i.name, ic.key_ordinal''', []) { ResultSet rs ->
+            if (!tableNames.contains(rs.getString(1))) return
+            indexes.computeIfAbsent([rs.getString(1), rs.getString(2)]) {
+                [type: rs.getString(3), filter: rs.getString(4), cols: []]
+            }.cols << rs.getString(5)
+        }
+        indexes.each { List<String> key, Map ix ->
+            String cols = ix.cols.join(', ')
+            String options = ix.type.toLowerCase(Locale.ROOT) + (ix.filter ? " where ${oneLine(ix.filter)}" : '')
+            addNamed('index options', key[0], key[1], "(${cols}) ${options}", "(${up(cols)}) ${options}")
+        }
+    }
+
+    /** Oracle only: whether the length of a text column counts characters or bytes. */
+    private void readTextColumns(Connection c) {
+        if (family != Family.ORACLE) return
+        query(c, '''select TABLE_NAME, COLUMN_NAME, CHAR_LENGTH, CHAR_USED from USER_TAB_COLUMNS
+                    where CHAR_USED is not null''', []) { ResultSet rs ->
+            String table = rs.getString(1)
+            if (!tableNames.contains(table)) return
+            String length = "${rs.getInt(3)} ${'B' == rs.getString(4) ? 'bytes' : 'characters'}"
+            raw['text columns'] << "${table}.${rs.getString(2)} ${length}".toString()
+            normalized['text columns'] << "${up(table)}.${up(rs.getString(2))} ${length}".toString()
+        }
+    }
+
     // ---------------------------------------------------------------- sequences and data
 
     /** Reads sequences; returns their upper-cased names. */
@@ -404,6 +445,29 @@ class SchemaSnapshot {
         return names
     }
 
+    /**
+     * The value that each sequence hands out next, by name. The value in the snapshot is the last one
+     * on PostgreSQL and SQL Server, and there it doesn't say whether the sequence was used.
+     */
+    Map<String, String> nextValues(Connection c) {
+        Map<String, String> next = new TreeMap<>(String.CASE_INSENSITIVE_ORDER)
+        sequenceInfo.each { String name, Map<String, String> info -> next[name] = info.value }
+        if (family == Family.POSTGRESQL) {
+            sequenceInfo.each { String name, Map<String, String> info ->
+                query(c, "select last_value, is_called from ${q(name)}".toString(), []) { ResultSet rs ->
+                    next[name] = String.valueOf(rs.getLong(1) + (rs.getBoolean(2) ? info.increment as long : 0))
+                }
+            }
+        } else if (family == Family.SQLSERVER) {
+            query(c, '''select name, cast(start_value as bigint), cast(increment as bigint), cast(last_used_value as bigint)
+                        from sys.sequences where schema_id = schema_id()''', []) { ResultSet rs ->
+                long last = rs.getLong(4)
+                next[rs.getString(1)] = String.valueOf(rs.wasNull() ? rs.getLong(2) : last + rs.getLong(3))
+            }
+        }
+        return next
+    }
+
     private void readRowCounts(Connection c) {
         tableNames.each { String table ->
             query(c, "select count(*) from ${q(table)}".toString(), []) { ResultSet rs ->
@@ -445,29 +509,6 @@ class SchemaSnapshot {
                 ? '# uPortal schema snapshot, normalized: identifiers upper-cased, constraint and index names removed'
                 : '# uPortal schema snapshot with object names (names the database generates itself are shown as ' + MASKED + ')')
         out << "# Lines starting with '#' are informational; snapshot comparison ignores them."
-    /**
-     * The value that each sequence hands out next, by name. The value in the snapshot is the last one
-     * on PostgreSQL and SQL Server, and there it doesn't say whether the sequence was used.
-     */
-    Map<String, String> nextValues(Connection c) {
-        Map<String, String> next = new TreeMap<>(String.CASE_INSENSITIVE_ORDER)
-        sequenceInfo.each { String name, Map<String, String> info -> next[name] = info.value }
-        if (family == Family.POSTGRESQL) {
-            sequenceInfo.each { String name, Map<String, String> info ->
-                query(c, "select last_value, is_called from ${q(name)}".toString(), []) { ResultSet rs ->
-                    next[name] = String.valueOf(rs.getLong(1) + (rs.getBoolean(2) ? info.increment as long : 0))
-                }
-            }
-        } else if (family == Family.SQLSERVER) {
-            query(c, '''select name, cast(start_value as bigint), cast(increment as bigint), cast(last_used_value as bigint)
-                        from sys.sequences where schema_id = schema_id()''', []) { ResultSet rs ->
-                long last = rs.getLong(4)
-                next[rs.getString(1)] = String.valueOf(rs.wasNull() ? rs.getLong(2) : last + rs.getLong(3))
-            }
-        }
-        return next
-    }
-
         (header ?: [:]).each { k, v -> out << "# ${k}: ${v}".toString() }
         out << "# database: ${productName} ${oneLine(productVersion)}".toString()
         out << "# jdbc driver: ${driverName} ${driverVersion}".toString()
@@ -476,6 +517,7 @@ class SchemaSnapshot {
         Map<String, List<String>> view = normalizedView ? normalized : raw
         SECTIONS.each { String section ->
             if (section == 'table options' && family != Family.MYSQL && family != Family.MARIADB) return
+            if (LATER_SECTIONS.contains(section) && view[section].isEmpty()) return
             out << "[${section}]".toString()
             out.addAll(view[section])
         }

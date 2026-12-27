@@ -272,6 +272,8 @@ class SnapshotComparison {
             }
             Map<String, List<String>> bs = sections(b.readLines('UTF-8'))
             Map<String, List<String>> cs = sections(c.readLines('UTF-8'))
+            // The 5.17 baselines were recorded without these
+            SchemaSnapshot.LATER_SECTIONS.collect { "[${it}]".toString() }.findAll { !bs.containsKey(it) }.each { cs.remove(it) }
             if (name == GENERATORS && declarationChanges) {
                 bs = r.applyDeclarationChanges(bs, cs)
             }
