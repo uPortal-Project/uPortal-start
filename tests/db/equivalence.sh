@@ -56,7 +56,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --keep) KEEP=true ;;
         --) shift; GRADLE_EXTRA=("$@"); break ;;
-        -h|--help) sed -n '2,47p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,/^[^#]/{/^#/p}' "$0"; exit 0 ;;
         -*) echo "Unknown option: $1" >&2; exit 2 ;;
         *) ARGS+=("$1") ;;
     esac
@@ -99,6 +99,14 @@ if [ ! -f "/usr/share/zoneinfo/$ZONE" ]; then
     exit 2
 fi
 export TZ="$ZONE"
+
+for arg in "${GRADLE_EXTRA[@]+"${GRADLE_EXTRA[@]}"}"; do
+    case "$arg" in
+        -PuPortalVersion=*)
+            echo "This argument would also replace 5.17. Set NEW_UPORTAL_VERSION for the build under test, or OLD_UPORTAL_VERSION." >&2
+            exit 2 ;;
+    esac
+done
 
 HTTP_PORT=8080
 for arg in "${GRADLE_EXTRA[@]+"${GRADLE_EXTRA[@]}"}"; do

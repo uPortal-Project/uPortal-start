@@ -7,7 +7,7 @@ With nvarchar, the primary keys of these tables can be longer than the 900 bytes
 index. The script loads the tables with the data of generate.py and runs the portal's statements on
 three variants of them:
 
-    today      varchar, primary key clustered
+    v5         the form of 5.17: varchar, primary key clustered
     heap       nvarchar, primary key not clustered
     by_owner   as heap, with a clustered index on the owner's id for the four attribute tables
 
@@ -55,7 +55,7 @@ TABLES = {
         "GROUP_ID, MEMBER_SERVICE, MEMBER_KEY, MEMBER_IS_GROUP",
         "MEMBER_KEY, MEMBER_SERVICE, MEMBER_IS_GROUP", None),
 }
-VARIANTS = ("today", "heap", "by_owner")
+VARIANTS = ("v5", "heap", "by_owner")
 
 # What generate.py reads from a portal's database, as far as these tables need it: one tab with
 # three columns, and the keys of the local groups
@@ -107,10 +107,10 @@ def rows_of(scale, seed):
 
 def ddl(table, variant):
     columns, key, index, owner = TABLES[table]
-    text = "varchar" if variant == "today" else "nvarchar"
+    text = "varchar" if variant == "v5" else "nvarchar"
     declared = ", ".join(f"{name} {kind if isinstance(kind, str) else f'{text}({kind})'} not null"
                          for name, kind in columns)
-    clustering = "clustered" if variant == "today" else "nonclustered"
+    clustering = "clustered" if variant == "v5" else "nonclustered"
     out = [f"create table {variant}.{table} ({declared}, primary key {clustering} ({key}))"]
     if variant == "by_owner" and owner:
         out.append(f"create clustered index CX_{table} on {variant}.{table} ({owner})")

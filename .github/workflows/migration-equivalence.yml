@@ -8,14 +8,15 @@ name: Migration equivalence
 #      as integration.yml does, and hands its ~/.m2 to the other jobs;
 #   2. copy: on an old server, uPortal 5.17.9 creates a database, imports the quickstart data and
 #      the fixture (tests/db/equivalence/fixture), starts once and exports everything; that export
-#      must match tests/db/equivalence/reference. dbMigrate (from the build under test) copies it into a current server of another vendor, converting the timestamps 5.17
-#      stored in the JVM's zone to UTC (MOD-I141), and the build under test, started on the copy,
+#      must match tests/db/equivalence/reference. dbMigrate (from the build under test) copies it
+#      into a current server of another vendor, converting the timestamps 5.17 stored in the JVM's
+#      zone to UTC (MOD-I141), and the build under test, started on the copy,
 #      must export exactly what 5.17.9 exported from the original. A copy may run in another zone
 #      than UTC (matrix.json);
 #   3. round trip: the build under test exports a database and imports the files into an empty one,
 #      and the contents of both must be the same (tests/db/round-trip.sh).
 #
-# The vendors come from tests/db/equivalence/matrix.json: on the integration branch two copies
+# The vendors come from tests/db/equivalence/matrix.json: on the integration branch three copies
 # across vendors; on a manual run on a workstream branch (<type>/<topic>, MOD-D30; a push there
 # doesn't start this workflow) one copy; nightly a copy from and into every vendor. Differences are
 # shown in the job summary and as annotations.

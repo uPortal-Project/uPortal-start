@@ -50,7 +50,7 @@ while [ $# -gt 0 ]; do
         --raw-events) RAW_EVENTS=true ;;
         --keep) KEEP=true ;;
         --) shift; GRADLE_EXTRA=("$@"); break ;;
-        -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,/^[^#]/{/^#/p}' "$0"; exit 0 ;;
         -*) echo "Unknown option: $1" >&2; exit 2 ;;
         *) VENDORS+=("$1") ;;
     esac
@@ -81,6 +81,14 @@ if [ "$RAW_EVENTS" = true ]; then
         esac
     done
 fi
+
+for arg in "${GRADLE_EXTRA[@]+"${GRADLE_EXTRA[@]}"}"; do
+    case "$arg" in
+        -PuPortalVersion=*)
+            echo "This argument would also replace 5.17. Set uPortalVersion in gradle.properties for the build under test, or OLD_UPORTAL_VERSION." >&2
+            exit 2 ;;
+    esac
+done
 
 HTTP_PORT=8080
 for arg in "${GRADLE_EXTRA[@]+"${GRADLE_EXTRA[@]}"}"; do
@@ -161,14 +169,6 @@ use_as() {  # use_as <user> <cookie file>: sign in, look at pages, add a tab and
         ask "$url/Logout"
 }
 
-# The target's portal starts after the source's has stopped here, the other way round than at a site.
-# To the copy tool that looks like a target in use, so its first run has --discard-target-changes
-migrate() {  # migrate <gradle arguments>
-    # Only the two vendor files matter here: the source's gradle.args (e.g. its HSQLDB port) must
-    # not leak into the target's settings
-    use_vendor ''
-    # A copy into 6.0 converts the timestamps 5.17 stored as the JVM's clock time to UTC, from the
-    # source portal's zone (MOD-I141), which is the TZ of this script
 # SQL Server's columns of 5.17 keep windows-1252 only (MOD-I196)
 SEED_CHARSET=()
 case "$SOURCE" in sqlserver-*) SEED_CHARSET=(-PdbSeedCharset=windows-1252) ;; esac
@@ -178,6 +178,14 @@ seed_source() {  # rows for the tables that the short use of the portal leaves e
     gradle -PdbVendor="$SOURCE" "${SEED_CHARSET[@]+"${SEED_CHARSET[@]}"}" dbSeed
 }
 
+# The target's portal starts after the source's has stopped here, the other way round than at a site.
+# To the copy tool that looks like a target in use, so its first run has --discard-target-changes
+migrate() {  # migrate <gradle arguments>
+    # Only the two vendor files matter here: the source's gradle.args (e.g. its HSQLDB port) must
+    # not leak into the target's settings
+    use_vendor ''
+    # A copy into 6.0 converts the timestamps 5.17 stored as the JVM's clock time to UTC, from the
+    # source portal's zone (MOD-I141), which is the TZ of this script
     gradle dbMigrate -PsourceDbVendor="$SOURCE" -PtargetDbVendor="$TARGET" \
         -PdbMigrateTargetProfile=6.0 -PdbMigrateSourceZone=UTC "$@"
 }
@@ -284,6 +292,7 @@ fi
 
 step "source: deploy $OLD, dataInit" source-init.log deploy_and_init "$SOURCE" -PuPortalVersion="$OLD" &&
     step "source: four users use the portal" source-use.log use_old_portal "$SOURCE" &&
+    step "source: add rows to the empty tables" source-seed.log seed_source &&
     step "target: deploy, dataInit" target-init.log deploy_and_init "$TARGET" &&
     step "target: first start (portlet tables)" target-first-start.log start_and_stop_portal "$TARGET" &&
     if [ "$RAW_EVENTS" = true ]; then
@@ -292,7 +301,6 @@ step "source: deploy $OLD, dataInit" source-init.log deploy_and_init "$SOURCE" -
         step "dbMigrate (copy, generators, verify)" db-migrate.log migrate_and_try_again
     fi &&
     step "target: rows, schema and generators" verify-copy.log verify_copy &&
-    step "source: add rows to the empty tables" source-seed.log seed_source &&
     if [ "$PLAYWRIGHT" = true ]; then
         step "target: whole Playwright suite" target-playwright.log \
             run_specs "$TARGET" "$OUT/target-playwright"

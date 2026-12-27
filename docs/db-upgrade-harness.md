@@ -2,7 +2,8 @@
 
 The harness answers one question for every supported database: does this uPortal build create
 exactly the recorded schema, and back its generated IDs with exactly the recorded database objects?
-There are two recordings, or baselines: the schema of uPortal 5.17 and that of 6.0. It is the `G-db` required check of the uPortal 6.0 modernization plan.
+There are two recordings, or baselines: the schema of uPortal 5.17 and that of 6.0.
+The harness is the `G-db` required check of the uPortal 6.0 modernization plan.
 
 For each vendor, the harness:
 
@@ -118,9 +119,9 @@ docker run -d --name pg -p 15418:5432 -e POSTGRES_DB=uportal -e POSTGRES_USER=up
 | `dbSnapshot` | Writes `schema.txt`, `schema-normalized.txt` and `generators.txt` |
 | `dbVerify` | Compares them with the baseline and fails on any drift |
 | `dbVerifyCopy` | Checks the schema and the generators of a database that `dbMigrate` filled |
-| `dbRecord` | Copies them into the baseline directory |
 | `dbSeed` | G-migrate: adds rows to the tables of a 5.17 database that a short use leaves empty |
 | `dbVerifySeed` | G-migrate: checks that those rows are in the target |
+| `dbRecord` | Copies them into the baseline directory |
 | `dbLobReport` | PostgreSQL only: which columns hold large-object OIDs, and what `vacuumlo` would delete |
 
 `dbSnapshot` reads the entity classes of the deployed uPortal (`.gradle/tomcat/webapps/uPortal`),
@@ -159,6 +160,10 @@ Each file has one complete fact per line, sorted, in `[section]` blocks. Lines s
 | `DATA` | `schema-normalized.txt` | Only row counts, sequence values or generator-table rows changed |
 | `NAMES` | `schema.txt` | The same constraint or index exists under another name; each rename is listed |
 | `GENERATORS` | `generators.txt` | An ID is backed by a different object, increment or value |
+
+On SQL Server the schema files also say whether an index is clustered and what its filter is, and on
+Oracle whether the length of a text column counts characters or bytes. The 5.17 baselines were recorded
+without these two sections, so a comparison with them leaves the sections out.
 
 Zero drift means all four match the baseline. Column order is not compared, because Hibernate 6.2+
 orders columns differently in new tables and the order does not matter to an existing database.
@@ -411,6 +416,9 @@ upgrades:
    is deployed for the source, `dataInit` runs on the old server, and the portal is started once. Four
    users then sign in, look at pages, and add a tab and a portlet list. That leaves events, layouts,
    portlet lists and the tables that Bookmarks, Feedback and Notification create on their first start.
+   `./gradlew dbSeed` adds rows to the tables that this leaves empty, such as the statistics and their
+   dates and times. One of its events has over 32,768 characters of Unicode text (windows-1252 text on
+   SQL Server, where 5.17 keeps nothing else).
 3. It prepares the target with the build under test: deploy, `dataInit`, and one portal start (MOD-I92).
 4. `./gradlew dbMigrate -PsourceDbVendor=<source> -PtargetDbVendor=<target> -PdbMigrateClearTarget
    -PdbMigrateTargetProfile=6.0 -PdbMigrateSourceZone=UTC` must exit with 0: every table copied
@@ -418,9 +426,6 @@ upgrades:
    without `--discard-target-changes` must then be refused, because the copy has finished.
    With `--raw-events` this takes three runs, as on a large site: `--raw-events recent`, then
    `older` with a target that has just purged (nothing is left to copy), and `older` again with one
-   `./gradlew dbSeed` adds rows to the tables that this leaves empty, such as the statistics and their
-   dates and times. One of its events has over 32,768 characters of Unicode text (windows-1252 text on
-   SQL Server, where 5.17 keeps nothing else).
    that keeps its events for longer. The script counts the raw events after each.
 5. `./gradlew dbVerifySeed dbSnapshot dbVerifyCopy` checks the target. It must have those rows, and the
    text of that event as it was written. The tables of the events, portlet lists and layout nodes must

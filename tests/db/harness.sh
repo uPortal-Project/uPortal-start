@@ -64,7 +64,7 @@ while [ $# -gt 0 ]; do
         --portal) PORTAL=true ;;
         --full-suite) PORTAL=true; FULL_SUITE=true ;;
         --) shift; GRADLE_EXTRA=("$@"); break ;;
-        -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,/^[^#]/{/^#/p}' "$0"; exit 0 ;;
         -*) echo "Unknown option: $1" >&2; exit 2 ;;
         *) VENDORS+=("$1") ;;
     esac
