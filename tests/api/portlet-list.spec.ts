@@ -13,7 +13,6 @@ import {
   expectEqualExceptUpdatedOn,
 } from "./utils/api-portlet-list-utils";
 import { loginViaApi, logoutViaApi } from "../ux/utils/ux-general-utils";
-import { isStoredExactly } from "../storage-fidelity";
 
 // A list name is text in any script, without control characters (MOD-D49).
 const NAME_RULE = "must have 1 to 255 characters and no control characters.";
@@ -251,9 +250,7 @@ test("POST accepts names in any script", async ({ request }) => {
     const name = `${valueToTest} POST ${suffix}`;
     const listId = await createPortletList(request, name, [{ entityId: "fname1" }]);
     const list = await getPortletList(request, listId);
-    expect(list.name === name, `stored "${String(list.name)}" for "${name}"`).toBe(
-      isStoredExactly(name)
-    );
+    expect(list.name).toBe(name);
     await removePortletList(request, listId);
   }
 });
@@ -374,9 +371,7 @@ test("PUT accepts names in any script", async ({ request }) => {
     const name = `${valueToTest} PUT ${suffix}`;
     await updatePortletList(request, listId, name, [{ entityId: "fname1" }]);
     const list = await getPortletList(request, listId);
-    expect(list.name === name, `stored "${String(list.name)}" for "${name}"`).toBe(
-      isStoredExactly(name)
-    );
+    expect(list.name).toBe(name);
   }
   await removePortletList(request, listId);
 });
