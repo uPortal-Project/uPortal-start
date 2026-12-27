@@ -114,7 +114,7 @@ async function openPopularPortlets(page: Page): Promise<Locator> {
   // A /p/ page renders a transient portlet: no portal request of the previous
   // page may still be running (see trackPortalRequests)
   await waitForPortalRequestsToSettle(page);
-  await page.goto(POPULAR_URL);
+  await page.goto(POPULAR_URL, { timeout: 30_000 });
   const table = page.getByRole("table");
   await expect(table.getByRole("row").nth(1)).toBeVisible({ timeout: 15_000 });
   return table;
