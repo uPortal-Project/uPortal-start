@@ -169,13 +169,17 @@ use_as() {  # use_as <user> <cookie file>: sign in, look at pages, add a tab and
         ask "$url/Logout"
 }
 
-# SQL Server's columns of 5.17 keep windows-1252 only (MOD-I196)
-SEED_CHARSET=()
-case "$SOURCE" in sqlserver-*) SEED_CHARSET=(-PdbSeedCharset=windows-1252) ;; esac
+# SQL Server's columns of 5.17 keep windows-1252 only (MOD-I196), and an event of HSQLDB has at most
+# 10,000 characters
+SEED_ARGS=()
+case "$SOURCE" in
+    sqlserver-*) SEED_ARGS=(-PdbSeedCharset=windows-1252) ;;
+    hsqldb*) SEED_ARGS=(-PdbSeedLength=9000) ;;
+esac
 
 seed_source() {  # rows for the tables that the short use of the portal leaves empty
     use_vendor "$SOURCE"
-    gradle -PdbVendor="$SOURCE" "${SEED_CHARSET[@]+"${SEED_CHARSET[@]}"}" dbSeed
+    gradle -PdbVendor="$SOURCE" "${SEED_ARGS[@]+"${SEED_ARGS[@]}"}" dbSeed
 }
 
 # The target's portal starts after the source's has stopped here, the other way round than at a site.
@@ -261,7 +265,7 @@ expect_refused_again() {
 
 verify_copy() {  # the rows, the schema of the baseline, and generators above the ids in use
     use_vendor "$TARGET"
-    gradle -PdbVendor="$TARGET" "${SEED_CHARSET[@]+"${SEED_CHARSET[@]}"}" dbVerifySeed dbSnapshot dbVerifyCopy
+    gradle -PdbVendor="$TARGET" "${SEED_ARGS[@]+"${SEED_ARGS[@]}"}" dbVerifySeed dbSnapshot dbVerifyCopy
 }
 
 migrate_and_try_again() {

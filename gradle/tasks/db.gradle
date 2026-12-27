@@ -329,13 +329,17 @@ task dbVerifyCopy {
     }
 }
 
+int seedLength() {
+    return (findProperty('dbSeedLength') ?: '40000') as int
+}
+
 task dbSeed {
     group 'Database harness'
-    description 'G-migrate: adds rows to the tables of uPortal 5.17 that a short use leaves empty (-PdbSeedCharset for a database without Unicode)'
+    description 'G-migrate: adds rows to the tables of uPortal 5.17 that a short use leaves empty (-PdbSeedCharset for a database without Unicode, -PdbSeedLength for the longest event)'
 
     doLast {
         harnessConnector().connect().withCloseable { Connection c ->
-            SourceSeed.write(c, findProperty('dbSeedCharset')).each { String table, Integer rows -> logger.lifecycle("  ${table}: ${rows}") }
+            SourceSeed.write(c, findProperty('dbSeedCharset'), seedLength()).each { String table, Integer rows -> logger.lifecycle("  ${table}: ${rows}") }
         }
     }
 }
@@ -350,7 +354,7 @@ task dbVerifySeed {
             fresh[it.split(' ')[0]] = it.split(' ')[1] as int
         }
         harnessConnector().connect().withCloseable { Connection c ->
-            List<String> missing = SourceSeed.missing(c, fresh, findProperty('dbSeedCharset'))
+            List<String> missing = SourceSeed.missing(c, fresh, findProperty('dbSeedCharset'), seedLength())
             if (missing) throw new GradleException("Not in ${requireHarness().vendor} after the copy:\n" + missing.join('\n'))
         }
         logger.lifecycle('The rows of the source are in the target')

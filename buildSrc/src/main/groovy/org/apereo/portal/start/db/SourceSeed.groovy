@@ -39,12 +39,13 @@ class SourceSeed {
     }
 
     /**
-     * The data of the long event: over 32,768 characters, which Oracle's driver sends in more than one
-     * piece. SQL Server's columns of 5.17 keep windows-1252 only.
+     * The data of the long event. Oracle's driver sends more than 32,768 characters in several pieces.
+     * HSQLDB's column of 5.17 has 10,000 characters, and those of SQL Server keep windows-1252 only.
      *
      * @param charset the only characters that the source keeps, or null for all
+     * @param length about how many characters to write
      */
-    static String eventData(String charset) {
+    static String eventData(String charset, int length) {
         String word = 'Größe 5 € Λίστα 日本 𝄞 '
         if (charset) {
             word = word.codePoints().toArray().collect { int p ->
@@ -52,15 +53,15 @@ class SourceSeed {
                 Charset.forName(charset).newEncoder().canEncode(s) ? s : '_'
             }.join('')
         }
-        return '{"seed":"' + word * 2000 + '"}'
+        return '{"seed":"' + word * (length.intdiv(word.length())) + '"}'
     }
 
-    static Map<String, Integer> write(Connection c, String charset) {
+    static Map<String, Integer> write(Connection c, String charset, int length) {
         SourceSeed seed = new SourceSeed(c)
         boolean auto = c.autoCommit
         c.autoCommit = false
         try {
-            seed.writeAll(charset)
+            seed.writeAll(eventData(charset, length))
             c.commit()
         } finally {
             c.autoCommit = auto
@@ -68,7 +69,7 @@ class SourceSeed {
         return seed.written
     }
 
-    private void writeAll(String charset) {
+    private void writeAll(String eventData) {
         long group = one('select min(ID) from UP_AGGR_GROUP_MAPPING')
         long definition = one('select min(PORTLET_DEF_ID) from UP_PORTLET_DEF')
         long user = one("select USER_ID from UP_USER where USER_NAME = 'staff'")
@@ -110,10 +111,10 @@ class SourceSeed {
         now.nanos = 123_456_000
         String type = 'org.apereo.portal.events.LoginEvent'
         insert('UP_RAW_EVENTS', EVENT_ID: ID, TIMESTAMP: now, EVENT_TYPE: type, AGGREGATED: true, ERROR_AGGR: false,
-                EVENT_DATA: eventData(charset))
+                EVENT_DATA: eventData)
         insert('UP_RAW_EVENTS', EVENT_ID: ID + 1, TIMESTAMP: now, EVENT_TYPE: type, AGGREGATED: true, ERROR_AGGR: true,
                 EVENT_DATA: '{}')
-        insert('UP_ANALYTICS_EVENTS', EVENT_ID: ID, TIMESTAMP: now, EVENT_DATA: eventData(charset))
+        insert('UP_ANALYTICS_EVENTS', EVENT_ID: ID, TIMESTAMP: now, EVENT_DATA: eventData)
 
         insert('UP_TENANT', TENANT_ID: ID)
         insert('UP_TENANT_ATTRIBUTES', TENANT_ID: ID, ATTR_NAME: 'n' * 460, ATTR_VALUE: 'v' * 1990)
@@ -128,7 +129,7 @@ class SourceSeed {
      *
      * @param freshRows the rows of a fresh database, by table
      */
-    static List<String> missing(Connection c, Map<String, Integer> freshRows, String charset) {
+    static List<String> missing(Connection c, Map<String, Integer> freshRows, String charset, int length) {
         SourceSeed seed = new SourceSeed(c)
         List<String> problems = []
         USED_TABLES.each { String table ->
@@ -145,7 +146,7 @@ class SourceSeed {
             if (expected != actual) problems << "${what} is ${shorten(actual)}, not ${shorten(expected)}".toString()
         }
         SchemaSnapshot.query(c, "select EVENT_DATA, AGGREGATED, ERROR_AGGR from UP_RAW_EVENTS where EVENT_ID = ${ID}".toString(), []) { ResultSet rs ->
-            expect('the data of the seeded event', eventData(charset), rs.getString(1))
+            expect('the data of the seeded event', eventData(charset, length), rs.getString(1))
             expect('AGGREGATED of the seeded event', true, rs.getBoolean(2))
             expect('ERROR_AGGR of the seeded event', false, rs.getBoolean(3))
         }

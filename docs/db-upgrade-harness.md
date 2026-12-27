@@ -418,7 +418,7 @@ upgrades:
    portlet lists and the tables that Bookmarks, Feedback and Notification create on their first start.
    `./gradlew dbSeed` adds rows to the tables that this leaves empty, such as the statistics and their
    dates and times. One of its events has over 32,768 characters of Unicode text (windows-1252 text on
-   SQL Server, where 5.17 keeps nothing else).
+   SQL Server, where 5.17 keeps nothing else, and 9,000 characters on HSQLDB).
 3. It prepares the target with the build under test: deploy, `dataInit`, and one portal start (MOD-I92).
 4. `./gradlew dbMigrate -PsourceDbVendor=<source> -PtargetDbVendor=<target> -PdbMigrateClearTarget
    -PdbMigrateTargetProfile=6.0 -PdbMigrateSourceZone=UTC` must exit with 0: every table copied
