@@ -1,6 +1,7 @@
 package org.apereo.portal.start.db;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.File;
 import java.nio.file.Files;
@@ -23,15 +24,7 @@ class GeneratorInventoryTest {
 
     @Test
     void findsUuidsUnderTheirOldAndNewName() throws Exception {
-        source("jakarta/persistence/Entity", "package jakarta.persistence; " + RUNTIME + "Entity { String name() default \"\"; }");
-        source("jakarta/persistence/Id", "package jakarta.persistence; " + RUNTIME + "Id {}");
-        source("jakarta/persistence/GeneratedValue",
-                "package jakarta.persistence; " + RUNTIME
-                        + "GeneratedValue { String strategy() default \"AUTO\"; String generator() default \"\"; }");
-        source("org/hibernate/annotations/GenericGenerator",
-                "package org.hibernate.annotations; " + RUNTIME + "GenericGenerator { String name(); String strategy(); }");
-        source("org/hibernate/annotations/UuidGenerator",
-                "package org.hibernate.annotations; " + RUNTIME + "UuidGenerator {}");
+        annotations();
         entity("OldUuid", "@GeneratedValue(generator = \"UUID\")"
                 + " @GenericGenerator(name = \"UUID\", strategy = \"org.hibernate.id.UUIDGenerator\")");
         entity("NewUuid", "@GeneratedValue @UuidGenerator");
@@ -54,6 +47,30 @@ class GeneratorInventoryTest {
         assertEquals(
                 Map.of("NewUuid", "org.hibernate.id.UUIDGenerator", "OldUuid", "org.hibernate.id.UUIDGenerator"),
                 strategies);
+    }
+
+    @Test
+    void refusesUuidsThatAreNotRandom() throws Exception {
+        annotations();
+        entity("TimeUuid", "@GeneratedValue @UuidGenerator(style = UuidGenerator.Style.TIME)");
+        compile();
+
+        List<File> classes = List.of(dir.toFile());
+        IllegalStateException refused =
+                assertThrows(IllegalStateException.class, () -> GeneratorInventory.scan(classes, classes, null));
+        assertEquals("TimeUuid: UUIDs of style TIME are not the random ones of 5.17", refused.getMessage());
+    }
+
+    private void annotations() throws Exception {
+        source("jakarta/persistence/Entity", "package jakarta.persistence; " + RUNTIME + "Entity { String name() default \"\"; }");
+        source("jakarta/persistence/Id", "package jakarta.persistence; " + RUNTIME + "Id {}");
+        source("jakarta/persistence/GeneratedValue",
+                "package jakarta.persistence; " + RUNTIME
+                        + "GeneratedValue { String strategy() default \"AUTO\"; String generator() default \"\"; }");
+        source("org/hibernate/annotations/GenericGenerator",
+                "package org.hibernate.annotations; " + RUNTIME + "GenericGenerator { String name(); String strategy(); }");
+        source("org/hibernate/annotations/UuidGenerator",
+                "package org.hibernate.annotations; " + RUNTIME + "UuidGenerator { Style style() default Style.AUTO; enum Style { AUTO, RANDOM, TIME } }");
     }
 
     private void entity(String name, String idAnnotations) throws Exception {

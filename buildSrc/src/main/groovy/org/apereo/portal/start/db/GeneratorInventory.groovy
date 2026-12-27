@@ -173,7 +173,12 @@ class GeneratorInventory {
             id.idColumn = colName ?: memberName(idMember)
             id.strategy = String.valueOf(value(gv, 'strategy'))
             id.generator = (String) value(gv, 'generator')
-            if (id.generator == null && idMember.annotations.any { it.annotationType().simpleName == 'UuidGenerator' }) {
+            Annotation uuid = idMember.annotations.find { it.annotationType().simpleName == 'UuidGenerator' }
+            if (id.generator == null && uuid != null) {
+                String style = String.valueOf(value(uuid, 'style'))
+                if (!(style in ['AUTO', 'RANDOM'])) {
+                    throw new IllegalStateException("${entity.name}: UUIDs of style ${style} are not the random ones of 5.17")
+                }
                 // The random UUIDs that 5.17 declared as @GenericGenerator:  the same definition, so
                 // that it matches the baselines
                 id.generator = 'UUID'
