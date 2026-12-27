@@ -86,12 +86,3 @@ redundant-index up_*_aggr.idx_up_*_grp -- 6.0: R8 drops it; the unique key leads
 redundant-index up_portlet_exec_aggr.idx_up_plt_exec_aggr_dti -- 6.0: R8 drops it; idx_up_plt_exec_aggr_dtic has the same leading columns
 redundant-index up_tab_render_aggr.idx_up_tab_rend_aggr_dti -- 6.0: R8 drops it; idx_up_tab_rend_aggr_dtic has the same leading columns
 redundant-index up_message.idx_message__code -- 6.0: R8 drops it; the (CODE, LOCALE) unique key covers it
-
-# MariaDB/MySQL: InnoDB keeps an index per foreign key (named after it) even where the primary
-# key or a unique key already leads with its columns, and uPortal's own IDX_* indexes on the same
-# columns duplicate it (R10)
-redundant-index up_*.fk_* vendor=mariadb -- 6.0: R10, InnoDB's own index for the foreign key, covered by the primary key or a unique key; the 6.0 DDL creates the covering keys before the foreign keys so InnoDB reuses them
-duplicate-index up_*_aggr.idx_up_*_grp vendor=mariadb -- 6.0: R8 and R10, the same AGGR_GROUP_ID column as InnoDB's foreign-key index
-duplicate-index up_portlet_pref.idx_upp_prefs_id vendor=mariadb -- 6.0: R10, the same PORTLET_PREFS_ID column as InnoDB's foreign-key index; keep one
-duplicate-index up_ss_user_pref_lay_attr.idx_ss_user_pref_id vendor=mariadb -- 6.0: R10, the same SS_USER_PREF_ID column as InnoDB's foreign-key index; keep one
-duplicate-index up_dlm_evaluator_paren.fk_* vendor=mariadb -- 6.0: R10, InnoDB's foreign-key index duplicates the unique key of the same name
