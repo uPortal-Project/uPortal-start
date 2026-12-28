@@ -99,7 +99,7 @@
             "field": "location",
             "fromMatch": "pP_actionException=org\\.springframework\\.web\\.portlet\\.NoHandlerFoundException",
             "toMatch": "pP_actionException=org\\.apereo\\.portal\\.spring\\.web\\.portlet\\.NoHandlerFoundException",
-            "reason": "A portlet action without a handler reports the exception in the redirect; its class is now the vendored Portlet MVC's. The redirect is otherwise the same. That the portal puts an exception message into a URL is 5.17 behaviour.",
+            "reason": "A portlet action without a handler reports the exception in the redirect; its class is now the vendored Portlet MVC's. The redirect is otherwise the same.",
             "log": "MOD-D26",
             "visible": true,
             "upgrading": "Spring Portlet MVC is now part of uPortal"
