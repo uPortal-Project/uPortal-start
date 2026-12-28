@@ -1,22 +1,24 @@
 # Reading a failed CI job
 
 A CI job log can run to several thousand lines, and the line that says why the job failed is one of
-them. This page is the cheap way to find it. It applies to the uPortal-start workflows and to
-uPortal's, which follow the same log rules (MOD-D53).
+them. This page is the short way to find it. It applies to the uPortal-start workflows and to
+uPortal's, which follow the same log rules. [CI](ci-jobs.md) says what each workflow checks.
 
 ## Find the cause
 
 1. Open the run's summary page first, before any log. It lists the failed jobs. The DB harness and
    G-migrate scripts also add an error annotation for a failed vendor or pair: the drift report, or
    the failed specs with their file and line. Often that is the whole answer.
-2. Read the end of the failed job's log. With the GitHub tools, call `get_job_logs` with `run_id`,
-   `failed_only: true`, `return_content: true` and `tail_lines: 300`. In the browser, open the failed
-   step and go to its last lines.
+2. Read the end of the failed job's log. In the browser, open the failed step and go to its last lines.
+   On the command line, use GitHub's `gh`:
+
+   ```bash
+   gh run view <run id> --log-failed | tail -n 300
+   ```
+
 3. Look in those lines for the first match in the table below.
-4. If nothing matches, ask for more lines: 600, then 1000. `get_job_logs` returns at most 5000
-   lines, whatever `tail_lines` says, and its `original_length` field gives the true number of
-   lines in the log. Compare the two to see whether the start of the log was cut. For the whole log,
-   take the archive URL from `actions_get` with `method: get_workflow_run_logs_url`.
+4. If nothing matches, read more lines: 600, then 1000. `gh run view <run id> --log` prints the whole
+   log of the run, with the job and the step at the start of each line.
 
 | Kind of failure | What to look for in the last lines |
 | --- | --- |
@@ -54,7 +56,7 @@ deploy and load the data, start the portal, the Playwright run, stop the portal)
 and ends each one with a line such as `---- start the portal: 41s, ok`. A phase that failed ends
 with `FAILED`, and its output is inside the group above that line. At the end the script prints the
 table of all its phases, adds it to the run's job summary and writes it as a notice annotation,
-which the annotations API of the job returns. Locally the groups are `====` headings.
+so it is on the run's summary page and in GitHub's API. Locally the groups are `====` headings.
 
 ## Output that stays
 

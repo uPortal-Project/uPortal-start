@@ -1,227 +1,209 @@
-# Which CI jobs run
+# Continuous integration
 
-This page lists what each uPortal-start workflow runs for each kind of push. The rules for
-workstream branches (`<type>/<topic>`, such as `fix/layout-save-lock`) are prototype only (MOD-D30,
-MOD-D55, MOD-I306) and go before upstreaming. A push to a workstream branch runs `CI` and
-`Workflow lint` only. The slow workflows (`Integration`, `G-index`, `Migration equivalence`,
-`HTTP replay` and, for some files, `Docker images`) run on a push to a staging branch (`staging/landing-<n>`) or the integration branch
-(`feat/uportal-6`), and on a workstream branch only when started by hand: the staging branch of a
-landing is the proof (MOD-D64, which supersedes MOD-D60 for topic pushes). So a topic push no
-longer runs the query budgets or builds uPortal on its own JDK (Java 25) in uPortal-start; both
-come with a manual `Integration` run or the staging branch. SQL Server 2025 never ran on a topic
-push here. A staging branch counts as the integration branch. A manual run on a
-workstream branch runs the workstream set of `Integration` (or, with the input `full` ticked, the
-set of the integration branch) and of `Migration equivalence`, and the integration branch's set of
-the others. The nightly run is the schedule or a manual run with
-`nightly` ticked. `CI` has no schedule. Its nightly set runs only from a manual run.
+This page is for anybody who sends a change to uPortal-start. It says what each GitHub Actions
+workflow checks, which one your change needs, and how to add a job. [Reading a failed CI
+job](ci-logs.md) helps when one fails.
 
-| Workflow | Push to a workstream branch | Manual run on a workstream branch | Integration branch, staging branch | Nightly |
-| --- | --- | --- | --- | --- |
-| `CI` | Linux with Temurin, one cell | Linux and Windows with Temurin | Linux and Windows with Temurin | Those, plus Linux with Zulu and Corretto, and macOS with Temurin |
-| `Integration` | Doesn't run | The uPortal build, Playwright on HSQLDB (local login, and the auth specs with CAS and with sessions in Valkey), the harness and Playwright on PostgreSQL 18, the two-node cluster, the query budgets, one G-migrate pair | Everything on the left, the harness on every 6.0 database, Playwright on MariaDB 12.3, the small G-migrate set | Also MySQL 9.7, the specs of sessions in Valkey and in Redis (`redis-sessions.md`), and the wide G-migrate set, at most 6 pairs at once |
-| `G-index` | Doesn't run | PostgreSQL 18 at scale 0.01, then the seeded faults | The same | PostgreSQL 18 and MariaDB 12.3 at scale 0.05 |
-| `Migration equivalence` | Doesn't run | One copy, and the export and import | Three copies, and the export and import | A copy from and into every vendor, and the export and import |
-| `HTTP replay` | Doesn't run | The replay against 5.17 | Every push | Not scheduled |
-| `Publish demo image` | Doesn't run | Builds and checks the demo image on amd64 and arm64, and pushes it to a registry inside the job | The same, when the push changes a file of the demo image | Not scheduled |
-| `Docker images` | Doesn't run | Builds the three images and checks them, on amd64 and arm64, and scans their base layers | The same, when the push changes a file that the images are built with (the `paths` of the workflow) | The same |
+## The workflows
 
-The `CI` workflow's `commits`, `prose` and `lint` jobs run on every push. `lint` runs
-`npm run lint`: tsc, type coverage and ESLint over the tests.
+| Workflow | What it checks | Starts |
+| --- | --- | --- |
+| `CI` (`CI.yml`) | The build with all overlays and the tests of `buildSrc`, then the install of Tomcat, its start and stop, `dataInit` and a new skin, on Linux and Windows. The Playwright suite against the released uPortal in `gradle.properties.example`. The lint of the tests, the commit messages and the prose of some docs. | Pull requests, `master`, by hand |
+| `DB upgrade harness` (`db-harness.yml`) | The schema, the ID generators and the row counts that the released uPortal creates on HSQLDB and six database servers ([the harness](../db-upgrade-harness.md)) | Pull requests, `master`, by hand |
+| `Integration` (`integration.yml`) | uPortal built from source, with the jobs in the next table | Every night, by hand |
+| `G-index` (`g-index.yml`) | The statements and indexes of a portal with the data of a large campus ([G-index](../g-index.md)) | Every night, by hand |
+| `Migration equivalence` (`migration-equivalence.yml`) | uPortal 6.0 reads back the data that 5.17 wrote ([migration equivalence](../migration-equivalence.md)), and an export keeps its data ([export and import](../export-import-round-trip.md)) | Every night, by hand |
+| `HTTP replay` (`replay.yml`) | Whether each answer to a recorded request is that of 5.17, or a registered new one ([HTTP replay](../http-replay.md)) | By hand |
+| `Docker images` (`docker-images.yml`) | The images build on amd64 and arm64, a user can sign in, and an import and an export work. A scan checks the base layers. A database loaded [from a dump](../faster-setup.md) is the same as a new one, and [several instances](../several-instances.md) start and stop under load. | Every night, by hand |
+| `Publish demo image` (`publish-demo-image.yml`) | The demo image builds and works on amd64 and arm64. Only the tag of a release sends it to Docker Hub ([the steps](publish-demo-image.md)). | The tag of a release, by hand |
+| `Workflow lint` (`workflow-lint.yml`) | zizmor and actionlint on the workflows, and the tests of `.github/scripts` | A change under `.github`, by hand |
 
-## Starting a slow workflow by hand
+Some branch names start more of them, see [Rules by branch name](#rules-by-branch-name). GitHub runs the
+nightly schedule, and offers a run by hand, only for a workflow file that is on the default branch.
 
-When your change needs a slow workflow before the landing (the agent guide's table of checks says
-which), start it on your branch with the REST API:
+The Playwright suite is written for uPortal 6.0. The Playwright job of `CI` needs a uPortal 6.0 as
+`uPortalVersion` to pass.
+
+`Integration` has these jobs. Those marked "(nightly)" run in the nightly set only.
+
+| Job | What it tests |
+| --- | --- |
+| Playwright: hsqldb | The whole suite with local login, then the specs for tenants and for mail |
+| Playwright: hsqldb, CAS | Sign-in through [CAS and Shibboleth](../authentication.md), also while CAS fails, and [sessions in Valkey](../redis-sessions.md) |
+| Playwright: *vendor* | The whole suite on PostgreSQL 18 and MariaDB 12.3, nightly on MySQL 9.7 too |
+| DB harness: *vendor* | A fresh database on each runtime database, and the API specs on it |
+| G-migrate: *source* to *target* | [The copy](../db-upgrade-harness.md#copy-migration-dbmigrate) of a 5.17 database into a 6.0 one |
+| SmartLDAP groups | Groups from an OpenLDAP server, nightly also with changes while the portal runs |
+| Cluster | [Two nodes](../cluster-tests.md), nightly with each seeded fault |
+| Query budgets | [The number of SQL statements](../query-budgets.md) of the main requests |
+| Directory and CAS, Grouper, Shibboleth, Sessions in Valkey and Redis (nightly) | The specs that need these servers |
+| Browsers, Load baseline (nightly) | [Firefox, WebKit, a phone, accessibility and screenshots](../browser-a11y-tests.md), and [response times](../load-tests.md) |
+
+## Which one your change needs
+
+| You change | Run |
+| --- | --- |
+| A spec or a helper in `tests/` | `npm run lint`, and the spec on your own portal |
+| An overlay, `overlays/build.gradle` or `buildSrc` | `CI`, then `Integration` |
+| `data/` | `Integration`, `Migration equivalence` and `HTTP replay`, because each compares the rows or pages of a new database |
+| uPortal's entities, SQL or Hibernate | `Integration`, `G-index` and `Migration equivalence` |
+| URLs, security, Spring or Tomcat | `HTTP replay` and `Integration` |
+| uPortal's caches, sessions or scheduled jobs | `Integration` with `nightly` |
+| `docker/`, `etc/docker`, or how Tomcat is installed | `Docker images` |
+| `.github/` | `.github/scripts/check-workflows.sh` |
+
+To start a workflow on your branch, use its "Run workflow" button on GitHub or `gh`:
 
 ```bash
-gh api -X POST repos/ChristianMurphy/uPortal-start/actions/workflows/integration.yml/dispatches \
-  -f ref=fix/my-topic
-# the others: g-index.yml, migration-equivalence.yml, replay.yml, docker-images.yml; add -f 'inputs[uportal-ref]=<ref>'
-# to build another uPortal than the branch of the same name
-gh api -X POST repos/ChristianMurphy/uPortal-start/actions/workflows/integration.yml/dispatches \
-  -f ref=fix/my-topic -f 'inputs[full]=true'   # the integration branch's set, not the workstream set
+gh workflow run integration.yml --ref my-branch
+gh workflow run integration.yml --ref my-branch -f nightly=true
+gh workflow run g-index.yml --ref my-branch -f uportal-ref=my-uportal-branch   # another uPortal
 ```
 
-The run builds the uPortal branch of the same name, else the integration branch, as a push run
-does. A newer push to the branch doesn't cancel a manual run.
+`CI`, `Integration`, `G-index` and `Migration equivalence` take `nightly`. The workflows that build
+uPortal also take `uportal-repository` and `uportal-ref`, a branch, a tag or a commit. `G-index`
+takes `scale`, and `HTTP replay` takes `record`, which makes a new recording.
 
-## Cancelled runs
+### On your own machine
 
-Each workflow has one concurrency group per branch and event. A newer push to a workstream branch
-or a staging branch cancels the older push run of that branch, whose tree is out of date (this
-reverses MOD-I500 for staging branches). A running run on the integration branch is never
-cancelled. A push doesn't cancel a manual or scheduled run, which has a group of its own. Each group has at most one running and one waiting
-run, and a newer waiting run replaces the older one. `branches.test.sh` checks the cancel rule
-and the group in every workflow.
-
-## Branch names
-
-`.github/scripts/branches.sh` holds the names, and the workflows and scripts ask it which kind a
-branch is. uPortal has the same file. Its table test, `branches.test.sh`, also checks the push
-triggers of the workflows against it.
-
-| Kind | Name | Name before 2026-11-10 |
-| --- | --- | --- |
-| Integration | `feat/uportal-6` | `ccr-43ba0785-hzlrj5` |
-| Staging | `staging/landing-<n>` | `ccr-43ba0785-hzlrj5-landing-<n>` |
-| Topic (workstream) | `<type>/<topic>`, with `<type>` one of `feat`, `fix`, `ci`, `docs`, `test`, `build`, `refactor`, `chore` and `perf` | `ccr-43ba0785-hzlrj5-<topic>` |
-
-`feat/uportal-6` alone is the integration branch, so `feat/uportal-6-x` is a topic branch. A
-branch such as `staging/other` or `style/x` doesn't start any run. The old names are accepted
-until the owner deletes those branches.
-
-## Staging branches and the staging check
-
-The coordinator pushes a landing to `staging/landing-<n>` in uPortal and then in
-uPortal-start, before it reaches the integration branch. The runs there build the uPortal branch
-of the same name and run the jobs of the integration branch.
-
-`CI`, `Integration`, `G-index`, `Migration equivalence` and `HTTP replay` start with the
-`Staging check` job, which runs `.github/scripts/staged.sh check`. On a push to the integration
-branch, a staging branch or a topic branch it looks for an earlier pass of the workflow's slow jobs
-on the same files. The slow jobs are the platform cells of `CI`, and in
-the other workflows the uPortal build and every job after it. When they passed, they are skipped,
-and the job's notice annotation gives the run that passed. On any other branch or event the job
-doesn't look anything up.
-
-The last job of such a run, `Record the pass for this tree`, uploads the marker that the check
-looks for. It runs when every slow job passed. The marker is an artifact named
-`staged-<workflow>-<key>`, kept for 30 days. The key is the SHA-256 of `git ls-tree -r` of the
-commit, without the Markdown files under `docs/developer/modernization` and
-`.claude/modernization`. In the workflows that build uPortal, the key also covers the uPortal
-commit that `choose-uportal.sh` chose, with the same files left out. A marker counts when a push
-run of the same workflow file uploaded it, in this repository, on the integration branch or a
-staging branch. A push to a topic branch also counts the markers of its own branch: a topic push
-runs the light set, and the light set already passed there for this tree. The integration and
-staging branches don't count a topic's marker, and one topic doesn't count another topic's.
-
-The slow jobs run when the lookup fails: GitHub doesn't answer, the files can't be listed, or
-no uPortal commit was chosen. The marker isn't written when the build job chose another uPortal
-commit than the check did, which happens when uPortal's branch moves between the two jobs.
-`.github/scripts/staged.test.sh` checks the key and the lookup with a table of examples. The
-design and its limits are in uPortal's `docs/developer/modernization/notes/ci-prelanding.md`.
-
-## Which uPortal a run tests
-
-The workflows that build uPortal from source (`Integration`, `G-index`, `Migration equivalence` and
-`HTTP replay`) run `.github/scripts/choose-uportal.sh`. It takes the `uportal-ref` of a manual run,
-else uPortal's branch with the name of this branch, else uPortal's integration branch
-(`feat/uportal-6`, or `ccr-43ba0785-hzlrj5` while uPortal has only that one), else `master`. It doesn't try shorter versions of the branch name. The job summary and a notice
-annotation give the repository, ref and commit that were chosen, and the last step of the
-`Build uPortal` job prints them again, so the last lines of its log show which uPortal ran. The
-checkout uses that commit. `.github/scripts/choose-uportal.test.sh` checks the order with a table of examples.
-
-## One build of each uPortal commit
-
-`Integration`, `G-index`, `Migration equivalence` and `HTTP replay` often build the same uPortal
-commit, minutes apart. Each `Build uPortal` job uploads its build as the artifact
-`uportal-m2-<commit>`, with the repository and commit written in `uportal-build.txt`.
-Before it builds, `.github/scripts/find-uportal-build.sh` looks for that artifact from an earlier
-push, manual or scheduled run of this repository (never a fork or a pull request). When it finds
-one, the job downloads it, checks the repository and commit in `uportal-build.txt` against the
-chosen ones and uploads that build again for its own jobs. It builds when anything is missing or
-doesn't match. A notice annotation and the last lines of the log say which run's build was
-reused. The workflows of one push start together, so `G-index`, `Migration equivalence` and
-`HTTP replay` also look for the `Build uPortal` job of `Integration`'s run for the same push. When
-that job is in progress, they wait for its artifact, asking every 20 seconds for at most 6 minutes,
-and build only when it doesn't come. `Integration` never waits. The build itself has no Gradle cache, and a branch's cache stores uPortal-start's own entry
-alone. `.github/scripts/find-uportal-build.test.sh` checks the choice with a table of examples,
-and the workflow lint job runs it.
-
-## The Gradle cache and the seed
-
-GitHub's cache is scoped to a branch: a push to a topic or staging branch restores its own
-branch's entries and the default branch's, never the integration branch's. Each new branch used to
-resolve every dependency from Maven Central again and save its own 1.2 GB Gradle home into the
-repository's 10 GB of cache. On 2026-12-05 two jobs failed before any test on a 429 from Maven
-Central.
-
-The `Playwright: postgres-18` job of `Integration` saves the integration branch's cache. When it
-passes on a push to the integration branch, it also resolves the JDBC driver of each vendor and
-uploads `~/.gradle/caches/modules-2` and `~/.gradle/wrapper/dists` as the artifact
-`gradle-home-seed`, kept for 5 days. Every Linux job that sets up Gradle then runs the local
-action `.github/actions/gradle-seed`. On a topic or staging branch it turns off the cache save of
-setup-gradle, and when the Gradle home is empty it downloads the newest seed that a passing push run of
-this repository uploaded on the integration branch. A staging branch reads the seed on Linux,
-and its Windows cell still downloads its dependencies from Maven Central. On the integration branch it does nothing.
-`.github/scripts/find-gradle-seed.sh` has the rules, and `find-gradle-seed.test.sh` checks them
-with a table of examples.
-
-## G-index on a workstream push
-
-A push to a workstream branch doesn't start G-index now, and a manual run on such a branch runs the
-full form. The rule below applies to a workstream push only. It stays in place for when such a push
-starts G-index again.
-
-The `Build uPortal` job of `g-index.yml` compares the branch with the integration branch in
-uPortal-start and, if uPortal has a branch of the same name, in uPortal. The paths that count are in
-`.github/scripts/gindex-changes.sh`: in uPortal-start `tests/db`, `data`, the G-index workflow and
-script, the Gradle tasks and build files that `gindex.sh` uses, and the settings of the portal and
-Tomcat; in uPortal SQL, Hibernate and JPA mappings and configuration, the DAOs, the RDBM stores,
-the aggregation of events, import and export, and the data source and cache contexts.
-
-The job summary and a notice annotation list the files that matched, or say
-`no matching changes, G-index skipped`, and the last step of that job prints a one-line report.
-Then the uPortal build and the G-index job are skipped. When the script can't fetch a branch or
-tell, G-index runs.
-
-When G-index runs on a workstream push, it runs the light form, `G-index: postgres-18 at 0.01,
-light`. It loads the same campus and audits the statements of the driver and the analytics jobs,
-but leaves out the whole Playwright suite and the seeded faults. It takes about 15 minutes instead
-of 39. It still finds a new sequential scan or a missing index on a foreign key in the statements
-it runs, 176 distinct statements in job 145691213341 against 379 with the suite. The statements
-that only the suite runs, and the seeded faults that test the audit itself, run on the staging
-branch, which runs G-index in full before every landing. A workstream push runs it in full when it
-changes G-index or its allowlist, the schema snapshots in `tests/db/snapshots`, or in uPortal a
-SQL file, a Hibernate mapping or configuration, `orm.xml`, a persistence context, or a Java file
-with `@Entity`, `@Table`, `@Index`, `@JoinTable`, `@CollectionTable` or `@NaturalId`
-(`FULL_START_PATHS`, `FULL_UPORTAL_PATHS` and `ENTITY_ANNOTATIONS` in `gindex-changes.sh`). `.github/scripts/gindex-changes.test.sh` checks the rule with a table of example
-pushes, and the workflow lint job runs it.
-
-## Workflow lint
-
-`Workflow lint` runs on a push that changes `.github`. Besides zizmor and actionlint, it runs
-`.github/scripts/check-workflows.sh tests`, which runs `check-uportal-downloads.py` on the
-workflows (MOD-I371) and every `*.test.sh` in `.github/scripts`. `check-uportal-downloads.py`
-fails when a job downloads the uPortal build under a name other than
-`needs.uportal.outputs.artifact`, or `steps.reuse.outputs.artifact` in the `uportal` job.
-
-`check-workflows.sh` finds the tests by name. A new test doesn't need a list entry. When a topic that
-changes `.github` is merged, `land-push.sh` runs `check-workflows.sh` with no argument. That form
-runs actionlint first and stops with a message when actionlint isn't installed. Workflow lint
-runs actionlint 1.7.12, so use that version locally.
-
-## Before you push: the slow jobs on your machine
-
-A topic push takes about two runner hours across the workflows, and the runners are shared by every
-agent and both repositories. Run the part your change touches first, and push when it passes.
-
-The portal on HSQLDB with the whole Playwright suite (what `Playwright: hsqldb` runs; JDK 21 in
-`JAVA_HOME`, which also runs Gradle, and Node 24):
+The slow jobs take hours of runner time. Run the part that your change touches first. This is the job
+`Playwright: hsqldb`, with a JDK 21 in `JAVA_HOME` and Node.js 24:
 
 ```bash
 cp gradle.properties.example gradle.properties   # set uPortalVersion to your uPortal build
 ./gradlew portalInit && ./gradlew tomcatStart
 until curl -s -f -o /dev/null http://localhost:8080/uPortal/; do sleep 2; done
-.github/scripts/wait-for-portlets.sh                 # until every portlet has registered
+.github/scripts/wait-for-portlets.sh             # until every portlet has registered
 npm ci && npx playwright install --with-deps chromium
-npx playwright test --config=tests/uportal-pw.config.ts tests/ux/smoke   # one folder first
-npx playwright test --config=tests/uportal-pw.config.ts                  # then the suite
+npx playwright test --config=tests/uportal-pw.config.ts tests/ux/smoke   # one folder, or leave it out
 ```
 
-To test a local uPortal build, run `./gradlew install` in uPortal and set `uPortalVersion` to its
-`-SNAPSHOT`. The database harness needs Docker, and starts each database from the pinned image in
-`tests/db/vendors`:
+For a local uPortal, run `./gradlew install` there and set `uPortalVersion` to its `-SNAPSHOT`. The
+database jobs need Docker, and start each database from the pinned image in `tests/db/vendors`:
 
 ```bash
 tests/db/harness.sh postgres-18                  # dataInit, snapshot, compare with the baseline
-tests/db/harness.sh --portal postgres-18         # and the API specs against Tomcat
+tests/db/harness.sh --portal postgres-18         # and the API specs
 tests/db/harness.sh --full-suite postgres-18     # and the whole Playwright suite
 ```
 
-Maven Central rate-limits shared addresses, and a cloud session can get a 429 on its first
-build. It doesn't come from your change: wait a few minutes and try again.
+## Failures
 
-## Time per phase
+Open the run's summary first. Most jobs write a table or a report there, and the scripts add an
+annotation with the cause. [Reading a failed CI job](ci-logs.md) has the lines to look for. The jobs
+upload their logs, the Playwright report and Tomcat's logs as artifacts.
 
-The database scripts print the time of each phase. `ci-logs.md` describes the lines.
+* **A test passed on its retry.** The run fails all the same. The test or the portal has a race. See
+  [Writing browser and API tests](../browser-tests.md).
+* **`429 Too Many Requests` from Maven Central.** It doesn't come from your change. Wait and start
+  the job again.
+* **`Staging check` or a skipped job.** See [Rules by branch name](#rules-by-branch-name).
+
+## The build of uPortal
+
+`Integration`, `G-index`, `Migration equivalence`, `HTTP replay` and `Docker images` build uPortal
+in their job `Build uPortal`. `.github/scripts/choose-uportal.sh` takes the `uportal-ref` of a
+manual run, else uPortal's branch with the name of this branch, and in the end `master`. The
+summary, a notice and the last lines of the job's log give the repository, the ref and the commit.
+
+The job uploads its build as the artifact `uportal-m2-<commit>`. Before it builds,
+`find-uportal-build.sh` looks for that artifact from an earlier push, manual or nightly run of this
+repository, never of a fork. The job checks the commit in `uportal-build.txt` and then skips the build.
+The other workflows of a push wait up to 6 minutes for the build of `Integration`.
+
+Each Gradle job runs `.github/scripts/central-mirror.sh` first. It installs an init script that makes
+Gradle ask Google's mirror of Maven Central, because Maven Central limits the requests of GitHub's
+runners. The build files and builds outside CI still use Maven Central. The repository variable
+`CENTRAL_MIRROR=off` turns the mirror off.
+
+## Adding a job
+
+Add it to `integration.yml` when it needs uPortal from source, and make it a nightly job when it
+takes long or needs another server. Copy a job that is close to yours, such as `grouper` for a
+nightly one with a server of its own. Then check these points:
+
+* The job has `timeout-minutes` and the least permissions that it works with.
+* Actions and container images are pinned by commit or digest, with the version in a comment. `checkout`
+  has `persist-credentials: false`.
+* It downloads uPortal by the name `needs.uportal.outputs.artifact`. `check-uportal-downloads.py` fails
+  on any other name, because the job could then test an old build.
+* The logic is in a script that also runs on a developer's machine. The workflow only calls it.
+* It waits for the portal with `wait-for-portlets.sh` before the first test.
+* It uploads its logs with `if: always()`, and prints `tomcat-log-summary.sh` when it fails.
+* The script prints the time of each of its phases, as [ci-logs](ci-logs.md#time-per-phase) describes.
+* A step that must fail, such as one with a seeded fault, checks the reason too. A crash must not
+  pass for the expected failure.
+
+A script in `.github/scripts` gets a test `<name>.test.sh` beside it. `check-workflows.sh` finds the
+tests by their names. Without an argument it also runs actionlint. Install the version that
+`workflow-lint.yml` pins, because another version can have other findings.
+
+## Rules by branch name
+
+The rules in this section apply to the branches of this repository on which uPortal 6.0 is prepared.
+Pull requests, `master` and forks with other branch names don't need them. `.github/scripts/branches.sh`
+has the names, and uPortal has a copy of the file.
+
+| Kind | Name | What a push starts |
+| --- | --- | --- |
+| Integration branch | `feat/uportal-6`, where changes come together before they go to `master` | Every workflow but `DB upgrade harness` |
+| Staging branch | `staging/landing-<n>`, where a set of changes is tested before it goes to the integration branch | The same |
+| Topic branch | `<type>/<topic>` with a type such as `feat`, `fix`, `docs` or `test` | `CI` on Linux only, and `Workflow lint` |
+
+`Docker images` and `Publish demo image` start on a push only when it changes a file that their images
+are built with (`paths` in the workflow). A push doesn't start the jobs of `Docker images` for dumps and
+for several instances. `CI` doesn't run its Playwright job on these branches, because `Integration` runs the
+suite with uPortal from source. `branches.sh` also accepts an older set of names.
+
+### Sets
+
+Each run of `Integration` and `Migration equivalence` has one of these sets:
+
+| Set | When | `Integration` | `Migration equivalence` |
+| --- | --- | --- | --- |
+| push | Pushes, and manual runs on other branches | All jobs that aren't nightly, with six pairs of databases to copy | Three copies |
+| workstream | A manual run on a topic branch | The same jobs, with PostgreSQL 18 as the only database server and one pair | One copy |
+| nightly | The schedule, or `nightly` | All jobs, with 36 pairs | A copy from and into every vendor |
+
+`full=true` gives a manual run of `Integration` on a topic branch the push set.
+
+### Which uPortal
+
+When uPortal doesn't have a branch of the same name, `choose-uportal.sh` takes uPortal's
+integration branch before `master`.
+
+### Staging check
+
+The first job of `CI`, `Integration`, `G-index`, `Migration equivalence` and `HTTP replay` runs
+`staged.sh check`. It looks for a run in which the slow jobs of the workflow passed for the same
+files and the same uPortal commit, and skips them if there is one. The last job,
+`Record the pass for this tree`, uploads the marker for that, an artifact `staged-<workflow>-<key>`,
+for 30 days. The key is a hash of all files but some Markdown notes. A marker from the integration
+branch or a staging branch counts for every branch, and one from a topic branch for that branch
+only. When the lookup fails, the jobs run. A new job of the push set has to be in `needs` of
+`staged-mark`, or the marker says nothing about it.
+
+### Cancelled runs
+
+When a topic branch, a staging branch or a pull request gets a newer push, the run of the older one
+stops. Manual and nightly runs go on, and so do the runs on the integration branch. GitHub keeps one
+waiting run for each group, though, and a newer one replaces it. A push to the integration branch can
+stay without a run of its own for that reason.
+
+### Gradle's cache
+
+A branch can't read the GitHub cache of another branch. The job `Playwright: postgres-18` uploads
+its Gradle home on the integration branch as the artifact `gradle-home-seed` for 5 days. On topic
+and staging branches, the action `.github/actions/gradle-seed` downloads it on Linux, and the job
+doesn't save a cache of its own.
+
+### G-index on a topic branch
+
+A push there doesn't start `G-index`. `gindex-changes.sh` has the rule for the case that somebody
+adds topic branches to its trigger. The workflow then runs only for changes to persistence, SQL or
+data, and mostly in a light form without the Playwright suite and the seeded faults, in about 15
+minutes instead of 39.
+
+`branches.test.sh`, `staged.test.sh`, `choose-uportal.test.sh`, `find-gradle-seed.test.sh` and
+`gindex-changes.test.sh` check these rules with tables of examples. `branches.test.sh` also compares the
+triggers and the cancel rule of every workflow with `branches.sh`.
