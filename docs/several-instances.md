@@ -155,17 +155,23 @@ allows their connections:
 > `max_connections` ≥ (most instances + the extra one of an update) × (connections of one instance at its
 > peak) × 1.5
 
-| Measured on PostgreSQL 18 | Connections at most |
+**These numbers are from before a change that lowers them.** A page of uPortal 6.0 now gives its
+connection back between reads, and the measurements here weren't repeated with it.
+`docs/connection-budget.md` has newer ones for one instance. Measure your own peak.
+
+| Measured on PostgreSQL 18, before that change | Connections at most |
 | --- | ---: |
 | 1 instance, nobody uses it | about 25 |
 | 1 instance, 12 people | 26 and 48 |
 | 3 instances, the same 12 people | 64 and 82 |
 | 1 instance, 16 people without a pause between pages (`docs/connection-budget.md`) | 127 |
 
-* More instances need more connections for the same people, 17 to 19 for each one here.
+* More instances need more connections for the same people. Before that change it was 17 to 19 for each
+  one.
 * With the default pools, one instance may open over 300. Set a limit that the database allows for all
   instances, such as `tomcat.jdbc.pool.PortalDb.maxActive=60` in
-  `global.properties`. 60 was enough for the 16 people above, and 50 wasn't.
+  `global.properties`. Before that change, 60 was enough for the 16 people
+  above, and 50 wasn't.
 * With 6 instances at 60 connections and one more for updates, `PortalDb` alone can take 420. A pooler
   such as PgBouncer helps from there on. It wasn't tested.
 * Let the autoscaler stop at the number that the database allows. Beyond that, another instance makes
