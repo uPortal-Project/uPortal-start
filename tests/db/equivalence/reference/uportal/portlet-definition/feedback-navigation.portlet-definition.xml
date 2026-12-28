@@ -58,6 +58,6 @@
   <portlet-preference>
     <name>content</name>
     <readOnly>false</readOnly>
-    <value>\n        \n            &lt;link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons"&gt;\n\n            &lt;div style="float:right"&gt;&lt;a href="/uPortal/p/feedback"&gt;Your feedback is important to us!&lt;/a&gt; &lt;i aria-hidden="true" class="material-icons" style="font-size:15px" alt="Feedback icon"&gt;feedback&lt;/i&gt;&lt;/div&gt;\n        \n        </value>
+    <value>\n        \n            &lt;div style="float:right"&gt;&lt;a href="/uPortal/p/feedback"&gt;Your feedback is important to us!&lt;/a&gt; &lt;i aria-hidden="true" class="fa fa-commenting"&gt;&lt;/i&gt;&lt;/div&gt;\n        \n        </value>
   </portlet-preference>
 </portlet-definition>
