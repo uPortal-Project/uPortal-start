@@ -3,10 +3,9 @@ on:
   push:
     branches:
       - master
-      # Prototype only (MOD-I74): run CI on the modernization
-      # integration branches. Drop this line before upstreaming.
+      # The branches on which 6.0 is developed (MOD-I74). Once 6.0 is on master, only master is needed.
       # The names are in .github/scripts/branches.sh, and its table test checks this list.
-      # 'ccr-*' is the scheme from before 2026-11-10. Drop it when those branches are deleted.
+      # 'ccr-*' is the older scheme. Drop it when those branches are deleted.
       - 'ccr-*'
       - 'feat/**'
       - 'fix/**'
@@ -28,10 +27,10 @@ permissions:
   contents: read
 concurrency:
   # One group per workflow, branch and event, so that a push never cancels a manual or scheduled
-  # run. Prototype only (MOD-D30): a newer push to a topic branch (<type>/<topic>) or to a staging
-  # branch (staging/landing-<n>) cancels the older run of that branch, whose tree is out of date
-  # (this reverses MOD-I500 for staging). A running run on the integration branch is never
-  # cancelled; GitHub still replaces an older waiting run of the same group with a newer one.
+  # run. A newer push to a topic branch (<type>/<topic>) or to a staging branch
+  # (staging/landing-<n>) cancels the older run of that branch, whose tree is out of date. A
+  # running run on the integration branch is never cancelled; GitHub still replaces an older
+  # waiting run of the same group with a newer one.
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_name != 'feat/uportal-6' && github.ref_name != 'ccr-43ba0785-hzlrj5' && (startsWith(github.ref_name, 'ccr-43ba0785-hzlrj5-') || contains(github.ref_name, '/'))) }}
 jobs:
@@ -67,7 +66,7 @@ jobs:
         uses: docker://rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 # 1.7.12
         with:
           args: -color
-      # The script finds the tests by name (check-uportal-downloads.py and every *.test.sh), and a
-      # landing runs the same script, so the two can't run different lists.
+      # The script finds the tests by name (check-uportal-downloads.py and every *.test.sh).
+      # Run it locally for the same checks.
       - name: Test the scripts
         run: .github/scripts/check-workflows.sh tests

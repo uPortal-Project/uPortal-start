@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Prints the lines of Tomcat's logs that say which web applications deployed and why one did not
 # start, into the job log and the job summary. A failed job then shows them without anyone
-# downloading its artifact, which agents behind a proxy can't do. Always exits 0, so it never
-# hides the step that failed.
+# downloading its artifact, which some proxies don't allow. Always exits 0, so it never hides the
+# step that failed.
 #
 # Usage: tomcat-log-summary.sh [log directory]    default: .gradle/tomcat/logs
 set -uo pipefail

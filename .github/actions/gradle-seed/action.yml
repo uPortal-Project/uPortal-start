@@ -1,6 +1,6 @@
 name: Gradle seed
 description: >-
-  Prototype only. Runs after setup-gradle in a Linux job. On a topic or staging branch, the job
+  Runs after setup-gradle in a Linux job. On a topic or staging branch (branches.sh), the job
   never saves the Gradle cache (only the integration branch writes the cache that others read), and
   a job whose Gradle home is empty downloads the integration branch's newest Gradle home seed
   instead of resolving every dependency again. The job needs actions: read.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Which uPortal does this uPortal-start run build and test? (Prototype only: MOD-D30, MOD-I307.)
+# Which uPortal does this uPortal-start run build and test? (MOD-D30, MOD-I307)
 #
 # In order:
 #   1. the ref given to a manual run (the uportal-ref input), in the repository given (the
@@ -8,9 +8,9 @@
 #   3. uPortal's integration branch: the first name in branches.sh that uPortal has, so
 #      feat/uportal-6, or ccr-43ba0785-hzlrj5 while uPortal has only that one;
 #   4. master.
-# No prefix of the branch name is tried in between. Dropping one "-suffix" at a time made
-# ccr-x-topic-r3 test the older ccr-x-topic when uPortal had no ccr-x-topic-r3, and the whole run
-# tested a uPortal from before the change it was meant to check.
+# No prefix of the branch name is tried in between. Dropping one "-suffix" at a time would make
+# fix/x-r3 test an older fix/x when uPortal has no fix/x-r3, and the whole run would test a uPortal
+# from before the change it is meant to check.
 #
 # The repository, ref and commit that were chosen go to the job summary, to a notice annotation and
 # to $GITHUB_OUTPUT as repository, ref, sha and description (one line, for the last step of the job). The workflows check out the sha, so the commit
@@ -108,8 +108,8 @@ fi
     echo "- Why: $reason"
 } > "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
 description="$repository $ref at ${sha:-an unresolved commit}: $reason"
-# A notice annotation: agents can't read job summaries, but the check run's annotations come back
-# through the API
+# A notice annotation: the API doesn't return job summaries, but it does return the check run's
+# annotations
 echo "::notice title=uPortal under test::$description"
 {
     echo "repository=$repository"

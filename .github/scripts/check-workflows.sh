@@ -5,7 +5,7 @@
 # Usage: check-workflows.sh          actionlint and the script tests
 #        check-workflows.sh tests    the script tests only
 # The second form is what Workflow lint runs, since it runs actionlint from a pinned image first.
-# A landing runs the first form when it changes .github/. Either form works from any directory in
+# Run the first form before you push a change to .github/. Either form works from any directory in
 # the repository. The tests are found by name, so a new *.test.sh runs here and in Workflow lint
 # without being listed anywhere.
 # Exit status: 0 when every check passes, 1 when one fails, 2 when actionlint isn't installed or

@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 #
-# Seeds a job's Gradle home from the integration branch (prototype only). GitHub's cache is scoped
-# to a branch: a push to a topic or staging branch restores only its own branch's entries and the
-# default branch's, never the integration branch's. So the first push of each new branch resolved
-# every dependency from Maven Central again (about 1.2 GB of Gradle home), and each branch saved
-# its own 1.2 GB entry into the repository's 10 GB of cache, which pushes out the others.
+# Seeds a job's Gradle home from the integration branch (branches.sh). GitHub's cache is scoped to
+# a branch: a push to a topic or staging branch restores only its own branch's entries and the
+# default branch's, never the integration branch's. Without a seed, the first push of each new
+# branch resolves every dependency from Maven Central again (about 1.2 GB of Gradle home), and each
+# branch saves its own 1.2 GB entry into the repository's 10 GB of cache, which pushes out the
+# others.
 #
 # The cache-writing job of Integration uploads its Gradle module cache and wrapper as the artifact
 # gradle-home-seed when it passes on the integration branch. On a topic or staging branch this

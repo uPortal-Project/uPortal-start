@@ -1,6 +1,6 @@
 name: HTTP replay
 #
-# HTTP differential replay and security matrix (MOD-D29 items 2 and 8; docs/http-replay.md).
+# HTTP differential replay and security matrix (MOD-D29; docs/http-replay.md).
 #
 # replay (every push to the integration branch or a staging branch, and a manual run): builds
 #   uPortal from source the way integration.yml does, starts the portal on HSQLDB with the
@@ -21,11 +21,11 @@ name: HTTP replay
 on:
   push:
     branches:
-      # Prototype only (MOD-I74): the integration branch and the staging branches. A topic
-      # branch (<type>/<topic>) runs this workflow only when started by hand; the staging
-      # branch of a landing is its proof. Drop this trigger before upstreaming.
+      # The integration branch and the staging branches of the 6.0 work (MOD-I74). A topic
+      # branch (<type>/<topic>) runs this workflow only when started by hand, because its
+      # staging branch runs it too. Once 6.0 is on master, this trigger can go.
       # The names are in .github/scripts/branches.sh, and its table test checks this list.
-      # The ccr-43ba0785-hzlrj5 names are the scheme from before 2026-11-10.
+      # The ccr-43ba0785-hzlrj5 names are the older scheme.
       - 'feat/uportal-6'
       - 'staging/landing-*'
       - 'ccr-43ba0785-hzlrj5'
@@ -58,32 +58,32 @@ permissions:
   contents: read
   actions: read # to find the integration branch's Gradle home seed (.github/actions/gradle-seed)
 env:
-  # Prototype only (MOD-D53): our branches may save a Gradle cache. setup-gradle writes the cache
-  # only on the default branch by default, and none of our work branches is that one, so no job
-  # ever saved or restored a cache. Pull requests keep the action's default. On a topic or staging
-  # branch, the seed step (.github/actions/gradle-seed) then turns saving off again and gives the
-  # job the integration branch's Gradle home, so the integration branch alone writes the cache.
-  # A workflow's env can't run branches.sh. So one of our branches is a name with a slash
+  # The branches named in branches.sh may save a Gradle cache (MOD-D53). By default, setup-gradle
+  # writes the cache only on the default branch, so without this no job on them would save or
+  # restore one. Pull requests keep the action's default. On a topic or staging branch, the seed
+  # step (.github/actions/gradle-seed) then turns saving off again and gives the job the
+  # integration branch's Gradle home, so the integration branch alone writes the cache.
+  # A workflow's env can't run branches.sh. So this looks for a name with a slash
   # (fix/<topic>, feat/uportal-6, staging/landing-<n>) or the older ccr-*. The ref name of a
   # pull request has a slash too (<number>/merge).
   GRADLE_CACHE_READ_ONLY: ${{ github.event.repository.default_branch != github.ref_name && !startsWith(github.ref_name, 'ccr-') && (github.event_name == 'pull_request' || !contains(github.ref_name, '/')) }}
-  # Prototype only (MOD-D53): the first job of a key to finish saves its Gradle cache, and an entry
-  # is never replaced. So one job per runner OS and set of build files saves it, the one whose
-  # Gradle work is the broadest, and the other jobs of the key only read (this variable). On the
-  # default branch and in pull requests every job keeps the action's default.
+  # The first job of a key to finish saves its Gradle cache, and an entry is never replaced
+  # (MOD-D53). So one job per runner OS and set of build files saves it, the one whose Gradle work
+  # is the broadest, and the other jobs of the key only read (this variable). On the default branch
+  # and in pull requests every job keeps the action's default.
   GRADLE_CACHE_READ_ONLY_SHARED: ${{ github.event.repository.default_branch != github.ref_name }}
 concurrency:
   # One group per workflow, branch and event, so that a push never cancels a manual or scheduled
-  # run. Prototype only (MOD-D30): a newer push to a topic branch (<type>/<topic>) or to a staging
-  # branch (staging/landing-<n>) cancels the older run of that branch, whose tree is out of date
-  # (this reverses MOD-I500 for staging). A running run on the integration branch is never
-  # cancelled; GitHub still replaces an older waiting run of the same group with a newer one.
+  # run. A newer push to a topic branch (<type>/<topic>) or to a staging branch
+  # (staging/landing-<n>) cancels the older run of that branch, whose tree is out of date. A
+  # running run on the integration branch is never cancelled; GitHub still replaces an older
+  # waiting run of the same group with a newer one.
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: ${{ github.event_name == 'push' && github.ref_name != 'feat/uportal-6' && github.ref_name != 'ccr-43ba0785-hzlrj5' && (startsWith(github.ref_name, 'ccr-43ba0785-hzlrj5-') || contains(github.ref_name, '/')) }}
 
 jobs:
-  # Prototype only: on the integration branch, a staging branch (staging/landing-<n>) and a
-  # topic branch, asks whether the slow jobs of this workflow already passed
+  # On the integration branch, a staging branch (staging/landing-<n>) and a topic branch, as
+  # branches.sh names them, asks whether the slow jobs of this workflow already passed
   # for this tree and the uPortal commit it builds (.github/scripts/staged.sh). They are skipped
   # when they did, and the notice of this job gives the run that passed.
   staged:
@@ -156,7 +156,7 @@ jobs:
   uportal:
     name: "Build uPortal"
     needs: staged
-    # Not a record run: those use the record job. Whether a push to a workstream branch changes the
+    # Not a record run: those use the record job. Whether a push to a topic branch changes the
     # replay is decided by the first steps below, not by a job the build waits for (MOD-I303).
     if: ${{ needs.staged.outputs.skip != 'true' && !((github.event_name == 'workflow_dispatch' && inputs.record == true) || (github.event_name != 'workflow_dispatch' && (contains(github.event.head_commit.message, '[replay-record commit]') || contains(github.event.head_commit.message, '[replay-record]')))) }}
     runs-on: ubuntu-latest
@@ -172,7 +172,7 @@ jobs:
       sha: ${{ steps.source.outputs.sha }}
       replay: ${{ steps.mode.outputs.replay }}
     steps:
-      # Prototype only (MOD-D30): on a workstream branch (<type>/<topic>) the replay
+      # On a topic branch (<type>/<topic>, MOD-D30) the replay
       # runs only when the push changes the replay itself; the integration branch and a staging
       # branch (staging/landing-<n>) replay on every push. A new branch (no previous
       # commit to compare with) replays. The checkout also brings the script that chooses the
@@ -296,7 +296,7 @@ jobs:
           # earlier builds reused (MOD-I342) a build is rare (MOD-I348)
           cache-disabled: true
       # Google's mirror of Maven Central in front of Maven Central, for every Gradle build of the
-      # job (prototype only); the repository variable CENTRAL_MIRROR=off turns it off
+      # job; the repository variable CENTRAL_MIRROR=off turns it off
       - name: Use the Maven Central mirror
         shell: bash
         env:
@@ -333,8 +333,8 @@ jobs:
           path: ~/.m2/repository/org/jasig/portal/
           if-no-files-found: error
           retention-days: 3
-      # The last lines of the job's log say which uPortal was built, because agents can't read the
-      # job summary (MOD-I307)
+      # The last lines of the job's log say which uPortal was built, because the API doesn't return
+      # job summaries (MOD-I307)
       - name: Say which uPortal was built
         if: ${{ !cancelled() }}
         env:
@@ -396,7 +396,7 @@ jobs:
           cache-provider: basic
           cache-read-only: ${{ env.GRADLE_CACHE_READ_ONLY_SHARED }}
       # Google's mirror of Maven Central in front of Maven Central, for every Gradle build of the
-      # job (prototype only); the repository variable CENTRAL_MIRROR=off turns it off
+      # job; the repository variable CENTRAL_MIRROR=off turns it off
       - name: Use the Maven Central mirror
         shell: bash
         env:
@@ -433,10 +433,10 @@ jobs:
         if: always()
         run: ./gradlew tomcatStop
 
-  # Prototype only: a push run on the integration branch, a staging branch or a topic branch
-  # records that the slow jobs passed for this tree. The marker is an artifact that staged.sh looks
-  # for, and a topic's marker counts for that topic branch alone. This job runs only when every job
-  # it needs passed.
+  # A push run on the integration branch, a staging branch or a topic branch (branches.sh) records
+  # that the slow jobs passed for this tree. The marker is an artifact that staged.sh looks for,
+  # and a topic's marker counts for that topic branch alone. This job runs only when every job it
+  # needs passed.
   staged-mark:
     name: Record the pass for this tree
     needs: [staged, uportal, replay]
@@ -524,7 +524,7 @@ jobs:
           cache-provider: basic
           cache-read-only: true
       # Google's mirror of Maven Central in front of Maven Central, for every Gradle build of the
-      # job (prototype only); the repository variable CENTRAL_MIRROR=off turns it off
+      # job; the repository variable CENTRAL_MIRROR=off turns it off
       - name: Use the Maven Central mirror
         shell: bash
         env:

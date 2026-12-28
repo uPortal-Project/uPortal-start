@@ -172,7 +172,7 @@ else
     failures=$((failures + 1))
 fi
 
-# The names since 2026-11-10 (branches.sh). The rows above use the names from before, which count
+# The current names (branches.sh). The rows above use the older names, which count
 # until those branches are deleted.
 OLD=$INT
 INT=feat/uportal-6

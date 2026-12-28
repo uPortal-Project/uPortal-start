@@ -101,7 +101,7 @@ row "a repository with a slash too many"                    FAIL    "master,$INT
 row "none of the three branches exists"                     FAIL    "-master,$E2E" "$R3"
 row "the repository cannot be reached"                      FAIL    "master,$INT" "$R3" GITHUB_URL="file://$WORK/nowhere"
 
-# The names since 2026-11-10 (branches.sh). The rows above use the names from before, which count
+# The current names (branches.sh). The rows above use the older names, which count
 # until those branches are deleted.
 NEW=feat/uportal-6
 row "new names: a topic branch of the same name exists"     ci/semantic-proof "master,$INT,$NEW,ci/semantic-proof" ci/semantic-proof

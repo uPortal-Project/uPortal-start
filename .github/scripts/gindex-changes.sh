@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Does this run need G-index? (Prototype only: MOD-D30, MOD-D55, MOD-I306.)
+# Does this run need G-index? (MOD-D30, MOD-D55, MOD-I306)
 #
 # G-index loads a large database and runs the portal against it for about an hour, and it
 # measures the schema, the queries and the indexes. A push to a topic branch
@@ -8,8 +8,8 @@
 # This script says "run" for every other kind of run, and for a topic push only when the push
 # changes persistence, SQL, schema, data files or G-index itself:
 #
-#   - the integration branch, a staging branch (staging/landing-<n>, where a landing
-#     is tested before it is pushed), a manual run and the nightly run always run G-index;
+#   - the integration branch, a staging branch (staging/landing-<n>), a manual run and the nightly
+#     run always run G-index;
 #   - on a topic push, two lists of changed files are compared with the paths below. The first is
 #     uPortal-start's own (the topic branch against origin/<integration branch>); the second is
 #     the uPortal branch of the same name, if there is one, against uPortal's integration branch.
@@ -26,9 +26,8 @@
 # It writes run=true or run=false, full=true or full=false and a one-line report to
 # $GITHUB_OUTPUT (to standard output when
 # that is unset), and the files that matched, or "no matching changes, G-index skipped", to the job
-# summary, the log and a notice annotation. Agents can't read job summaries, but the annotations of
-# a job come back through the API, and the workflow prints the report again in the last step of the
-# job.
+# summary, the log and a notice annotation. The API doesn't return job summaries, but it does return
+# the annotations of a job, and the workflow prints the report again in the last step of the job.
 #
 # Rule of thumb for the paths: when unsure, include the path. A false "run" costs an hour of a
 # runner; a false "skip" is caught by the next push to the integration branch, which always runs.
@@ -38,8 +37,7 @@
 # the schema snapshots or the files that can define indexes in uPortal (FULL_START_PATHS,
 # FULL_UPORTAL_PATHS and ENTITY_ANNOTATIONS below). Otherwise it runs the light form: the driver, the analytics jobs and
 # the audit, about 15 minutes instead of 39. The staging branches, the integration branch, manual
-# and nightly runs, and a topic push the script is unsure about run it in full, and a staging
-# branch must pass the full run before a landing.
+# and nightly runs, and a topic push the script is unsure about run it in full.
 #
 # The table test is .github/scripts/gindex-changes.test.sh.
 set -uo pipefail

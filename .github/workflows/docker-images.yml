@@ -22,11 +22,11 @@ name: Docker images
 on:
   push:
     branches:
-      # Prototype only (MOD-I74): the integration branch and the staging branches. A topic
-      # branch (<type>/<topic>) runs this workflow only when started by hand; the staging
-      # branch of a landing is its proof. Drop this trigger before upstreaming.
+      # The integration branch and the staging branches of the 6.0 work (MOD-I74). A topic
+      # branch (<type>/<topic>) runs this workflow only when started by hand, because its
+      # staging branch runs it too. Once 6.0 is on master, this trigger can go.
       # The names are in .github/scripts/branches.sh, and its table test checks this list.
-      # The ccr-43ba0785-hzlrj5 names are the scheme from before 2026-11-10.
+      # The ccr-43ba0785-hzlrj5 names are the older scheme.
       - 'feat/uportal-6'
       - 'staging/landing-*'
       - 'ccr-43ba0785-hzlrj5'
@@ -66,15 +66,15 @@ permissions:
   contents: read
   actions: read # to find the integration branch's Gradle home seed (.github/actions/gradle-seed)
 env:
-  # Prototype only (MOD-D53): only the default branch saves a Gradle cache here. On our branches
-  # the seed step gives the job the integration branch's Gradle home.
+  # Only the default branch saves a Gradle cache here (MOD-D53). On a topic or staging branch the
+  # seed step gives the job the integration branch's Gradle home.
   GRADLE_CACHE_READ_ONLY_SHARED: ${{ github.event.repository.default_branch != github.ref_name }}
 concurrency:
   # One group per workflow, branch and event, so that a push never cancels a manual or scheduled
-  # run. Prototype only (MOD-D30): a newer push to a topic branch (<type>/<topic>) or to a staging
-  # branch (staging/landing-<n>) cancels the older run of that branch, whose tree is out of date
-  # (this reverses MOD-I500 for staging). A running run on the integration branch is never
-  # cancelled; GitHub still replaces an older waiting run of the same group with a newer one.
+  # run. A newer push to a topic branch (<type>/<topic>) or to a staging branch
+  # (staging/landing-<n>) cancels the older run of that branch, whose tree is out of date. A
+  # running run on the integration branch is never cancelled; GitHub still replaces an older
+  # waiting run of the same group with a newer one.
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: ${{ github.event_name == 'push' && github.ref_name != 'feat/uportal-6' && github.ref_name != 'ccr-43ba0785-hzlrj5' && (startsWith(github.ref_name, 'ccr-43ba0785-hzlrj5-') || contains(github.ref_name, '/')) }}
 
@@ -188,7 +188,7 @@ jobs:
           # earlier builds reused (MOD-I342) a build is rare (MOD-I348)
           cache-disabled: true
       # Google's mirror of Maven Central in front of Maven Central, for every Gradle build of the
-      # job (prototype only); the repository variable CENTRAL_MIRROR=off turns it off
+      # job; the repository variable CENTRAL_MIRROR=off turns it off
       - name: Use the Maven Central mirror
         shell: bash
         env:
@@ -223,8 +223,8 @@ jobs:
           path: ~/.m2/repository/org/jasig/portal/
           if-no-files-found: error
           retention-days: 7
-      # The last lines of the job's log say which uPortal was built, because agents can't read the
-      # job summary (MOD-I307)
+      # The last lines of the job's log say which uPortal was built, because the API doesn't return
+      # job summaries (MOD-I307)
       - name: Say which uPortal was built
         if: ${{ !cancelled() }}
         env:
@@ -460,7 +460,7 @@ jobs:
           cache-provider: basic
           cache-read-only: ${{ env.GRADLE_CACHE_READ_ONLY_SHARED }}
       # Google's mirror of Maven Central in front of Maven Central, for every Gradle build of the
-      # job (prototype only); the repository variable CENTRAL_MIRROR=off turns it off
+      # job; the repository variable CENTRAL_MIRROR=off turns it off
       - name: Use the Maven Central mirror
         shell: bash
         env:

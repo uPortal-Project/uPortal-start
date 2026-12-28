@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Installs Playwright browsers and their system libraries, with a time limit for each try
-# (MOD-I444). `npx playwright install --with-deps` hung until the job's time limit in three
-# Integration jobs on 2026-11-10, while other jobs of the same runs installed in seconds. A try
-# that takes longer than TRY_SECONDS is stopped, with every process it started, and the install
-# runs again, at most TRIES times. Tests are never retried here: this is the install alone.
+# (MOD-I444). `npx playwright install --with-deps` sometimes hangs until the job's time limit,
+# while other jobs of the same run install in seconds. A try that takes longer than TRY_SECONDS is
+# stopped, with every process it started, and the install runs again, at most TRIES times. Tests
+# are never retried here: this is the install alone.
 #
 # The system packages have their own command, which sudo starts with the time limit inside it. With
-# --with-deps, Playwright calls sudo itself, and the limit can't stop the apt-get of another user:
-# on 2026-12-23 it held the lock of apt, so every later try failed.
+# --with-deps, Playwright calls sudo itself, and the limit can't stop the apt-get of another user.
+# That one then holds the lock of apt, so every later try fails.
 #
 #   .github/scripts/install-browsers.sh <browser>...
 #

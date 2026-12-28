@@ -169,8 +169,8 @@ row "the artifacts can't be listed"                          false true  push "$
 row "the repository can't be read"                           false true  push "$INTEGRATION" "11 101 42 $STAGING" "101=$PUSH" "fail-repository"
 row "the run can't be read"                                  false true  push "$INTEGRATION" "11 101 42 $STAGING" "101=$PUSH" "fail-run-101"
 
-# The names since 2026-11-10 (branches.sh). The rows above use the names from before, which count
-# until those branches are deleted, and a marker under either name counts for a push to either.
+# The current names (branches.sh). The rows above use the older names, which count too, and a marker
+# under either name counts for a push to either.
 NEW=feat/uportal-6
 NEW_STAGING=staging/landing-7
 row "new names: integration branch, no marker"               false true  push "$NEW" "" ""
@@ -206,7 +206,7 @@ row "staging branch, marker from a topic branch"              false true  push "
 row "old topic name, its own marker"                          true  false push "$INTEGRATION-topic" "11 101 42 $INTEGRATION-topic" "101=$PUSH"
 row "manual run on a topic branch"                            false false workflow_dispatch fix/topic "11 101 42 fix/topic" "101=$PUSH"
 
-# landing (land-push.sh) asks for the marker of every workflow and trusts the integration branch
+# "staged.sh landing" asks for the marker of every workflow and trusts the integration branch
 # and staging branches alone, never a topic. OWNER's uPortal is $WORK/uportal, reached through a
 # URL rewrite, with an integration branch. In an artifact line RUN stands for the run of that
 # workflow.

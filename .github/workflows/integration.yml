@@ -27,23 +27,22 @@ name: Integration
 # Every database runs as a throwaway container that the scripts start from the image (pinned by
 # digest) in tests/db/vendors/<vendor>.properties, or as uPortal-start's own HSQLDB server.
 #
-# Prototype only (MOD-D30): a push to a workstream branch (<type>/<topic>) doesn't start this
-# workflow; the staging branch of a landing is its proof. A manual run on a workstream branch runs
-# a light profile to spare the account's runners, unless its input `full` is ticked, which gives
-# the set of the integration branch: the uPortal build, Playwright on HSQLDB (local login, and the
-# auth specs with CAS), the harness and Playwright on PostgreSQL 18, the query budgets and one
-# cross-vendor G-migrate pair. A push to a staging branch (staging/landing-<n>,
-# where a landing is tested before it is pushed) and to the integration branch runs everything
-# above, and the schedule or nightly=true the nightly sets.
+# A push to a topic branch (<type>/<topic>) doesn't start this workflow (MOD-D30), because its
+# staging branch runs it. A manual run on a topic branch runs the smaller `workstream` set, to
+# leave runners free: the uPortal build, Playwright on HSQLDB (local login, and the auth specs
+# with CAS), the harness and Playwright on PostgreSQL 18, the SmartLDAP groups, the two-node
+# cluster, the query budgets and one cross-vendor G-migrate pair. With its input `full` ticked, it runs the set of the integration branch. A push
+# to a staging branch (staging/landing-<n>) or to the integration branch runs everything above,
+# and the schedule or nightly=true the nightly sets.
 #
 on:
   push:
     branches:
-      # Prototype only (MOD-I74): the integration branch and the staging branches. A topic
-      # branch (<type>/<topic>) runs this workflow only when started by hand; the staging
-      # branch of a landing is its proof. Drop this trigger before upstreaming.
+      # The integration branch and the staging branches of the 6.0 work (MOD-I74). A topic
+      # branch (<type>/<topic>) runs this workflow only when started by hand, because its
+      # staging branch runs it too. Once 6.0 is on master, this trigger can go.
       # The names are in .github/scripts/branches.sh, and its table test checks this list.
-      # The ccr-43ba0785-hzlrj5 names are the scheme from before 2026-11-10.
+      # The ccr-43ba0785-hzlrj5 names are the older scheme.
       - 'feat/uportal-6'
       - 'staging/landing-*'
       - 'ccr-43ba0785-hzlrj5'
@@ -74,32 +73,32 @@ permissions:
   contents: read
   actions: read # to find the integration branch's Gradle home seed (.github/actions/gradle-seed)
 env:
-  # Prototype only (MOD-D53): our branches may save a Gradle cache. setup-gradle writes the cache
-  # only on the default branch by default, and none of our work branches is that one, so no job
-  # ever saved or restored a cache. Pull requests keep the action's default. On a topic or staging
-  # branch, the seed step (.github/actions/gradle-seed) then turns saving off again and gives the
-  # job the integration branch's Gradle home, so the integration branch alone writes the cache.
-  # A workflow's env can't run branches.sh. So one of our branches is a name with a slash
+  # The branches named in branches.sh may save a Gradle cache (MOD-D53). By default, setup-gradle
+  # writes the cache only on the default branch, so without this no job on them would save or
+  # restore one. Pull requests keep the action's default. On a topic or staging branch, the seed
+  # step (.github/actions/gradle-seed) then turns saving off again and gives the job the
+  # integration branch's Gradle home, so the integration branch alone writes the cache.
+  # A workflow's env can't run branches.sh. So this looks for a name with a slash
   # (fix/<topic>, feat/uportal-6, staging/landing-<n>) or the older ccr-*. The ref name of a
   # pull request has a slash too (<number>/merge).
   GRADLE_CACHE_READ_ONLY: ${{ github.event.repository.default_branch != github.ref_name && !startsWith(github.ref_name, 'ccr-') && (github.event_name == 'pull_request' || !contains(github.ref_name, '/')) }}
-  # Prototype only (MOD-D53): the first job of a key to finish saves its Gradle cache, and an entry
-  # is never replaced. So one job per runner OS and set of build files saves it, the one whose
-  # Gradle work is the broadest, and the other jobs of the key only read (this variable). On the
-  # default branch and in pull requests every job keeps the action's default.
+  # The first job of a key to finish saves its Gradle cache, and an entry is never replaced
+  # (MOD-D53). So one job per runner OS and set of build files saves it, the one whose Gradle work
+  # is the broadest, and the other jobs of the key only read (this variable). On the default branch
+  # and in pull requests every job keeps the action's default.
   GRADLE_CACHE_READ_ONLY_SHARED: ${{ github.event.repository.default_branch != github.ref_name }}
 concurrency:
   # One group per workflow, branch and event, so that a push never cancels a manual or scheduled
-  # run. Prototype only (MOD-D30): a newer push to a topic branch (<type>/<topic>) or to a staging
-  # branch (staging/landing-<n>) cancels the older run of that branch, whose tree is out of date
-  # (this reverses MOD-I500 for staging). A running run on the integration branch is never
-  # cancelled; GitHub still replaces an older waiting run of the same group with a newer one.
+  # run. A newer push to a topic branch (<type>/<topic>) or to a staging branch
+  # (staging/landing-<n>) cancels the older run of that branch, whose tree is out of date. A
+  # running run on the integration branch is never cancelled; GitHub still replaces an older
+  # waiting run of the same group with a newer one.
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: ${{ github.event_name == 'push' && github.ref_name != 'feat/uportal-6' && github.ref_name != 'ccr-43ba0785-hzlrj5' && (startsWith(github.ref_name, 'ccr-43ba0785-hzlrj5-') || contains(github.ref_name, '/')) }}
 
 jobs:
-  # Prototype only: on the integration branch, a staging branch (staging/landing-<n>) and a
-  # topic branch, asks whether the slow jobs of this workflow already passed
+  # On the integration branch, a staging branch (staging/landing-<n>) and a topic branch, as
+  # branches.sh names them, asks whether the slow jobs of this workflow already passed
   # for this tree and the uPortal commit it builds (.github/scripts/staged.sh). They are skipped
   # when they did, and the notice of this job gives the run that passed.
   staged:
@@ -181,9 +180,9 @@ jobs:
             tests/db/migrate
             tests/db/vendors
           path: plan
-      # nightly: the schedule or a manual nightly run; workstream (prototype only, MOD-D30): a
-      # manual run on a <type>/<topic> branch, which a push no longer starts, unless `full` is
-      # ticked; push: everything else, such as a push to the integration or a staging branch
+      # nightly: the schedule or a manual nightly run; workstream (MOD-D30): a manual run on a
+      # <type>/<topic> branch, which a push doesn't start, unless `full` is ticked; push:
+      # everything else, such as a push to the integration or a staging branch
       - name: Choose the set
         id: set
         env:
@@ -284,7 +283,7 @@ jobs:
           # earlier builds reused (MOD-I342) a build is rare (MOD-I348)
           cache-disabled: true
       # Google's mirror of Maven Central in front of Maven Central, for every Gradle build of the
-      # job (prototype only); the repository variable CENTRAL_MIRROR=off turns it off
+      # job; the repository variable CENTRAL_MIRROR=off turns it off
       - name: Use the Maven Central mirror
         shell: bash
         env:
@@ -323,8 +322,8 @@ jobs:
           path: ~/.m2/repository/org/jasig/portal/
           if-no-files-found: error
           retention-days: 7
-      # The last lines of the job's log say which uPortal was built, because agents can't read the
-      # job summary (MOD-I307)
+      # The last lines of the job's log say which uPortal was built, because the API doesn't return
+      # job summaries (MOD-I307)
       - name: Say which uPortal was built
         if: ${{ !cancelled() }}
         env:
@@ -378,7 +377,7 @@ jobs:
           cache-provider: basic
           cache-read-only: ${{ env.GRADLE_CACHE_READ_ONLY_SHARED }}
       # Google's mirror of Maven Central in front of Maven Central, for every Gradle build of the
-      # job (prototype only); the repository variable CENTRAL_MIRROR=off turns it off
+      # job; the repository variable CENTRAL_MIRROR=off turns it off
       - name: Use the Maven Central mirror
         shell: bash
         env:
@@ -772,8 +771,8 @@ jobs:
 
   # The opt-in CAS mode (-PauthMode=cas, docs/authentication.md, MOD-Q3) on the uPortal build: the
   # auth and proxy ticket specs against the development CAS 8 container, then once more with CAS
-  # stopped, which must fail. Prototype only (MOD-D30): this is the one workflow that runs the CAS
-  # job, on workstream branches and the integration branch alike.
+  # stopped, which must fail. This is the one workflow that runs the CAS job, on topic branches and
+  # the integration branch alike (MOD-D30).
   playwright-cas:
     name: "Playwright: hsqldb, CAS"
     needs: uportal
@@ -816,7 +815,7 @@ jobs:
           cache-provider: basic
           cache-read-only: ${{ env.GRADLE_CACHE_READ_ONLY_SHARED }}
       # Google's mirror of Maven Central in front of Maven Central, for every Gradle build of the
-      # job (prototype only); the repository variable CENTRAL_MIRROR=off turns it off
+      # job; the repository variable CENTRAL_MIRROR=off turns it off
       - name: Use the Maven Central mirror
         shell: bash
         env:
@@ -1022,7 +1021,7 @@ jobs:
           cache-provider: basic
           cache-read-only: ${{ env.GRADLE_CACHE_READ_ONLY_SHARED }}
       # Google's mirror of Maven Central in front of Maven Central, for every Gradle build of the
-      # job (prototype only); the repository variable CENTRAL_MIRROR=off turns it off
+      # job; the repository variable CENTRAL_MIRROR=off turns it off
       - name: Use the Maven Central mirror
         shell: bash
         env:
@@ -1423,7 +1422,7 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      # Prototype only (MOD-D30): a push to a workstream branch runs PostgreSQL 18 only
+      # A topic branch runs PostgreSQL 18 only (MOD-D30)
       matrix:
         vendor: ${{ fromJSON(needs.uportal.outputs.set == 'workstream' && '["postgres-18"]' || '["hsqldb", "postgres-18", "mysql-9.7", "mariadb-12.3", "sqlserver-2025", "oracle-23"]') }}
     steps:
@@ -1460,7 +1459,7 @@ jobs:
           cache-provider: basic
           cache-read-only: ${{ env.GRADLE_CACHE_READ_ONLY_SHARED }}
       # Google's mirror of Maven Central in front of Maven Central, for every Gradle build of the
-      # job (prototype only); the repository variable CENTRAL_MIRROR=off turns it off
+      # job; the repository variable CENTRAL_MIRROR=off turns it off
       - name: Use the Maven Central mirror
         shell: bash
         env:
@@ -1495,7 +1494,7 @@ jobs:
             build/db-harness/
             .gradle/tomcat/logs/
 
-  # MOD-D16 item 3: the whole Playwright suite with uPortal and the bundled portlets on a real
+  # MOD-D16: the whole Playwright suite with uPortal and the bundled portlets on a real
   # database: PostgreSQL 18 and MariaDB 12.3 on every push, MySQL 9.7 nightly as well.
   playwright-database:
     name: "Playwright: ${{ matrix.vendor }}"
@@ -1504,7 +1503,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      # Prototype only (MOD-D30): a workstream branch runs PostgreSQL 18 only
+      # A topic branch runs PostgreSQL 18 only (MOD-D30)
       matrix:
         vendor: ${{ fromJSON(needs.uportal.outputs.set == 'workstream' && '["postgres-18"]' || needs.uportal.outputs.set == 'nightly' && '["postgres-18", "mariadb-12.3", "mysql-9.7"]' || '["postgres-18", "mariadb-12.3"]') }}
     steps:
@@ -1544,7 +1543,7 @@ jobs:
           # Read-only for the post step once a step of this job failed (see the job's last step)
           cache-read-only: ${{ env.GRADLE_CACHE_READ_ONLY == 'true' || env.GRADLE_CACHE_JOB_FAILED == 'true' || env.GRADLE_CACHE_SEEDED == 'true' }}
       # Google's mirror of Maven Central in front of Maven Central, for every Gradle build of the
-      # job (prototype only); the repository variable CENTRAL_MIRROR=off turns it off
+      # job; the repository variable CENTRAL_MIRROR=off turns it off
       - name: Use the Maven Central mirror
         shell: bash
         env:
@@ -1579,8 +1578,8 @@ jobs:
           path: |
             build/db-harness/
             .gradle/tomcat/logs/
-      # Prototype only: a passing PostgreSQL 18 job on the integration branch also uploads its
-      # Gradle home as the seed that topic and staging branches download (.github/actions/gradle-seed),
+      # On the integration branch, a passing PostgreSQL 18 job also uploads its Gradle home
+      # as the seed that topic and staging branches download (.github/actions/gradle-seed),
       # since GitHub's cache doesn't reach across branches. It first resolves the JDBC driver of each
       # vendor that the harness and G-migrate use, so that those jobs find them in the seed too.
       - name: Is this the integration branch
@@ -1621,11 +1620,11 @@ jobs:
           # jars and zips are compressed already
           compression-level: 0
           retention-days: 5
-      # Prototype only (MOD-D53): this job saves the branch's Gradle cache, and GitHub never
-      # replaces an entry. A failed job can leave a Gradle home without the distribution: job
-      # 128700895467 failed in the wrapper download and saved 484 bytes, which every later job of
-      # that key restored. The runner evaluates cache-read-only again for setup-gradle's post
-      # step, so a failed or cancelled job saves nothing and leaves the key to a later job.
+      # This job saves the branch's Gradle cache (MOD-D53), and GitHub never replaces an entry. A
+      # job that fails in the wrapper download leaves an almost empty Gradle home, which every
+      # later job of that key would restore. The runner evaluates cache-read-only again for
+      # setup-gradle's post step, so a failed or cancelled job saves nothing and leaves the key
+      # to a later job.
       - name: Keep a failed job's Gradle home out of the cache
         if: ${{ !success() }}
         run: echo "GRADLE_CACHE_JOB_FAILED=true" >> "$GITHUB_ENV"
@@ -1641,10 +1640,9 @@ jobs:
     strategy:
       fail-fast: false
       # The nightly set has 36 pairs, about 420 runner minutes. Run at most 6 at once, so that a
-      # nightly run leaves most of the account's runners to the pushes: on 2026-11-10 run
-      # 42823115932 queued all 36 and a push run's 6 pairs took 88 minutes instead of 24. A push or
-      # staging set has 6 pairs, so only the nightly set waits: about 70 minutes with free runners
-      # instead of 25; that run took 155.
+      # nightly run leaves most of the account's runners to the pushes. With all 36 queued at once,
+      # the 6 pairs of a push run took 88 minutes instead of 24. A push or staging set has 6 pairs,
+      # so only the nightly set waits: it takes about 70 minutes with free runners instead of 25.
       max-parallel: 6
       matrix: ${{ fromJSON(needs.uportal.outputs.migrate) }}
     steps:
@@ -1681,7 +1679,7 @@ jobs:
           cache-provider: basic
           cache-read-only: ${{ env.GRADLE_CACHE_READ_ONLY_SHARED }}
       # Google's mirror of Maven Central in front of Maven Central, for every Gradle build of the
-      # job (prototype only); the repository variable CENTRAL_MIRROR=off turns it off
+      # job; the repository variable CENTRAL_MIRROR=off turns it off
       - name: Use the Maven Central mirror
         shell: bash
         env:
@@ -1725,7 +1723,7 @@ jobs:
             build/db-migrate/
             .gradle/tomcat/logs/
 
-  # MOD-D29 item 9: two uPortal nodes on one PostgreSQL 18 database, with uPortal's default
+  # MOD-D29: two uPortal nodes on one PostgreSQL 18 database, with uPortal's default
   # cluster configuration (cache removals sent over JGroups, UP_MUTEX cluster locks). Checks cache
   # invalidation across the nodes, that clustered jobs run once, and lock failover when the node
   # holding a lock dies (tests/cluster/cluster.sh, docs/cluster-tests.md).
@@ -1771,7 +1769,7 @@ jobs:
         with:
           cache-provider: basic
       # Google's mirror of Maven Central in front of Maven Central, for every Gradle build of the
-      # job (prototype only); the repository variable CENTRAL_MIRROR=off turns it off
+      # job; the repository variable CENTRAL_MIRROR=off turns it off
       - name: Use the Maven Central mirror
         shell: bash
         env:
@@ -1873,7 +1871,7 @@ jobs:
         with:
           cache-provider: basic
       # Google's mirror of Maven Central in front of Maven Central, for every Gradle build of the
-      # job (prototype only); the repository variable CENTRAL_MIRROR=off turns it off
+      # job; the repository variable CENTRAL_MIRROR=off turns it off
       - name: Use the Maven Central mirror
         shell: bash
         env:
@@ -1949,9 +1947,8 @@ jobs:
   # p6spy in front of uPortal's JDBC driver in the deployed copy only (docs/query-budgets.md)
   query-budgets:
     name: "Query budgets: hsqldb"
-    # On every run of this workflow: a change to uPortal's dependencies raised the statement counts
-    # and reached the integration branch (run 42743207405). MOD-D60 kept it on topic pushes; since
-    # MOD-D64 a topic push doesn't start this workflow, and a manual run on a topic runs it.
+    # On every run of this workflow, a manual run on a topic branch included, because a change to
+    # uPortal's dependencies alone can raise the statement counts (MOD-D60).
     needs: [uportal]
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -1987,7 +1984,7 @@ jobs:
         with:
           cache-provider: basic
       # Google's mirror of Maven Central in front of Maven Central, for every Gradle build of the
-      # job (prototype only); the repository variable CENTRAL_MIRROR=off turns it off
+      # job; the repository variable CENTRAL_MIRROR=off turns it off
       - name: Use the Maven Central mirror
         shell: bash
         env:
@@ -2033,10 +2030,10 @@ jobs:
             build/query-budget/growth.txt
             build/query-budget/growth-*.log
 
-  # Prototype only: a push run on the integration branch, a staging branch or a topic branch
-  # records that the slow jobs passed for this tree. The marker is an artifact that staged.sh looks
-  # for, and a topic's marker counts for that topic branch alone. This job runs only when every job
-  # it needs passed.
+  # A push run on the integration branch, a staging branch or a topic branch (branches.sh) records
+  # that the slow jobs passed for this tree. The marker is an artifact that staged.sh looks for,
+  # and a topic's marker counts for that topic branch alone. This job runs only when every job it
+  # needs passed.
   staged-mark:
     name: Record the pass for this tree
     needs: [staged, uportal, playwright, smartldap, playwright-cas, harness, playwright-database, migrate, cluster, query-budgets]
@@ -2125,7 +2122,7 @@ jobs:
         with:
           cache-provider: basic
       # Google's mirror of Maven Central in front of Maven Central, for every Gradle build of the
-      # job (prototype only); the repository variable CENTRAL_MIRROR=off turns it off
+      # job; the repository variable CENTRAL_MIRROR=off turns it off
       - name: Use the Maven Central mirror
         shell: bash
         env:
