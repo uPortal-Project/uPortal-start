@@ -46,8 +46,8 @@ const writeJson = (path, value) => writeFileSync(path, `${JSON.stringify(value, 
 // The plan: what is requested, as whom, in which order
 // ---------------------------------------------------------------------------------------------
 
-// Suite requests that are not replayed on another portal: GET /api/updatePermission writes, and
-// the others name something by a generated id, which differs from machine to machine (see the
+// Suite requests that are not replayed on another portal: /api/updatePermission takes POST only in
+// 6.0, and the others name something by a generated id, which differs from machine to machine (see the
 // generated ids in lib.mjs): a typed principal key (14.admin), a group or category key
 // (local.22), a permission activity (/permissions/13/) or a portlet id (pP_portletId=97).
 const replayable = (path) =>
@@ -110,8 +110,8 @@ async function execute(items) {
         if (route.csrfHeader) {
             // Setup requests send the session's CSRF header, as the portal's own scripts do
             // (up.csrfHeaders()), from the last page this session loaded: another request here would
-            // change the UrlCanonicalizingFilter cookie the next requests see. 5.17 pages have no
-            // such meta tags and 5.17 exempts /api, so it gets "none".
+            // change the UrlCanonicalizingFilter cookie the next requests see. In a recording of
+            // 5.17 the header is "none".
             headers[csrfMeta.header ?? 'X-CSRF-TOKEN'] = csrfMeta.token ?? 'none';
         }
         const response = await session.send(item.method, url, { body: route.body, headers });

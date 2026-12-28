@@ -32,7 +32,7 @@ import {
  * confirmation. Saving sets the password and removes the token, so the link
  * then shows "Invalid password reset URL", which offers to send a new email.
  *
- * Known defects (uPortal 5.17), recorded as they are:
+ * Limits, recorded as they are:
  * - The two password inputs have no labels (their captions are table cells),
  *   so the tests find them by their name attributes.
  * - A confirmation that differs, or a blank password, gets only "Password was
@@ -43,14 +43,11 @@ import {
  * - The update-password flow, which asks for the current password, is not
  *   reachable: no portlet maps a flowId to it.
  *
- * Changed in uPortal 6.0: a failed token check logged the
- * account's real token and the submitted one at INFO, and the reset email
- * logged the link; neither logs a token now.
+ * The portal's log has no token, neither of a failed check nor of the email.
  *
- * Changed in uPortal 6.0: tokens expire. The link
- * works for org.apereo.portal.portlets.account.resetTokenLifetime (default
- * PT1H) after the time in the account's loginTokenIssued attribute. An older
- * link, or one whose token has no issue time (issued before uPortal 6.0),
+ * Tokens expire. The link works for
+ * org.apereo.portal.portlets.account.resetTokenLifetime (default PT1H) after
+ * the time in the account's loginTokenIssued attribute. An older link, or one whose token has no issue time (issued before uPortal 6.0),
  * shows "This password reset URL has expired". The tests here date the
  * imported token now, or two hours ago for an expired one.
  *

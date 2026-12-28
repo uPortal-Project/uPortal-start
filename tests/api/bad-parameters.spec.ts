@@ -5,8 +5,8 @@ import { loginViaApi } from "../ux/utils/ux-general-utils";
 /*
  * Since Tomcat 11, a request with a parameter that Tomcat can't read, or with
  * more parameters than maxParameterCount in etc/tomcat/conf/server.xml, is
- * refused. Before, the parameter was dropped. A person sees Tomcat's plain
- * page, which must not show an exception.
+ * refused with status 400. A person sees Tomcat's plain page, which must not
+ * show an exception.
  */
 
 const FORM = { "Content-Type": "application/x-www-form-urlencoded" };

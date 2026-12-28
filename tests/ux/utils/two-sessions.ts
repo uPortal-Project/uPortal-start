@@ -11,11 +11,10 @@ declare const process: { env: Record<string, string | undefined> };
 
 /*
  * Races between two requests of one user, on purpose (MOD-I439,
- * docs/browser-tests.md). Most product bugs that showed up only as a spec
- * passing on a retry were such races: layout saves that overlap, a logout
- * that overlaps a page load, a sign-in that overlaps a background request,
- * saves of the language and of a preference from two tabs. Each was found
- * when two Playwright workers happened to collide.
+ * docs/browser-tests.md): layout saves that overlap, a logout that overlaps a
+ * page load, a sign-in that overlaps a background request, saves of the
+ * language and of a preference from two tabs. Without this, a fault in one
+ * shows up only as a spec that passes on a retry.
  *
  * raceTwoSessions() runs a flow in two sessions of one user, repeated for a
  * number of rounds. Each round opens two browser contexts (two browsers of

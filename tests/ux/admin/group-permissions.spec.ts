@@ -49,8 +49,8 @@ async function principalOf(
 }
 
 /*
- * The permissions page of a group in Groups Administration. In uPortal 5 it is
- * always empty, because the portal looks for a person with the group's key.
+ * The permissions page of a group in Groups Administration lists what the group
+ * was given.
  *
  * Each test imports a group without members, so what it may do changes nothing
  * for the users of other specs.

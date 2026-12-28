@@ -47,20 +47,13 @@ import {
  * ignored, is gone from the component. The form shows the user name,
  * read-only, for password managers.
  *
- * Changed in uPortal 6.0 (MOD-D45):
- * - A new password needs the current password: "Please enter your current
- *   password" when it is missing, "Provided password does not match the
- *   current account password" when it is wrong. uPortal 5.17 asked only for
- *   the new password and its confirmation (enterPassword.jsp had a Current
- *   Password field, but no flow state used it).
- *
- * Fixed (uPortal, MOD-D45): a confirmation that differs from the password is
- * refused with "Passwords must match", by the form and by the API (see
- * self-edit-account-component.spec.ts). uPortal 5.17 saved the password
- * field: its script compared the fields only when the password input's
- * textLength was above 0, and inputs have no textLength; PersonFormValidator
- * never ran because Web Flow looks for a bean named after the model,
- * accountFormValidator, and the bean was only called personValidator.
+ * A new password needs (MOD-D45):
+ * - the current password: "Please enter your current password" when it is
+ *   missing, "Provided password does not match the current account password"
+ *   when it is wrong.
+ * - the same confirmation: another one is refused with "Passwords must
+ *   match", by the form and by the API (see
+ *   self-edit-account-component.spec.ts).
  *
  * The locators use roles and names only, so the same tests describe the
  * portlet and any replacement that keeps its behaviour.

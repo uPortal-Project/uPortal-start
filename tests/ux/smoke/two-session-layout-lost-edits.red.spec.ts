@@ -28,10 +28,9 @@ import {
  * (uportal-pw.config.ts), and two-session-layout.spec.ts checks what holds
  * today.
  *
- * It records 5.17 behaviour that 6.0 keeps on purpose: the last save wins.
- * Only the 500 on a rename of a lost tab is fixed
- * (two-session-tab-rename.spec.ts). This spec documents the behaviour; it
- * doesn't ask for a fix.
+ * It records behaviour that is kept on purpose: the last save wins. A rename
+ * of a lost tab answers 4xx (two-session-tab-rename.spec.ts). This spec
+ * documents the behaviour; it doesn't ask for a fix.
  *
  * Each test signs in as a user of its own (own-users.ts), whose only tab is
  * Welcome with Bookmarks, Calendar and My Drives.

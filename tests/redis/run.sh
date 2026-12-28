@@ -35,8 +35,8 @@ export REDIS_CONTROL_URL=http://127.0.0.1:6400/
 out=build/redis
 mkdir -p "$out"
 
-# The suite's specs that depend on what the session keeps. Snooper, Bookmarks, SQL Query and the
-# Attribute Swapper each had a fault with Redis.
+# The suite's specs that depend on what the session keeps. Those of Snooper, Bookmarks, SQL Query and
+# the Attribute Swapper check that these work with Redis.
 specs=(
     tests/api
     tests/ux/auth

@@ -13,10 +13,10 @@
             "path": "*",
             "field": "body",
             "detail": "^- +h3 \"Apache Tomcat/[0-9.]+\"$",
-            "reason": "Tomcat's own error pages no longer end in the Tomcat version: uPortal-start's server.xml puts an ErrorReportValve with showReport=\"false\" and showServerInfo=\"false\" on the Host (uPortal-start \"fix(tomcat): leave the report and version off tomcat's error pages\"). 5.17 showed \"Apache Tomcat/8.5.100\". The valve also drops the Type, Message and Description paragraphs, which the outline doesn't keep. Only the removal is intended; a version line that comes back fails the replay.",
+            "reason": "Tomcat's own error pages don't name the Tomcat version: uPortal-start's server.xml puts an ErrorReportValve with showReport=\"false\" and showServerInfo=\"false\" on the Host (uPortal-start \"fix(tomcat): leave the report and version off tomcat's error pages\"). The valve also drops the Type, Message and Description paragraphs, which the outline doesn't keep. Only the removal is intended; a version line that comes back fails the replay.",
             "log": "MOD-I250",
             "visible": true,
-            "upgrading": "Tomcat's error pages no longer show the Tomcat version"
+            "upgrading": "Tomcat's error pages show only the status"
         },
         {
             "id": "tomcat-error-page-no-vary",
@@ -28,7 +28,7 @@
             "reason": "A request the connector rejects (here a raw [ or ] in the query) gets Tomcat's own 400 page. Without the report and the version (uPortal-start \"fix(tomcat): leave the report and version off tomcat's error pages\") that page is 435 bytes, under the connector's compressionMinSize of 1024, so Tomcat neither compresses it nor sends Vary: accept-encoding. With the valve taken out of the deployed server.xml, the same request gets a 2143-byte page with Vary: accept-encoding. The status and the rest of the page are unchanged.",
             "log": "MOD-I250",
             "visible": false,
-            "upgrading": "Tomcat's error pages no longer show the Tomcat version"
+            "upgrading": "Tomcat's error pages show only the status"
         },
         {
             "id": "tomcat-9-json-charset",
@@ -156,7 +156,7 @@
             ],
             "status": 403,
             "field": "*",
-            "reason": "Unsafe requests under /api now need Spring Security's CSRF token. The probes send none, so each answers 403 with Tomcat's error page, whatever 5.17 answered: 200 for a removeFavorite of an unknown channel and 204 for an admin's DELETE of an unknown portlet definition (lost access, rule 2), 401 for guests, and 400, 404 or 500 for requests 5.17 refused later.",
+            "reason": "Unsafe requests under /api need Spring Security's CSRF token. The probes send none, so each answers 403 with Tomcat's error page, also where the request would succeed with the token (lost access, rule 2).",
             "log": "MOD-I130",
             "visible": true,
             "upgrading": "Unsafe requests to /api need the CSRF token"
@@ -176,7 +176,7 @@
             "method": "GET",
             "status": 404,
             "field": "*",
-            "reason": "/api/updatePermission changed permissions on a GET, which no CSRF check covers; it now accepts POST only. A GET answered 400 for missing parameters on 5.17 and answers 404 now, as other unmapped GETs under /api do.",
+            "reason": "/api/updatePermission accepts POST only. A GET answers 404, as other unmapped GETs under /api do.",
             "log": "MOD-I130",
             "visible": true,
             "upgrading": "Unsafe requests to /api need the CSRF token"
@@ -311,7 +311,7 @@
             "field": "location",
             "from": null,
             "to": "/uPortal/Login",
-            "reason": "The cookie check always returns to /Login. In 5.17 the session held the address, so a request that didn't come from /Login was redirected to no address at all.",
+            "reason": "The cookie check always returns to /Login, also for a request that didn't come from there.",
             "log": "uPortal \"fix(login): keep the address of a tab through the cookie check\"",
             "visible": true,
             "upgrading": "The cookie check of /Login keeps the address"
@@ -480,7 +480,7 @@
             "path": "/uPortal/api/*",
             "field": "body",
             "detail": "^\\$\\.[A-Za-z0-9_.\\[\\]]*\\.typeAndIdHash: \"(group|person)_[^\"]*\" -> \"(group|person)_([A-Za-z0-9]|_[0-9a-f]+_)*\"$",
-            "reason": "uPortal gives each principal its own permission key: JsonEntityBean.getTypeAndIdHash used to turn every character outside ASCII letters, digits and _ into \"__\", so \"pags.Café\" and \"pags.Cafè\", or \"a.b\" and \"a_b\", got the same key. It now writes each such character, _ included, as _<hex code point>_: \"group_pags__Authenticated__Users\" becomes \"group_pags_2e_Authenticated_20_Users\" and \"person_admin__lo\" becomes \"person_admin_2d_lo\". /api/entities.json, /api/entities/group/*.json and /api/permissions/principals.json return the field.",
+            "reason": "The permission key of a principal has a new form: JsonEntityBean.getTypeAndIdHash writes each character outside ASCII letters and digits, _ included, as _<hex code point>_. \"group_pags__Authenticated__Users\" becomes \"group_pags_2e_Authenticated_20_Users\" and \"person_admin__lo\" becomes \"person_admin_2d_lo\". /api/entities.json, /api/entities/group/*.json and /api/permissions/principals.json return the field.",
             "log": "MOD-I274",
             "visible": true,
             "upgrading": "Entity keys (typeAndIdHash) spell out every character"
@@ -510,7 +510,7 @@
             "path": "/uPortal/api/v5-0/people/*.*",
             "status": 404,
             "field": "*",
-            "reason": "As spring53-suffix-groups, for PeopleRESTControllerV50 (/api/v5-0/people/me and /{username}): me.json and admin.json answer 404. A dot in the user name is now part of it: 5.17 cut admin.smith at the dot and answered for admin; the replay has no admin.smith, so it answers 404.",
+            "reason": "As spring53-suffix-groups, for PeopleRESTControllerV50 (/api/v5-0/people/me and /{username}): me.json and admin.json answer 404. A dot in the user name is part of it. The replay has no user admin.smith, so that address answers 404.",
             "log": "MOD-D38",
             "visible": true,
             "upgrading": "URL suffixes under /api"
@@ -520,7 +520,7 @@
             "path": "/uPortal/media/skins/*",
             "field": "header:x-*",
             "from": null,
-            "reason": "Spring Security 5.8 writes X-Content-Type-Options, X-Frame-Options and X-XSS-Protection on these four small images too. On 5.17 every other /media answer in the recording already had them, and these did not. Headers are added, none removed.",
+            "reason": "Spring Security 5.8 writes X-Content-Type-Options, X-Frame-Options and X-XSS-Protection on every /media answer, these four small images included. Headers are added, none removed.",
             "log": "MOD-D38",
             "visible": false
         },
@@ -535,7 +535,7 @@
             "field": "header:cache-control",
             "from": null,
             "to": "private, max-age=1",
-            "reason": "Portlet resource responses now send the scope and max-age that the portlet asks for as Cache-Control. uPortal 5 wrote them under the header name CacheControl, which clients don't read, so these responses had a future Expires and no Cache-Control (uPortal \"fix(cache): send portlet resource caching headers as cache-control\"). The Calendar portlet's resources are private with an expiration time of 1 second. Expires and Last-Modified are unchanged.",
+            "reason": "Portlet resource responses send the scope and max-age that the portlet asks for as Cache-Control (uPortal \"fix(cache): send portlet resource caching headers as cache-control\"). The Calendar portlet's resources are private with an expiration time of 1 second. Expires and Last-Modified are unchanged.",
             "log": "MOD-I484",
             "visible": true,
             "upgrading": "Portlet resources send Cache-Control"
@@ -653,7 +653,7 @@
             "path": "/uPortal/api/swagger-*",
             "status": 404,
             "field": "*",
-            "reason": "uPortal 6.0 removes springfox, which is unmaintained and has no release for Spring 6. The Swagger UI page (served whatever SwaggerConfiguration.enabled says) and /api/swagger-resources answer Tomcat's 404 page. Nothing in uPortal or uPortal-start used them.",
+            "reason": "uPortal 6.0 removes springfox, which is unmaintained and has no release for Spring 6. The Swagger UI page and /api/swagger-resources answer Tomcat's 404 page. Nothing in uPortal or uPortal-start used them.",
             "log": "MOD-D61",
             "visible": true,
             "upgrading": "The Swagger UI is gone"
@@ -683,7 +683,7 @@
                 "length": 1344,
                 "sha": "cbdcdb0bd8d4a165"
             },
-            "reason": "The student has signed in, so uPortal has replaced the (MD5) hash of the password with a PBKDF2 hash (uPortal \"feat(security): hash passwords with PBKDF2 and upgrade them at sign-in\"). An export of the user has the stored hash. The salt and hash are masked as {salted-hash}. The checksum is the one of the 5.17 export with {pbkdf2-sha256-600000}{salted-hash} in the password element, so any other change of the export still fails.",
+            "reason": "The student has signed in, so uPortal has replaced the password hash of 5.17 with its own (uPortal \"feat(security): hash passwords with PBKDF2 and upgrade them at sign-in\"). An export of the user has the stored hash. The salt and hash are masked as {salted-hash}. The checksum is the one of the 5.17 export with {pbkdf2-sha256-600000}{salted-hash} in the password element, so any other change of the export still fails.",
             "log": "uPortal \"feat(security): hash passwords with PBKDF2 and upgrade them at sign-in\"",
             "visible": true,
             "upgrading": "New password hashes, and no jasypt"
@@ -700,7 +700,7 @@
                 "httponly": true
             },
             "to": null,
-            "reason": "Spring Security makes a CSRF token only when something reads it, as in its version 6 (uPortal \"refactor(security): load the CSRF token when something needs it\"). 5.17 made one for each request, and started a session to store it. The health check doesn't read the token, so a guest's request starts no session.",
+            "reason": "Spring Security makes a CSRF token only when something reads it, as in its version 6 (uPortal \"refactor(security): load the CSRF token when something needs it\"). The health check doesn't read the token, so a guest's request starts no session.",
             "log": "uPortal \"refactor(security): load the CSRF token when something needs it\"",
             "visible": true,
             "upgrading": "Spring Security uses the defaults of version 7"
@@ -1685,10 +1685,10 @@
             "field": "status",
             "from": 500,
             "to": 200,
-            "reason": "5.17 answers 500, because the address uses a stylesheet descriptor that is gone. It uses the one of v4-3 now.",
+            "reason": "The address uses the stylesheet descriptor of v4-3 and answers with JSON.",
             "log": "MOD-I672",
             "visible": true,
-            "upgrading": "The first version of layout.json works again"
+            "upgrading": "The first version of layout.json has the fields of uPortal 4"
         },
         {
             "id": "layout-json-v1-type",
@@ -1702,7 +1702,7 @@
             "reason": "The JSON (layout-json-v1-status) in place of the compressed error page.",
             "log": "MOD-I672",
             "visible": true,
-            "upgrading": "The first version of layout.json works again"
+            "upgrading": "The first version of layout.json has the fields of uPortal 4"
         },
         {
             "id": "layout-json-v1-encoding",
@@ -1716,7 +1716,7 @@
             "reason": "The JSON (layout-json-v1-status) in place of the compressed error page.",
             "log": "MOD-I672",
             "visible": true,
-            "upgrading": "The first version of layout.json works again"
+            "upgrading": "The first version of layout.json has the fields of uPortal 4"
         },
         {
             "id": "layout-json-v1-vary",
@@ -1730,7 +1730,7 @@
             "reason": "The JSON (layout-json-v1-status) in place of the compressed error page.",
             "log": "MOD-I672",
             "visible": true,
-            "upgrading": "The first version of layout.json works again"
+            "upgrading": "The first version of layout.json has the fields of uPortal 4"
         },
         {
             "id": "layout-json-v1-etag",
@@ -1742,7 +1742,7 @@
             "reason": "ShallowEtagHeaderFilter gives a successful answer of the API an ETag, and an error none.",
             "log": "MOD-I672",
             "visible": true,
-            "upgrading": "The first version of layout.json works again"
+            "upgrading": "The first version of layout.json has the fields of uPortal 4"
         },
         {
             "id": "layout-json-v1-body",
@@ -1756,7 +1756,7 @@
             "reason": "The JSON (layout-json-v1-status) in place of the compressed error page.",
             "log": "MOD-I672",
             "visible": true,
-            "upgrading": "The first version of layout.json works again"
+            "upgrading": "The first version of layout.json has the fields of uPortal 4"
         },
         {
             "id": "ajax-success-json-type",
@@ -1781,7 +1781,7 @@
             "field": "body",
             "from": "text",
             "to": "json",
-            "reason": "5.17 answered { 'success': 'true' }, which isn't JSON because of its single quotes. The answer is {\"success\":\"true\"} now.",
+            "reason": "The answer is the JSON {\"success\":\"true\"}, with double quotes.",
             "log": "MOD-I680",
             "visible": true,
             "upgrading": "Two APIs answer with JSON where they had single quotes"
@@ -1795,7 +1795,7 @@
             "field": "body",
             "from": "binary",
             "to": "json",
-            "reason": "5.17 answered { 'error': 'Not Found' } for an attribute group that doesn't exist, which isn't JSON because of its single quotes. The answer is {\"error\":\"Not Found\"} now.",
+            "reason": "The answer for an attribute group that doesn't exist is the JSON {\"error\":\"Not Found\"}, with double quotes.",
             "log": "MOD-I680",
             "visible": true,
             "upgrading": "Two APIs answer with JSON where they had single quotes"
@@ -1815,7 +1815,7 @@
             "field": "status",
             "from": 500,
             "to": 403,
-            "reason": "The list of fragments is for administrators. 5.17 answered 500 to anybody else, with a stack trace in the log. The answer is 403 now.",
+            "reason": "The list of fragments is for administrators. The answer to anybody else is 403.",
             "log": "uPortal \"fix(rest): answer 4xx where the request is the cause\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
@@ -1895,7 +1895,7 @@
             "field": "body",
             "from": "html",
             "to": "empty",
-            "reason": "The answer (fragment-list-forbidden-status) has no content, where 5.17 showed the portal's page for a 500.",
+            "reason": "The answer (fragment-list-forbidden-status) has no content.",
             "log": "uPortal \"fix(rest): answer 4xx where the request is the cause\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
@@ -1915,7 +1915,7 @@
             "field": "status",
             "from": 500,
             "to": 403,
-            "reason": "5.17 answered 500 to a user without the right to see an attribute group, with a stack trace in the log. The answer is 403 now.",
+            "reason": "A user without the right to see an attribute group gets 403.",
             "log": "uPortal \"fix(rest): answer 4xx where the request is the cause\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
@@ -1975,7 +1975,7 @@
             "field": "body",
             "from": "html",
             "to": "empty",
-            "reason": "The answer (pags-forbidden-status) has no content, where 5.17 showed the portal's page for a 500.",
+            "reason": "The answer (pags-forbidden-status) has no content.",
             "log": "uPortal \"fix(rest): answer 4xx where the request is the cause\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
@@ -1989,7 +1989,7 @@
             "field": "status",
             "from": 500,
             "to": 400,
-            "reason": "Spring Security's firewall refuses an address with a doubled slash. 5.17 answered 500, because nothing handled the exception of the firewall. The answer is 400 now.",
+            "reason": "Spring Security's firewall refuses an address with a doubled slash. The portal handles that and answers 400, the status for a bad request.",
             "log": "uPortal \"fix(security): answer 400 to an address the firewall refuses\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
@@ -2044,7 +2044,7 @@
             "status": 400,
             "field": "body",
             "detail": "^(- +(h1 \"An Error Has Occurred\"|title \"Error\"|div#(header|main|footer)\\[role=(header|main|footer)\\]|meta\\[http-equiv=Content-Type\\])|\\+ +(h1|title) \"HTTP Status 400 – Bad Request\")$",
-            "reason": "Tomcat's error page for the status (firewall-double-slash-status), where 5.17 showed the portal's page for a 500.",
+            "reason": "Tomcat's error page for the status (firewall-double-slash-status), in place of the portal's own error page.",
             "log": "uPortal \"fix(security): answer 400 to an address the firewall refuses\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
@@ -2058,7 +2058,7 @@
             "field": "status",
             "from": 500,
             "to": 400,
-            "reason": "Spring Security's firewall refuses an address with a semicolon. 5.17 answered 500, because nothing handled the exception of the firewall. The answer is 400 now.",
+            "reason": "Spring Security's firewall refuses an address with a semicolon. The portal handles that and answers 400, the status for a bad request.",
             "log": "uPortal \"fix(security): answer 400 to an address the firewall refuses\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
@@ -2113,7 +2113,7 @@
             "status": 400,
             "field": "body",
             "detail": "^(- +(h1 \"An Error Has Occurred\"|title \"Error\"|div#(header|main|footer)\\[role=(header|main|footer)\\]|meta\\[http-equiv=Content-Type\\])|\\+ +(h1|title) \"HTTP Status 400 – Bad Request\")$",
-            "reason": "Tomcat's error page for the status (firewall-semicolon-status), where 5.17 showed the portal's page for a 500.",
+            "reason": "Tomcat's error page for the status (firewall-semicolon-status), in place of the portal's own error page.",
             "log": "uPortal \"fix(security): answer 400 to an address the firewall refuses\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
@@ -2128,7 +2128,7 @@
             "set": "crawl",
             "status": 404,
             "field": "*",
-            "reason": "The two addresses give the ratings of a portlet that a guest may not see. 5.17 answered 200 with a rating of null. The answer is an empty 404 now, as for a portlet that doesn't exist.",
+            "reason": "The two addresses give the ratings of a portlet that a guest may not see. The answer is an empty 404, as for a portlet that doesn't exist.",
             "log": "uPortal \"fix(rest): answer 404 to ratings of an unknown portlet\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
@@ -2145,7 +2145,7 @@
             "field": "status",
             "from": 500,
             "to": 404,
-            "reason": "The short link leads to a portlet that a guest may not see. 5.17 answered 500. The answer is 404 now, as for a short link that doesn't exist.",
+            "reason": "The short link leads to a portlet that a guest may not see. The answer is 404, as for a short link that doesn't exist.",
             "log": "uPortal \"fix(url): answer 404 to a short link without its portlet\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
@@ -2229,7 +2229,7 @@
             "status": 404,
             "field": "body",
             "detail": "^(- +(h1 \"An Error Has Occurred\"|title \"Error\"|div#(header|main|footer)\\[role=(header|main|footer)\\]|meta\\[http-equiv=Content-Type\\])|\\+ +(h1|title) \"HTTP Status 404 – Not Found\")$",
-            "reason": "Tomcat's error page for the status (short-link-not-allowed-status), where 5.17 showed the portal's page for a 500.",
+            "reason": "Tomcat's error page for the status (short-link-not-allowed-status), in place of the portal's own error page.",
             "log": "uPortal \"fix(url): answer 404 to a short link without its portlet\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
@@ -2246,7 +2246,7 @@
             "field": "status",
             "from": 500,
             "to": 404,
-            "reason": "The address names a principal without the number of its type, so there is no such entity. 5.17 answered 500. The answer is 404 now.",
+            "reason": "The address names a principal without the number of its type, so there is no such entity. The answer is 404.",
             "log": "uPortal \"fix(permissions): answer 404 to a principal the store can't read\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
@@ -2314,7 +2314,7 @@
             "field": "body",
             "from": "html",
             "to": "empty",
-            "reason": "The answer (assignments-unknown-entity-status) has no content, where 5.17 showed the portal's page for a 500.",
+            "reason": "The answer (assignments-unknown-entity-status) has no content.",
             "log": "uPortal \"fix(permissions): answer 404 to a principal the store can't read\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
@@ -2328,7 +2328,7 @@
             "field": "status",
             "from": 500,
             "to": 404,
-            "reason": "PortletPreferencesRESTController is removed. 5.17 answered 500 to every request, because the controller never got its DAO, its registry and its person manager.",
+            "reason": "PortletPreferencesRESTController is removed, so the address answers 404.",
             "log": "uPortal \"refactor(rest)!: remove the dead /api/preferences endpoints\"",
             "visible": true,
             "upgrading": "The /api/preferences endpoints are gone"
@@ -2397,7 +2397,7 @@
             "status": 404,
             "field": "body",
             "detail": "^(- +(h1 \"An Error Has Occurred\"|title \"Error\"|div#(header|main|footer)\\[role=(header|main|footer)\\]|meta\\[http-equiv=Content-Type\\])|\\+ +(h1|title) \"HTTP Status 404 – Not Found\")$",
-            "reason": "Tomcat's error page for the status (preferences-api-gone-status), where 5.17 showed the portal's page for a 500.",
+            "reason": "Tomcat's error page for the status (preferences-api-gone-status), in place of the portal's own error page.",
             "log": "uPortal \"refactor(rest)!: remove the dead /api/preferences endpoints\"",
             "visible": true,
             "upgrading": "The /api/preferences endpoints are gone"
@@ -2439,7 +2439,7 @@
             "field": "status",
             "from": 200,
             "to": 400,
-            "reason": "Since Servlet 6.1, a parameter that can't be decoded is an error, and Tomcat 11 answers 400 with its own page (uPortal \"fix(web): answer 400 to parameters that can't be read\"). 5.17 dropped the parameter and answered as without it.",
+            "reason": "Since Servlet 6.1, a parameter that can't be decoded is an error, and Tomcat 11 answers 400 with its own page (uPortal \"fix(web): answer 400 to parameters that can't be read\").",
             "log": "MOD-I804",
             "visible": true,
             "upgrading": "What Tomcat 11 does differently"
@@ -2565,7 +2565,7 @@
             "status": 200,
             "field": "body",
             "detail": "^\\$\\.groups\\.length: \\d+ -> \\d+$",
-            "reason": "The desktop browser of the run is now in the PAGS group \"Desktop Device Access\", which had the phones on 5.17 (uPortal \"fix(pags): put desktop browsers in Desktop Device Access\"). So the list of the person's groups has one more.",
+            "reason": "The desktop browser of the run is in the PAGS group \"Desktop Device Access\" (uPortal \"fix(pags): put desktop browsers in Desktop Device Access\"). So the list of the person's groups has one more.",
             "log": "MOD-I820",
             "visible": true,
             "upgrading": "Desktop Device Access has the desktop browsers"
@@ -2585,7 +2585,7 @@
             "field": "header:content-encoding",
             "from": null,
             "to": "gzip",
-            "reason": "The desktop browser of the run is now in the PAGS group \"Desktop Device Access\", which had the phones on 5.17 (uPortal \"fix(pags): put desktop browsers in Desktop Device Access\"). So the list of the person's groups has one more. With it, the answer for a person who is signed in is longer than the connector's compressionMinSize of 1024 bytes, and Tomcat compresses it.",
+            "reason": "The desktop browser of the run is in the PAGS group \"Desktop Device Access\" (uPortal \"fix(pags): put desktop browsers in Desktop Device Access\"). So the list of the person's groups has one more. With it, the answer for a person who is signed in is longer than the connector's compressionMinSize of 1024 bytes, and Tomcat compresses it.",
             "log": "MOD-I820",
             "visible": false
         },
@@ -2604,7 +2604,7 @@
             "field": "header:vary",
             "from": null,
             "to": "accept-encoding",
-            "reason": "The desktop browser of the run is now in the PAGS group \"Desktop Device Access\", which had the phones on 5.17 (uPortal \"fix(pags): put desktop browsers in Desktop Device Access\"). So the list of the person's groups has one more. With it, the answer for a person who is signed in is longer than the connector's compressionMinSize of 1024 bytes, and Tomcat compresses it.",
+            "reason": "The desktop browser of the run is in the PAGS group \"Desktop Device Access\" (uPortal \"fix(pags): put desktop browsers in Desktop Device Access\"). So the list of the person's groups has one more. With it, the answer for a person who is signed in is longer than the connector's compressionMinSize of 1024 bytes, and Tomcat compresses it.",
             "log": "MOD-I820",
             "visible": false
         },

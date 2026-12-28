@@ -25,12 +25,11 @@ const EXPECTED_NOTIFICATIONS = [
 
 test.describe("Notification API + portlets", () => {
   /*
-   * Regression guard for the JJWT runtime-classpath bug: until
-   * NotificationPortlet declared jjwt-impl + jjwt-jackson as
-   * runtimeOnly deps, Jwts.parser() failed with UnknownClassException
-   * at first call and every /api/v2 request came back 403. The
-   * notification-icon and notification-list portlets silently
-   * rendered empty as a result. The render tests below catch that
+   * Regression guard for the JJWT runtime classpath:
+   * NotificationPortlet needs jjwt-impl + jjwt-jackson as
+   * runtimeOnly deps. Without them every /api/v2 request answers
+   * 403, and the notification-icon and notification-list portlets
+   * render empty. The render tests below catch such a
    * regression end-to-end (no notifications would surface in the DOM
    * if the API is broken).
    */

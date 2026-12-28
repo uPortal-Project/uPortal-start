@@ -23,9 +23,8 @@ import {
  * later save may drop the other session's edit
  * (two-session-layout-lost-edits.red.spec.ts, red today). What must hold already: both saves answer 200,
  * and the saved layout is one session's version or one with both edits,
- * never neither edit, a duplicate or an error. Overlapping saves of one
- * user's layout used to fail on the database's keys, which the layout save
- * lock prevents.
+ * never neither edit, a duplicate or an error. The layout save lock keeps
+ * overlapping saves of one user's layout apart.
  *
  * Each test signs in as a user of its own (own-users.ts), whose only tab is
  * Welcome with Bookmarks, Calendar and My Drives, and puts the layout back

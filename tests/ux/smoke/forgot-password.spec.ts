@@ -24,19 +24,15 @@ import {
  * attribute and emails a link to the login portlet with the user name and
  * token (see reset-password.spec.ts).
  *
- * Changed in uPortal 6.0 (MOD-D45): every user name gets the same "Check your
- * email" page, which says instructions were sent if the account exists and to
- * contact the help desk if nothing arrives. In 5.17 an unknown username
- * failed with the channel error and a known one got "Reset email sent", so
- * the form told anyone which local accounts exist. It also claimed the email
- * was sent when sending failed; a failed send is now logged at ERROR for
- * administrators, without the token, and the page stays the same. The test
- * portal has no mail server, so every send here fails and these tests cover
- * that path; uPortal's unit tests cover a send that works.
+ * Every user name gets the same "Check your email" page (MOD-D45), which says
+ * instructions were sent if the account exists and to contact the help desk if
+ * nothing arrives. A failed send is logged at ERROR for administrators,
+ * without the token, and the page stays the same. The test portal has no mail
+ * server, so every send here fails and these tests cover that path; uPortal's
+ * unit tests cover a send that works.
  *
- * Changed in uPortal 6.0: reset tokens expire. The
- * flow stores when it issued the token in the loginTokenIssued attribute, and
- * the reset link works for org.apereo.portal.portlets.account.resetTokenLifetime
+ * Reset tokens expire. The flow stores when it issued the token in the
+ * loginTokenIssued attribute, and the reset link works for org.apereo.portal.portlets.account.resetTokenLifetime
  * (default PT1H) after that (see reset-password.spec.ts).
  *
  * Each test imports its own local account and runs as a guest. The locators

@@ -127,8 +127,8 @@ test.describe("A request with the session id from before a sign-in", () => {
   }) => {
     // A page load from before the sign-in, such as one in another tab. The
     // portal sends it once to the same URL, and the browser loads the page
-    // again with its cookie, the one from the sign-in. Before the fix the
-    // portal sent it to /Login, which ended that session.
+    // again with its cookie, the one from the sign-in. It doesn't go to
+    // /Login, which would end that session.
     await page.goto(`${config.url}f/welcome/normal/render.uP`);
     await openLoginForm(page);
     const { value: oldId } = await sessionCookie(context);

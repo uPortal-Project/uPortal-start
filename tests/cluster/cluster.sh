@@ -45,7 +45,7 @@
 #                  lock-ignored     a held cluster lock counts as abandoned at once
 #                                   (abandonedLockAge=PT0S), so another node can take it
 #                  event-flush-delayed  the nodes write their portal events only 120 s after
-#                                   they start, as uPortal 5 did (flushInitialDelay=PT120S)
+#                                   they start (flushInitialDelay=PT120S)
 #                  join-gives-up    node B waits 1 ms for an answer to its JOIN and tries once
 #                                   (GMS join_timeout=1, max_join_attempts=1)
 #                  merge-clear-off  the nodes keep their caches when JGroups merges them

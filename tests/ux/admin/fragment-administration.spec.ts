@@ -27,12 +27,9 @@ import {
  * fragment's owner, whose pages carry a banner with an Exit button. Exit
  * signs the user in as before.
  *
- * What the pages do differently: "Go" without a choice asks for one. The
- * portlet sent the value NONE as the owner, so a user with limited permissions
- * got the portal's error, and admin was signed in as a new portal user called
- * NONE. A fragment that the list doesn't offer gets the same answer, where the
- * portlet showed the portal's error. Exit does nothing for somebody who never
- * entered. The portlet signed them out.
+ * What the pages do besides: "Go" without a choice asks for one. A fragment
+ * that the list doesn't offer gets the same answer. Exit does nothing for
+ * somebody who never entered.
  *
  * Each test imports its own account, which may impersonate the owners of the
  * Tenant Admin and Admin fragments. Only the owner of Tenant Admin is ever

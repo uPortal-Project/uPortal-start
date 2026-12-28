@@ -15,8 +15,8 @@ import { raceRounds, raceTwoSessions, Session } from "../utils/two-sessions";
  * (MOD-I553; docs/browser-tests.md).
  *
  * If part of the page is already sent, a redirect is no longer possible, so the
- * page finishes without the portlets that had not rendered (MOD-I772). It used
- * to break off there, which Firefox reported as NS_ERROR_NET_PARTIAL_TRANSFER.
+ * page finishes without the portlets that had not rendered (MOD-I772). Firefox
+ * reports a page that breaks off as NS_ERROR_NET_PARTIAL_TRANSFER.
  */
 const WELCOME = `${config.url}f/welcome/normal/render.uP`;
 

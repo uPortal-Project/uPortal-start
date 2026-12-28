@@ -10,12 +10,12 @@ import { loginViaApi } from "../utils/ux-general-utils";
  *
  * Only the first answer of a session can go wrong, because the portal then
  * caches it, so each round signs in again. The order of the requests in the
- * first test is the one that failed most often without the fix.
+ * first test is the one that finds such a mix-up most often.
  *
  * No other spec may add this portlet to the admin's layout, because specs run
  * at the same time. popular-portlets.spec.ts adds fragment-audit.
  * An admin page won't do either: it redirects once more, and then the first
- * test hardly ever fails without the fix. So pick another portlet when the
+ * test hardly ever finds one. So pick another portlet when the
  * Translator becomes an admin page.
  */
 const ROUNDS = 3;

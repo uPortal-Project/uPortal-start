@@ -4,9 +4,7 @@ import { config } from "../general-config";
 /*
  * uPortal-start installs Tomcat without its documentation and examples
  * webapps, and with a ROOT webapp that only sends / to the portal
- * (MOD-I251). Tomcat's own ROOT page named the Tomcat version, and the
- * documentation and examples were open to anyone. The manager webapps
- * stay; they have no users and answer 401.
+ * (MOD-I251). The manager webapps stay; they have no users and answer 401.
  */
 
 const root = new URL("/", config.url);

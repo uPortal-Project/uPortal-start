@@ -7,9 +7,8 @@ export type { Account } from "./local-account-utils";
 /*
  * Users of a spec's own (MOD-I380). A spec that changes what the portal saves
  * for the user it signs in as, such as the layout or the language, signs in
- * as one of these. With a shared user, a spec that signed in as the same
- * user at the same time saw the change, and on PostgreSQL its sign-in failed
- * with HTTP 500 when it saved the layout in the same moment as the change.
+ * as one of these. With a shared user, a spec that signs in as the same user
+ * at the same time sees the change.
  *
  * global-setup.ts imports each one for every worker slot before the first
  * test, one import after another: imports that overlap can deadlock on

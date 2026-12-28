@@ -5,9 +5,8 @@ import { importLocalAccount, Account } from "../utils/local-account-utils";
 import { LAYOUT_API, freshTabs, layoutTabs } from "../utils/layout-api";
 
 /*
- * A user changes the layout more than once after a sign-in. With sessions in
- * Redis, 5.17 started each change from the layout of the sign-in, so the last
- * change deleted the earlier ones, although each answer was 200.
+ * A user changes the layout more than once after a sign-in. Each change starts
+ * from the layout with the earlier ones, also with sessions in Redis.
  */
 
 const TABS = ["First new tab", "Second new tab", "Third new tab"];

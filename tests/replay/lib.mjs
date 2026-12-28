@@ -13,8 +13,8 @@ export const NORMALISER_VERSION = 2;
 // password of every quickstart account is its user name). Guest is the anonymous session.
 export const ROLES = ['guest', 'student', 'staff', 'faculty', 'admin'];
 
-// Every local account in the 5.17 data that has a password; all are stored as uPortal's salted
-// "(MD5)" hash. Each must still log in with its password and be refused with a wrong one.
+// Every local account in the 5.17 data that has a password, each with the hash that 5.17 wrote.
+// Each must still log in with its password and be refused with a wrong one.
 export const LOCAL_ACCOUNTS = ['admin', 'student', 'staff', 'faculty', 'developer'];
 
 // ---------------------------------------------------------------------------------------------

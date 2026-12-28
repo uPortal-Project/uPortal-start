@@ -49,7 +49,7 @@ async function portalSession(context: BrowserContext): Promise<string> {
 /**
  * What an expired portal session leaves: CAS still knows the user. The page is
  * left first. Its own requests would start sessions while the next page loads,
- * and the portal's cookie check then sends the browser nowhere.
+ * and get in the way of the portal's cookie check.
  */
 async function losePortalSession(page: Page): Promise<void> {
   expect(await portalSession(page.context())).not.toBe("");

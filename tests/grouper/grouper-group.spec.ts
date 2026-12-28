@@ -29,10 +29,9 @@ import { readFixtures } from "./fixtures.mjs";
  * configure.sh points a deployed portal at it, turns the service's own cache off, shortens the
  * layout and group caches to 30 seconds, and gives GrouperEntityGroupStore a 10 second pause.
  *
- * The hanging tests expect the pause that GrouperEntityGroupStore gained with MOD-I792: after one
- * call to Grouper times out, the store holds Grouper out for a while instead of letting every later
- * call wait the read timeout too. Against a portal without that fix these tests fail, which is what
- * they are for.
+ * The hanging tests expect the pause of GrouperEntityGroupStore (MOD-I792): after one call to
+ * Grouper times out, the store holds Grouper out for a while instead of letting every later call
+ * wait the read timeout too. Without the pause these tests fail, which is what they are for.
  *
  * To run it: build and deploy the portal, start the server
  *   node tests/grouper/grouper-ws.mjs

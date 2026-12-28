@@ -15,26 +15,17 @@ import { PersonLookupPage } from "./pages/person-lookup.page";
  * accounts and the person-lookup subflow for finding them. This creates a
  * local account, edits one of its attributes, and deletes it.
  *
- * Known defects (uPortal 5.17), both from the caching person directory
- * (CachingPersonAttributeDaoImpl with cacheNullResults=true, cache
- * USER_INFO.merged, 15 minute TTL), which the flows read accounts through:
- * - Saving a new account succeeds, but a null for the new username gets
- *   cached while it is saved. The create subflow's end state then finds
- *   no person and viewUserDetails fails with a NullPointerException in
- *   UserAccountHelper.groupPersonAttributes, and "Find an existing user"
- *   cannot open the account until the entry expires. (An account imported
- *   through /api/import opens straight away.)
- * - Saving an edited account stores the change, but viewUserDetails keeps
- *   showing the cached attributes until the entry expires.
+ * The portal keeps what it looked up about a person for 15 minutes (cache
+ * USER_INFO.merged). For that long, a new account may not open yet and a
+ * changed attribute may show its old value; the tool's messages say so. (An
+ * account imported through /api/import opens straight away.)
  * The spec checks what was saved through the export API, and empties that
  * cache with the Cache Manager portlet (the cache-manager Web Flow)
  * before it reads an account back through the UI.
  *
  * "Create a User" with the name of an existing local account is refused with
- * "Username is already in use" (PersonFormValidator, MOD-I195). Before uPortal
- * registered that validator under the name Web Flow looks for,
- * accountFormValidator, the form saved over the existing account, password
- * included.
+ * "Username is already in use" (PersonFormValidator, MOD-I195), and the account
+ * stays as it is.
  */
 
 const USERS_FNAME = "user-administration";
@@ -167,7 +158,7 @@ test.describe("User Administration", () => {
     expect(created).toContain(`<value>${department}</value>`);
     expect(created).toContain(`<value>${mail}</value>`);
 
-    // Open it from "Find an existing user" (see the known defect above)
+    // Open it from "Find an existing user" (see the cache at the top)
     await flushUserInfoCache(page);
     const details = await openAccount(page, username);
     const attributes = details.locator("table tbody tr");
@@ -198,7 +189,7 @@ test.describe("User Administration", () => {
     expect(edited).toContain(`<value>${editedDepartment}</value>`);
     expect(edited).toContain(`<value>${mail}</value>`);
 
-    // Read the edit back through the UI (see the known defects above)
+    // Read the edit back through the UI (see the cache at the top)
     await flushUserInfoCache(page);
     await openAccount(page, username);
     await expect(attributes.filter({ hasText: "department" })).toContainText(

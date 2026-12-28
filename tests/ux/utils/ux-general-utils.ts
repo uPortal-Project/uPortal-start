@@ -238,16 +238,12 @@ const trackedPages = new WeakSet<Page>();
  * Count the portal (*.uP) XHR and fetch requests a page has in flight, in
  * window.upPortalRequestsInFlight, for waitForPortalRequestsToSettle().
  *
- * Why: up to 5.17, uPortal kept the "focused" transient portlet (a /p/<fname>
- * portlet that is not in the user's layout, rendered as ctfN) in session
- * state. Since 6.0 each request has its own (MOD-I56).
- * Every *.uP request cleared it first (UserLayoutParameterProcessor calls
- * TransientUserLayoutManagerWrapper.setFocusedId(null)), including the
- * AJAX that portlets fire after load (emergency-alert, calendar, file
- * manager, ...). If one of those reached the server while the next page
- * was rendering a transient portlet, that page rendered without the
- * portlet. Leaving a page only once its *.uP requests have finished keeps
- * the session to one *.uP request at a time.
+ * Why: portlets fire AJAX after load (emergency-alert, calendar, file manager,
+ * ...). Leaving a page only once its *.uP requests have finished keeps the
+ * session to one *.uP request at a time, and a spec tests one page at a time.
+ * An overlap doesn't change the portlet of the next page: in uPortal 6.0 each
+ * request has its own "focused" transient portlet (a /p/<fname> portlet that is
+ * not in the user's layout, rendered as ctfN; MOD-I56).
  *
  * A request stays counted until a task after it completes, so a request
  * started from the previous one's completion callback (as jQuery chains

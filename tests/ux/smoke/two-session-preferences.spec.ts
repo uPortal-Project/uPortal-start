@@ -17,9 +17,7 @@ import {
  * Saves of one user's language and background from two browsers at once
  * (two-sessions.ts). Both saves answer 200, and a new sign-in sees what was
  * saved: both values when the saves are of different preferences, one of the
- * two languages when both browsers save a language. Before MOD-I391, two
- * language saves could both delete the user's row before either inserted,
- * and one answered 500.
+ * two languages when both browsers save a language (MOD-I391).
  */
 const LOCALE_API = `${config.url}api/v6-0/locale`;
 const BACKGROUND_API = `${config.url}api/v6-0/background-preference/background-preference`;
@@ -160,8 +158,7 @@ test.describe("Two preference saves of one user at once", () => {
     });
   });
 
-  // MOD-I391: before its fix, the second of two saves of the same language
-  // broke the primary key of UP_USER_LOCALE and answered 500
+  // MOD-I391: both saves write the same row of UP_USER_LOCALE, and both answer 200
   test("the same language in each browser", async ({ browser, playwright }) => {
     const user = ownUser("pairprefs");
     const newRequest = async () => playwright.request.newContext();
