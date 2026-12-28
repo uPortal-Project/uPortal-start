@@ -22,6 +22,8 @@ DOC_PATHS=(
   docs/jakarta-war-transform.md
   docs/developer/ci-logs.md
   docs/developer/ci-jobs.md
+  docs/browser-tests.md
+  docs/overlay-libraries.md
 )
 
 root=$(git rev-parse --show-toplevel)

@@ -66,8 +66,8 @@ the same database on PostgreSQL 18 and a machine with 4 cores, with 16 people fo
 | Median response with `maxActive` 30 (ms) | 390 | 346 |
 
 When 60 people who had never signed in came at once and `maxActive` was 10, none of them could sign in
-before, and all of them can now. uPortal's `docs/developer/modernization/notes/connection-holding.md`
-has the details.
+before, and all of them can now. uPortal's `docs/developer/internals/hibernate.md`
+says how a request uses its connections.
 
 ### Before the change
 
