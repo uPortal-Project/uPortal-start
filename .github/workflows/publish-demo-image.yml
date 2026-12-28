@@ -35,6 +35,7 @@ on:
       - 'docker/Dockerfile-cli'
       - 'docker/Dockerfile-demo'
       - 'etc/docker/**'
+      - 'etc/db/**'
       - 'tests/docker/**'
       - '.github/scripts/demo-release.sh'
       - '.github/scripts/oci-index.sh'
