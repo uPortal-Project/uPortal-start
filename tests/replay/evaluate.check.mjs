@@ -226,8 +226,8 @@ test('two exports of a user with the same password have the same body', () => {
 
 test('a health check on day 1 to 9 matches its recording from a two-digit day', () => {
     // HealthCheckController writes the time with java.time's RFC_1123_DATE_TIME, in 5.17.9 and
-    // in 6.0, and that formatter writes the day without a leading zero. CI run 42455427011 on
-    // 2026-11-08 printed "Sun, 8 Nov 2026 06:43:24 GMT"; the fixture holds the masked date.
+    // in 6.0, and that formatter writes the day without a leading zero, as in
+    // "Sun, 8 Nov 2026 06:43:24 GMT". The fixture holds the masked date.
     const path = '/uPortal/health-check?detail=ALL';
     const recorded = [answered('guest', path, { kind: 'json', value: { Time: { 'Current Time': '{http-date}' } } })];
     const actual = [answered('guest', path, json(path, { Time: { 'Current Time': 'Sun, 8 Nov 2026 06:43:24 GMT' } }))];
@@ -251,8 +251,8 @@ test('a header date that loses the leading zero of its day still shows', () => {
 
 test("the entity type id in a person's principal key is a generated id", () => {
     // uPortal numbers the entity types in the order it imports their files, which is the order
-    // the file system lists them. The same uPortal build gave IPerson 14 on runner image
-    // ubuntu24/20261012.334 (run 38775913401) and 13 on ubuntu24/20261101.360 (run 42455427011).
+    // the file system lists them. The same uPortal build gave IPerson 14 on one
+    // image of the CI runner and 13 on a later one.
     const path = '/uPortal/api/entities/person/admin.json';
     const recorded = [answered('admin', path, { kind: 'json', value: { jsonEntityBean: { principalString: '14.admin' } } })];
     const now = (principalString) => [answered('admin', path, json(path, { jsonEntityBean: { principalString } }))];

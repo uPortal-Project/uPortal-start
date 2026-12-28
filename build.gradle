@@ -78,7 +78,7 @@ ext {
     /*
      * The JVM options of the data import/export tools.  Tomcat's catalina.sh opens these packages
      * itself, and these JVMs start without them.  Without them, on JDK 17 and later, the steps
-     * below fail with InaccessibleObjectException (spike B10).
+     * below fail with InaccessibleObjectException.
      */
     portalJvmArgs = [
         /*

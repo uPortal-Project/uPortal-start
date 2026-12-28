@@ -170,7 +170,7 @@ export const BUNDLED_PORTLETS: BundledPortlet[] = [
   {
     fname: "favorites",
     webapp: "/uPortal",
-    // A Web Component channel since 8b44d0a37: uPortal's WebComponent
+    // A Web Component channel: uPortal's WebComponent
     // portlet, which declares VIEW only
     modes: ["view"],
     groups: ["Everyone"],
@@ -407,7 +407,7 @@ export const BUNDLED_PORTLETS: BundledPortlet[] = [
   {
     fname: "reset-my-layout",
     webapp: "/uPortal",
-    // A Web Component channel since e3c7803: uPortal's WebComponent
+    // A Web Component channel: uPortal's WebComponent
     // portlet, which declares VIEW only
     modes: ["view"],
     groups: ["Authenticated Users"],

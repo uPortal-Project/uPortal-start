@@ -21,17 +21,17 @@ import {
 
 /*
  * Two layout edits of one user from two browsers, where a new sign-in must
- * see both edits (two-sessions.ts). Red on the integration tip: each session
- * saves its own whole copy of the layout, so the later save drops what the
- * other session changed, even when the two edits don't overlap in time (see
- * docs/developer/modernization/notes/two-session-specs.md). CI runs a
- * *.red.spec.ts only with RUN_RED_SPECS set (uportal-pw.config.ts), and
- * two-session-layout.spec.ts checks what holds today.
+ * see both edits (two-sessions.ts). It fails on purpose: each session saves
+ * its own whole copy of the layout, so the later save drops what the other
+ * session changed, even when the two edits don't overlap in time (see
+ * docs/browser-tests.md). CI runs a *.red.spec.ts only with RUN_RED_SPECS set
+ * (uportal-pw.config.ts), and two-session-layout.spec.ts checks what holds
+ * today.
  *
- * It records 5.17 behaviour that is kept on purpose: the owner decided on
- * 2026-12-05 to keep the last save winning and to fix only the 500 on a
- * rename of a lost tab (two-session-tab-rename.spec.ts). It stays red,
- * so it documents the behaviour rather than asking for a fix.
+ * It records 5.17 behaviour that 6.0 keeps on purpose: the last save wins.
+ * Only the 500 on a rename of a lost tab is fixed
+ * (two-session-tab-rename.spec.ts). This spec documents the behaviour; it
+ * doesn't ask for a fix.
  *
  * Each test signs in as a user of its own (own-users.ts), whose only tab is
  * Welcome with Bookmarks, Calendar and My Drives.

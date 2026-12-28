@@ -25,8 +25,8 @@ import org.objectweb.asm.ClassReader;
  *
  * <ul>
  *   <li><b>Removed class</b>:  any mention of the class in a class file's constant pool:  a
- *       reference, a field, method or exception type, an annotation.  These are the failures the
- *       Tomcat 11 spike hit (MOD-D9):  the JVM or Jasper's tag introspection loads the class and
+ *       reference, a field, method or exception type, an annotation.  These fail
+ *       on Tomcat 11 (MOD-D9):  the JVM or Jasper's tag introspection loads the class and
  *       fails, whether or not the code path runs.
  *   <li><b>Removed member</b>:  a field or method reference that resolves, through the WAR's own
  *       classes and the Servlet, Pages and EL APIs, to a member that was removed.  It resolves

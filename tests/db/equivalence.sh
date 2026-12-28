@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Migration equivalence (MOD-D29 item 1): does the build under test read back exactly the data
+# Migration equivalence (MOD-D29): does the build under test read back exactly the data
 # that uPortal 5.17 wrote? See docs/migration-equivalence.md.
 #
 #   tests/db/equivalence.sh [--keep] copy <source> <target> [-- <extra Gradle arguments>]

@@ -8,8 +8,8 @@
 // when the set does not cover its rules:
 //   push     every pair is listed in matrix.json; at least two are cross-vendor
 //   workstream
-//            the light profile of a workstream branch (MOD-D30, prototype only): one listed pair,
-//            across vendors
+//            the smaller set for <type>/<topic> branches (MOD-D30): one listed pair, across
+//            vendors
 //   nightly  generated: every (source vendor, target vendor) pair once, with the source versions of
 //            a vendor taking turns, so every source version appears at least once and every target
 //            once per source vendor; the whole Playwright suite runs once per target, after a

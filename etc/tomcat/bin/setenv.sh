@@ -23,7 +23,7 @@ CATALINA_OPTS="$CATALINA_OPTS  -Djava.net.preferIPv4Stack=true -Djava.net.prefer
 
 # On JDK 17 and later, the class generators in Announcements, CalendarPortlet, NewsReaderPortlet
 # and NotificationPortlet (Spring's cglib, javassist) call ClassLoader.defineClass, which needs
-# java.lang opened (spike B10).  catalina.sh opens it already, in JDK_JAVA_OPTIONS.  daemon.sh
+# java.lang opened.  catalina.sh opens it already, in JDK_JAVA_OPTIONS.  daemon.sh
 # (jsvc) reads this file but not JDK_JAVA_OPTIONS.  Without this line, Announcements,
 # NewsReaderPortlet and NotificationPortlet fail to start under daemon.sh.
 CATALINA_OPTS="$CATALINA_OPTS --add-opens=java.base/java.lang=ALL-UNNAMED"

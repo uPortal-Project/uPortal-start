@@ -563,7 +563,7 @@ def read_allowlist(path, vendor):
     """Lines: `<check> <subject glob> [vendor=<v>] [required] -- <reason>`; '#' starts a comment.
 
     A `required` entry fails the audit when it matches nothing: it covers a finding the workload
-    must keep producing until the fix lands, so the entry is removed then and cannot hide a later
+    must keep producing until it is fixed, so the entry is removed then and cannot hide a later
     regression."""
     entries = []
     if not path or not os.path.exists(path):
@@ -654,7 +654,7 @@ def report(findings, stats, args, entries):
     missing = [e for e in entries if e["required"] and not e["used"]]
     if missing:
         lines += ["### Stale required allowlist entries", "",
-                  "These entries matched nothing. Remove them if their fix has landed; otherwise the workload "
+                  "These entries matched nothing. Remove them if their finding is fixed; otherwise the workload "
                   "stopped producing the finding they cover.", ""]
         lines += [f"- `{e['check']} {e['subject']}` (line {e['line']}): {md_escape(e['reason'])}" for e in missing]
         lines.append("")

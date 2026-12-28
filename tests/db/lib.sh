@@ -225,6 +225,6 @@ phase_summary() {  # phase_summary <title>: every phase's time, in the log, the 
     if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
         { echo "### $1"; echo; echo '```'; printf '%s\n' "${TIMINGS[@]}"; echo '```'; echo; } >> "$GITHUB_STEP_SUMMARY"
     fi
-    # Agents can't read the job summary; the annotations of a job come back through the API
+    # The API doesn't return job summaries, but it does return the annotations of a job
     github_annotation notice "$1" "$(printf '%s\n' "${TIMINGS[@]}")"
 }

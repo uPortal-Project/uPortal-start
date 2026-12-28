@@ -40,13 +40,10 @@ function isCkeditorVersionCheck(url: string): boolean {
 }
 
 /*
- * How each engine reports a request it cancelled because the page went
- * away: Chromium, WebKit, Firefox. The landing page after loginViaUrl
- * starts /api/portletList (the search launcher's autosuggest);
- * loginViaUrl waits for *.uP requests only, so the next goto can cancel
- * it. Chromium's ERR_ABORTED was ignored from the start; WebKit's wording
- * failed the student test once (cluster run 38136427089, job
- * 114475288020) and passed on its retry.
+ * How each engine reports a request it cancelled because the page went away:
+ * Chromium, WebKit, Firefox. The landing page after loginViaUrl starts
+ * /api/portletList (the search launcher's autosuggest); loginViaUrl waits for
+ * *.uP requests only, so the next goto can cancel it.
  */
 const CANCELLED_BY_BROWSER = new Set([
   "net::ERR_ABORTED",

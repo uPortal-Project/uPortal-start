@@ -134,7 +134,7 @@ test.describe("Permissions Administration: decisions and lookup", () => {
       await permissions.decide(account.displayName, "GRANT");
       const found = await assignments(api);
       // Not targetName: after some starts of the portal it is a group's key
-      // (note row "Permissions, Directory")
+      // (docs/http-replay.md, "Unreported changes")
       expect(found.map((one) => `${one.permissionType} ${one.target}`)).toEqual(
         [`GRANT ${await keyOf(type, target)}`],
       );

@@ -105,9 +105,8 @@ export async function loginViaPage(
   await expect(loggedInUserDisplay).toHaveText(
     `You are signed in as ${user.displayName}`
   );
-  // As loginViaUrl does: a /p/ page opened next while the landing page's
-  // portlets still have *.uP requests in flight renders without its
-  // portlet (MOD-I56)
+  // As loginViaUrl does: a /p/ page opened next shouldn't overlap with *.uP
+  // requests of this page's portlets (MOD-I56)
   await waitForPortalRequestsToSettle(page);
 }
 
@@ -239,13 +238,14 @@ const trackedPages = new WeakSet<Page>();
  * Count the portal (*.uP) XHR and fetch requests a page has in flight, in
  * window.upPortalRequestsInFlight, for waitForPortalRequestsToSettle().
  *
- * Why: uPortal keeps the "focused" transient portlet (a /p/<fname> portlet
- * that is not in the user's layout, rendered as ctfN) in session state.
- * Every *.uP request clears it first (UserLayoutParameterProcessor calls
+ * Why: up to 5.17, uPortal kept the "focused" transient portlet (a /p/<fname>
+ * portlet that is not in the user's layout, rendered as ctfN) in session
+ * state. Since 6.0 each request has its own (MOD-I56).
+ * Every *.uP request cleared it first (UserLayoutParameterProcessor calls
  * TransientUserLayoutManagerWrapper.setFocusedId(null)), including the
  * AJAX that portlets fire after load (emergency-alert, calendar, file
- * manager, ...). If one of those reaches the server while the next page
- * is rendering a transient portlet, that page renders without the
+ * manager, ...). If one of those reached the server while the next page
+ * was rendering a transient portlet, that page rendered without the
  * portlet. Leaving a page only once its *.uP requests have finished keeps
  * the session to one *.uP request at a time.
  *

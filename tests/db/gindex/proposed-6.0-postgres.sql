@@ -1,9 +1,9 @@
 -- G-index (MOD-D12): the proposed 6.0 index changes, as PostgreSQL DDL against the 5.17 schema.
 -- Apply to a loaded G-index database to measure them:
 --   tests/db/gindex/gindex.sh --reuse --ddl tests/db/gindex/proposed-6.0-postgres.sql postgres-18
--- The R numbers are those of docs/developer/modernization/notes/g-index.md. In 6.0 these become
--- @Index declarations (MOD-D11) with clean names; the names here are placeholders.
--- R1 and R12 are missing here because 6.0 has them.
+-- docs/g-index.md describes the R numbers. In 6.0 these become @Index declarations
+-- (MOD-D11) with clean names; the names here are placeholders. R1 and R12 are missing here because
+-- 6.0 has them.
 
 -- R2: deleting a portlet definition or an entity's preferences checks UP_PORTLET_ENT
 CREATE INDEX up_portlet_ent_def_idx ON up_portlet_ent (portlet_def_id);

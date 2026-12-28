@@ -427,7 +427,7 @@ subprojects {
  * export in the dataInit of Announcements, CalendarPortlet and NewsReaderPortlet drops and creates
  * that sequence, so the sequence hands out again the ids that a portlet imported before it already
  * uses. When Calendar's dataInit came last, Announcements' EMERGENCY topic took a used id and
- * Announcements failed to start (MOD-I351, run 38160049629). After the dataInit tasks, this task
+ * Announcements failed to start (MOD-I351). After the dataInit tasks, this task
  * moves the sequence past the highest id in every table that uses it. It never moves it back.
  */
 Map<String, String> hibernateSequenceIds = [

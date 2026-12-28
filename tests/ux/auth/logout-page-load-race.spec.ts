@@ -12,7 +12,7 @@ import { raceRounds, raceTwoSessions, Session } from "../utils/two-sessions";
  *
  * If the sign-out ends the session before any of the page is sent, the portal
  * sends the request to the portal home, so the page load ends on the guest page
- * (MOD-I553; docs/developer/modernization/notes/two-session-specs.md).
+ * (MOD-I553; docs/browser-tests.md).
  *
  * If part of the page is already sent, a redirect is no longer possible, so the
  * page finishes without the portlets that had not rendered (MOD-I772). It used

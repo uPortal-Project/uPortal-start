@@ -6,10 +6,10 @@
 # duplicate-index and redundant-index, and <table>@<statement> for seq-scan (the 8 hex digits
 # identify one SQL statement, the same on both vendors' quoting and across Hibernate versions that
 # renumber their aliases; the summary shows its text). Every entry needs a reason. Entries
-# marked "6.0:" are 5.17 gaps that the 6.0 index set fixes (docs/developer/modernization/notes/
-# g-index.md in uPortal-start, "Recommended 6.0 index changes", R1 to R9); drop the entry when the
-# change lands. An entry that no longer matches anything is listed under the audit summary; a
-# `required` entry that matches nothing fails the audit, so it is removed when its fix lands.
+# marked "6.0:" are gaps that an open change would close. The R number names it in docs/g-index.md,
+# "Index changes". Delete the entry together with that change.
+# An entry that no longer matches anything is listed under the audit summary; a `required` entry
+# that matches nothing fails the audit, so it is removed when its finding is fixed.
 
 # --- Sequential scans ---------------------------------------------------------------------
 
@@ -26,20 +26,19 @@ seq-scan up_date_dimension@* -- the populator reads the date dimensions of a ran
 seq-scan up_person_attr@126e25b8 vendor=mariadb -- as up_person_attr@4ec4b565 on PostgreSQL: the attribute-name list (R6)
 seq-scan up_person_*@9f2f1766 vendor=mariadb -- as up_person_attr_values@5762a361 on PostgreSQL: the people search, leading-wildcard LIKE (R6)
 seq-scan up_event_session@da46a7a6 vendor=mariadb -- the event-session purge reads sessions by LAST_ACCESSED (idx_up_event_session_date); MariaDB scans the small 1/100 table instead; re-check at scale (nightly)
-seq-scan up_event_session@7724b7fc vendor=postgres -- as up_event_session@da46a7a6 on MariaDB: the event-session purge reads sessions by LAST_ACCESSED; idx_up_event_session_date exists and the planner prefers a scan of the 1/20 table (run 38136856147); re-check at scale
+seq-scan up_event_session@7724b7fc vendor=postgres -- as up_event_session@da46a7a6 on MariaDB: the event-session purge reads sessions by LAST_ACCESSED; idx_up_event_session_date exists and the planner prefers a scan of the 1/20 table; re-check at scale
 
 # Found by the nightly set (MariaDB 12.3 at 1/20 with the whole Playwright suite)
 seq-scan up_group@ad0b3bcf vendor=mariadb -- 6.0: R13, group search by UPPER(GROUP_NAME) = UPPER(?) (groups manager); MariaDB's case-insensitive collation makes UPPER unnecessary there, a code change
 seq-scan up_group@8d7abba3 vendor=mariadb -- 6.0: R13, group search by UPPER(GROUP_NAME) LIKE UPPER(?) (groups manager)
 seq-scan up_user_layout@3c7b211d vendor=mariadb -- 6.0: R14, a user's layouts by USER_ID; the primary key is (LAYOUT_ID, USER_ID)
 seq-scan up_person_*@e0c59343 vendor=mariadb -- as up_person_attr_values@5762a361 on PostgreSQL: a people-search variant, leading-wildcard LIKE (R6)
-seq-scan up_person_*@1f975f5f vendor=mariadb -- as up_person_*@e0c59343, with another number of attribute conditions (run 51538458534)
+seq-scan up_person_*@1f975f5f vendor=mariadb -- as up_person_*@e0c59343, with another number of attribute conditions
 seq-scan up_user@c5a1238d vendor=mariadb -- SELECT COUNT(USER_ID) FROM UP_USER counts every user by design (portal statistics); one index pass per call, rare
 seq-scan up_portal_cookies@672fb55d vendor=mariadb -- the hourly expired-cookie purge, DELETE ... WHERE EXPIRES <= ? AND NOT EXISTS (portlet cookies); MariaDB does not use idx_up_prtl_ck_exp for this delete; re-check at full scale, partition or batch the purge (R3)
-seq-scan up_portal_cookies@138a92be vendor=mariadb -- the expired-cookie purge without the portlet-cookie condition, DELETE ... WHERE EXPIRES <= ?; as up_portal_cookies@672fb55d (run 38136856147)
+seq-scan up_portal_cookies@138a92be vendor=mariadb -- the expired-cookie purge without the portlet-cookie condition, DELETE ... WHERE EXPIRES <= ?; as up_portal_cookies@672fb55d
 
-# Found by the first PostgreSQL CI runs with executed plans and the whole Playwright suite
-# (run 38100597244, PostgreSQL 18 at 1/100 and 1/20)
+# Found with executed plans and the whole Playwright suite (PostgreSQL 18 at 1/100 and 1/20)
 seq-scan up_person_*@4712cf2b vendor=postgres -- a people-search variant (several attribute conditions), leading-wildcard LIKE (R6)
 seq-scan up_group@708395f6 vendor=postgres -- 6.0: R13, group search by UPPER(GROUP_NAME) = UPPER(?) (groups manager)
 seq-scan up_group@23b1b30c vendor=postgres -- 6.0: R13, group search by UPPER(GROUP_NAME) LIKE UPPER(?) (groups manager)
@@ -49,12 +48,11 @@ seq-scan up_portlet_ent@f94710f4 vendor=postgres -- 6.0: R2, a definition's port
 seq-scan up_portlet_ent@44ee6a39 vendor=postgres -- 6.0: R2, as up_portlet_ent@f94710f4
 seq-scan up_portlet_ent@eb3fbf17 vendor=postgres -- 6.0: R2, the foreign-key check when a portlet definition is deleted
 
-# The specs of the old admin pages run these for the first time (run 51270974039). The portal's
-# code for them hasn't changed.
+# Found by the specs of the old admin pages (the Playwright suite)
 seq-scan up_person_attr_values@c0367b2f vendor=postgres -- 6.0: R6, the user search of User Administration with one condition, leading-wildcard LIKE
 seq-scan up_portlet_layout_aggr@849a4829 vendor=postgres -- 6.0: R7, the groups that the Statistics portlet offers for its report on added portlets, read from the whole aggregation table
 
-# User Administration as an admin page (run 51293408287)
+# User Administration as an admin page
 seq-scan up_person_dir@d9d98f59 vendor=postgres -- counts the local accounts with a name in any case, by LOWER(USER_NAME) = ?, when an administrator saves a new account; rare, and the table has one row per local account
 seq-scan up_person_dir@dfe68b9e vendor=mariadb -- as up_person_dir@d9d98f59 on PostgreSQL
 

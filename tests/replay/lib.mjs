@@ -125,11 +125,11 @@ export async function sessionFor(origin, role) {
 // ---------------------------------------------------------------------------------------------
 
 // Every mask and sorting rule below says what showed that 5.17 itself varies there ("Seen:").
-// The runs named are: the local stand-in's self-checks on 2026-10-10 and 2026-10-11 (5.17.9 on
-// Tomcat 8.5, replayed against its own recording after a reset), the reference recorded from
-// master in CI (runs 38096550769 and later) compared with the stand-in, and CI replay run
-// 38100658549. "By construction" means the value is random or the time by design, so no run was
-// needed. docs/http-replay.md lists what the masks hide ("Unreported changes").
+// A self-check is a local 5.17.9 on Tomcat 8.5, the stand-in, replayed against its own recording
+// after a reset. The CI recording is the reference recorded from master in CI, which was compared
+// with the stand-in and with a replay on another machine. "By construction" means the value is
+// random or the time by design, so no run was needed. docs/http-replay.md lists
+// what the masks hide ("Unreported changes").
 const STRING_MASKS = [
     // Generated ids. uPortal imports the files of one entity type in parallel, in the order the
     // file system lists them (JaxbPortalDataHandlerService with ConcurrentDirectoryScanner), so
@@ -138,7 +138,7 @@ const STRING_MASKS = [
     // Inside generated names such as rateThisPortletu26l1n7 the whole id varies (the node is the
     // one the marketplace subscribes the portlet to), so all of it is masked there.
     // Seen: 5.17.9 recorded in CI had u26l1s200 where the stand-in had u22l1s200 for the same
-    // fragment; CI run 38100658549 failed on it.
+    // fragment.
     [/(?<=[A-Za-z])(u\d+l\d+[ns]\d+|ctf\d+)(?!\d)/g, '{node}'],
     [/u\d+(l\d+[ns]\d+)(?!\d)/g, 'u{id}$1'],
     // Pluto namespaces carry the portlet entity and window ids: Pluto_43_u26l1n210_11_
@@ -176,7 +176,7 @@ const STRING_MASKS = [
     [/(_csrf=)[0-9A-Za-z_-]{96}(?![0-9A-Za-z_-])/g, '$1{uuid}'],
     // Transient portlet subscribe ids (search.ctf1) count up per session in the order portlets are
     // first rendered, and portlets render on parallel worker threads.
-    // Seen: search.ctf1 and search.ctf2 for faculty in the stand-in's self-check on 2026-10-10.
+    // Seen: search.ctf1 and search.ctf2 for faculty in the stand-in's self-check.
     [/(?<![A-Za-z])ctf\d+(?=\b|_)/g, 'ctf{n}'],
     // The portal's own host and port, also inside other URLs (CAS service=, encoded or not)
     // By construction: each run chooses its port (8080 in CI, 8180 for the stand-in).
@@ -195,15 +195,14 @@ const STRING_MASKS = [
 // reported while the value, which is the time of the request, is not. HTTP dates (RFC 9110
 // IMF-fixdate, with a weekday that changes at midnight) become {http-date}; a date in another
 // format does not match and still shows. By construction (the time of the request or of the
-// data import). Seen for HTTP dates: Sat and Sun for the same Expires header in the stand-in's
-// self-check across midnight on 2026-10-11.
+// data import). Seen for HTTP dates: Sat and Sun for the same Expires header in a self-check
+// across midnight.
 const DATE_TIME = /\b\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?\b/g;
 const HTTP_DATE = /\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT\b/g;
 // In JSON, an RFC 1123 date may also have a one-digit day: java.time's RFC_1123_DATE_TIME writes
 // the day without a leading zero. The health check's "Current Time" (HealthCheckController) uses
 // it, in 5.17.9 and in 6.0. Header fields keep HTTP_DATE, because RFC 9110 requires IMF-fixdate
-// there. Seen: "Sun, 8 Nov 2026 06:43:24 GMT" in CI run 42455427011, on the first replay on one
-// of the days 1 to 9 of a month.
+// there. Seen: "Sun, 8 Nov 2026 06:43:24 GMT", on the days 1 to 9 of a month.
 const RFC_1123_DATE = /\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{1,2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT\b/g;
 const shape = (text) => text.replaceAll(/\d/g, '9');
 
@@ -219,7 +218,7 @@ export function maskString(text) {
     // the time. In ISO timestamps with a T (xsd:dateTime) the fraction's presence is therefore not
     // compared; other formats, such as the portlet-list audit dates, keep it strict.
     // Seen: a portlet's PUBLISHED date in an entity export with and without its fraction in two
-    // local runs on 2026-10-11.
+    // local runs.
     masked = masked.replace(DATE_TIME, (match) => (match.includes('T') ? shape(match).replace(/(99:99:99)(?!\.)/, '$1.999') : shape(match)));
     masked = masked.replace(HTTP_DATE, '{http-date}');
     return masked;
@@ -398,7 +397,7 @@ function normaliseJwt(token, origin) {
 // itself. A '*' step walks every element of an array; inner arrays are sorted first.
 const UNORDERED = [
     // the current user's groups (GroupRESTController, a Set of entity groups)
-    // Seen: Guests and All Users swapped places in the stand-in's self-check on 2026-10-10.
+    // Seen: Guests and All Users swapped places in the stand-in's self-check.
     [/^\/uPortal\/api\/groups/, ['groups']],
     // permission assignments (PermissionsListController, from a Set)
     // Seen: Portal Administrators and Portal Developers swapped in the same self-check.
@@ -421,9 +420,9 @@ const UNORDERED = [
 // Values that 5.17 itself returns differently from run to run for the same data.
 const UNSTABLE = [
     // PermissionsListController names a target by its key alone, so a group (local.25) and a
-    // portlet (PORTLET_ID.25) with the same number can get each other's name. See
-    // docs/developer/modernization/notes/http-replay.md. Seen: target local.25 named
-    // "Demonstration" in one self-check and "Toggle Resources Aggregation" in the next.
+    // portlet (PORTLET_ID.25) with the same number can get each other's name (docs/http-replay.md,
+    // "Unreported changes"). Seen: target local.25 named "Demonstration" in one
+    // self-check and "Toggle Resources Aggregation" in the next.
     [/^\/uPortal\/api\/permissionAssignments/, ['permissionsList', '*', 'targetName']],
     // MarketplacePortletDefinition.getRandomSamplingRelatedPortlets shuffles on purpose; only how
     // many related portlets there are is compared. Seen: by construction (Collections.shuffle),
@@ -431,8 +430,8 @@ const UNSTABLE = [
     [/^\/uPortal\/api\/marketplace\/entries/, ['portlets', '*', 'relatedPortlets']],
     [/^\/uPortal\/api\/marketplace\/entry\//, ['relatedPortlets']],
     // The calendar demo's events are placed relative to today, and the suite asks for the day it
-    // ran on, so the whole answer depends on the day of the run. Seen: recorded on 2026-10-10,
-    // replayed on 2026-10-11, the events moved.
+    // ran on, so the whole answer depends on the day of the run. Seen: the events moved when a
+    // recording was replayed on the next day.
     [/\/p\/calendar\.[^/]*\/[^/]+\/[^/]*\.resource\.uP/, []],
 ];
 
@@ -491,9 +490,8 @@ const MEASUREMENT = /Response Time|Memory|^sessionKey$|^serverName$/;
 const ID_KEYS = /^(id|chanID|channelId|typeId|typeID|fragment|portletId|entityTypeId)$/;
 // Keys whose values are principal keys: the entity type id, a dot, and the key (13.admin,
 // 12.local.3). STRING_MASKS can mask the type of a group's key by its service; a person's key
-// has none, so it is masked by the field's name. Seen: 14.admin in the recording (CI run
-// 38107388398, runner image ubuntu24/20261004.327) and in CI run 38775913401 (ubuntu24/20261012.334),
-// 13.admin in CI run 42455427011 (ubuntu24/20261101.360). Both replays ran uPortal 498252acd.
+// has none, so it is masked by the field's name. Seen: 14.admin in the recording,
+// 13.admin in a replay of the same uPortal build on a later image of the CI runner.
 const PRINCIPAL_KEYS = /^principalString$/;
 
 export function maskJson(value, origin) {
@@ -502,7 +500,7 @@ export function maskJson(value, origin) {
         // 5.17 orders many lists (portlets, categories, groups, layout nodes from fragments) by
         // generated ids, which differ from machine to machine, so the order of objects in an
         // array is not compared. Arrays of plain values keep their order.
-        // Seen: CI run 38100658549, where the registry's categories and the layout's regions came
+        // Seen: on another machine, the registry's categories and the layout's regions came
         // in another order than in the recording from master.
         return masked.every((v) => v && typeof v === 'object') ? sortArray(masked) : masked;
     }
@@ -699,7 +697,7 @@ function compareBody(expected, actual, add) {
         // Order is not compared: 5.17 merges fragments and lists portlets in an order that
         // depends on generated ids. Each element, with its attributes and depth, still is.
         // Seen: the session-timeout script and the marketplace's rating dialogs moved between
-        // the recording from master and a replay on another machine (CI run 38100658549).
+        // the recording from master and a replay on another machine.
         const lines = outlineDiff(expected.outline.toSorted(), actual.outline.toSorted());
         if (lines.length > 0) add('body', null, null, lines);
     } else if (stable(expected) !== stable(actual)) {

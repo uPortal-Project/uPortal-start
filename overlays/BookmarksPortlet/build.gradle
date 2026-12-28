@@ -14,9 +14,9 @@ configurations {
 
 /*
  * src/main/java has a copy of a class of this version of the portlet, with a fix for users with two
- * rows of settings (docs/developer/modernization/notes/bookmarks-with-two-rows.md).  It replaces the
- * WAR's class.  For another version, compare it with the portlet's own first;  delete it once the
- * portlet has the fix.
+ * rows of settings (docs/overlay-libraries.md).  It replaces the WAR's class.
+ * For another version, compare it with the portlet's own first;  delete it once the portlet has
+ * the fix.
  */
 String patchedVersion = '1.3.1'
 

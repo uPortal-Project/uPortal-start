@@ -19,7 +19,7 @@ import { ownUser } from "../utils/own-users";
 
 /*
  * Every bundled portlet in every portlet mode it declares, maximised and in
- * normal state (MOD-D29 item 5). Each render must answer 200, show the
+ * normal state (MOD-D29). Each render must answer 200, show the
  * portlet in the requested mode without uPortal's error portlet, and leave no
  * console error or uncaught exception behind (messages from other hosts are
  * annotated instead, see isOtherHostMessage). The portlets come from the
@@ -227,18 +227,18 @@ function printInFlightNotesOfFailedTest(info: TestInfo): void {
  * The user who renders a portlet: guest for Guests-only portlets, staff for
  * portlets of Everyone or Authenticated Users, admin otherwise (Portal
  * Administrators hold ALL_PERMISSIONS) and always in config mode. Staff,
- * not student: favorites.spec.ts changes student's favorites, and in
- * Integration run 38109073749 two of its tests passed only on a retry while
- * this spec rendered portlets as student in parallel.
+ * not student: favorites.spec.ts changes student's favorites, and two
+ * of its tests passed only on a retry while this spec rendered portlets as
+ * student in parallel.
  *
  * NewsReader portlets render as the worker's own user instead. Every
  * NewsReader portlet of a user reads and saves one news set, and NewsReader
  * hands the same cached copy of it to every session of the user. Two
  * sessions that render NewsReader portlets at once both save that copy, and
  * the second render shows uPortal's error portlet ("Illegal attempt to
- * associate a collection with two open sessions"). The two workers of this
- * spec rendered motley-fool and movie-news in edit mode as staff in the same
- * second in Integration run 42507870441 (job 128815050922).
+ * associate a collection with two open sessions"). This happened when the two
+ * workers of this spec rendered motley-fool and movie-news in edit mode as
+ * the same user in the same second.
  */
 function userFor(portlet: BundledPortlet, mode: Mode): User {
   if (mode === "config") return config.users.admin;

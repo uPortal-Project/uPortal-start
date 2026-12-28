@@ -12,9 +12,9 @@ const config: PlaywrightTestConfig = {
   testDir: "visual",
   testMatch: "**/*.visual.ts",
   retries: 0,
-  // One page at a time: in four runs (38106773735 to 38120174431) the guest
-  // page's load event never fired when both workers opened their first page
-  // on a fresh portal at the same moment
+  // One page at a time: the guest page's load event sometimes never fires
+  // when both workers open their first page on a fresh portal at the same
+  // moment
   workers: 1,
   // The first pages after the portal starts load its caches
   timeout: 60_000,

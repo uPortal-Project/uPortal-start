@@ -15,8 +15,8 @@ import {
  * its own: the browser keeps the cookie that arrives last, and the user
  * would end up in a session without the sign-in.
  *
- * The login form's page starts such requests by itself (layout.json, in
- * Integration run 42753109471), and which answer arrives last is a matter of
+ * The login form's page starts such requests by itself (layout.json is
+ * one), and which answer arrives last is a matter of
  * timing. These tests fix the order: the late request takes the session id
  * the browser had before the sign-in, and reaches the portal once /Login has
  * answered. It goes through the browser context's own request client, which

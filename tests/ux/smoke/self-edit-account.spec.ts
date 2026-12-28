@@ -47,7 +47,7 @@ import {
  * ignored, is gone from the component. The form shows the user name,
  * read-only, for password managers.
  *
- * Fixed (uPortal, MOD-D45, approved by the project owner):
+ * Changed in uPortal 6.0 (MOD-D45):
  * - A new password needs the current password: "Please enter your current
  *   password" when it is missing, "Provided password does not match the
  *   current account password" when it is wrong. uPortal 5.17 asked only for

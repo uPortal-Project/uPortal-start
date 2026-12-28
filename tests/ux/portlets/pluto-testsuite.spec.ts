@@ -12,10 +12,9 @@ import {
 
 /*
  * Apache Pluto's portlet API compatibility test suite (overlays/pluto-testsuite,
- * MOD-D29 item 4), run through uPortal. It checks the JSR-286 portlet
- * container that runs the bundled portlet WARs: Apache Pluto 2.1.0-M3's jars
- * today, and later the Pluto sources in uPortal's tree, moved to
- * jakarta.servlet, on Tomcat 11 (MOD-Q5).
+ * MOD-D29), run through uPortal. It checks the JSR-286 portlet
+ * container that runs the bundled portlet WARs: the Pluto sources in uPortal's
+ * tree, moved to jakarta.servlet, on Tomcat 11 (MOD-Q5).
  *
  * The suite has three portlets, each with a list of tests:
  *  - test-portlet-1 and test-portlet-2 (quickstart data, on the Testing tab of

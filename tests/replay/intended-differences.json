@@ -13,7 +13,7 @@
             "path": "*",
             "field": "body",
             "detail": "^- +h3 \"Apache Tomcat/[0-9.]+\"$",
-            "reason": "Tomcat's own error pages no longer end in the Tomcat version: uPortal-start's server.xml puts an ErrorReportValve with showReport=\"false\" and showServerInfo=\"false\" on the Host (uPortal-start \"fix(tomcat): leave the report and version off tomcat's error pages\"). 5.17 showed \"Apache Tomcat/8.5.100\". The valve also drops the Type, Message and Description paragraphs, which the outline doesn't keep. Only the removal is intended; a version line that comes back fails the replay. This entry replaces tomcat-9-error-page-version, which explained the 8.5 to 9.0 version change.",
+            "reason": "Tomcat's own error pages no longer end in the Tomcat version: uPortal-start's server.xml puts an ErrorReportValve with showReport=\"false\" and showServerInfo=\"false\" on the Host (uPortal-start \"fix(tomcat): leave the report and version off tomcat's error pages\"). 5.17 showed \"Apache Tomcat/8.5.100\". The valve also drops the Type, Message and Description paragraphs, which the outline doesn't keep. Only the removal is intended; a version line that comes back fails the replay.",
             "log": "MOD-I250",
             "visible": true,
             "upgrading": "Tomcat's error pages no longer show the Tomcat version"
@@ -36,7 +36,7 @@
             "field": "header:content-type",
             "from": "application/json;charset=ISO-8859-1",
             "to": "application/json;charset=UTF-8",
-            "reason": "Error responses that uPortal writes as JSON (401, 403, 404 from the /api controllers) now say UTF-8. The same uPortal webapp on Tomcat 8.5 still says ISO-8859-1, so the change comes with Tomcat 9 (uPortal-start 2df5751); UTF-8 is what the bodies are.",
+            "reason": "Error responses that uPortal writes as JSON (401, 403, 404 from the /api controllers) now say UTF-8. The same uPortal webapp on Tomcat 8.5 still says ISO-8859-1, so the change comes with Tomcat 9; UTF-8 is what the bodies are.",
             "log": "MOD-D17",
             "visible": true,
             "upgrading": "uPortal-start runs Tomcat 11"
@@ -99,7 +99,7 @@
             "field": "location",
             "fromMatch": "pP_actionException=org\\.springframework\\.web\\.portlet\\.NoHandlerFoundException",
             "toMatch": "pP_actionException=org\\.apereo\\.portal\\.spring\\.web\\.portlet\\.NoHandlerFoundException",
-            "reason": "A portlet action without a handler reports the exception in the redirect; its class is now the vendored Portlet MVC's (uPortal 272a417fb3). The redirect is otherwise the same. That the portal puts an exception message into a URL is 5.17 behaviour (see the http-replay notes).",
+            "reason": "A portlet action without a handler reports the exception in the redirect; its class is now the vendored Portlet MVC's. The redirect is otherwise the same. That the portal puts an exception message into a URL is 5.17 behaviour.",
             "log": "MOD-D26",
             "visible": true,
             "upgrading": "Spring Portlet MVC is now part of uPortal"
@@ -110,8 +110,8 @@
             "field": "status",
             "from": 405,
             "to": 404,
-            "reason": "An unmapped GET under /api answered 405 with Allow: POST on 5.17, because the /api dispatcher also loads renderingServletContext.xml and its legacy handler mapping matched PortalController's /** for POST. uPortal 3127a82ab9 maps the servlet controllers with RequestMappingHandlerMapping, and the same requests now answer 404. To review with WS6.",
-            "log": "uPortal 3127a82ab9",
+            "reason": "An unmapped GET under /api answered 405 with Allow: POST on 5.17, because the /api dispatcher also loads renderingServletContext.xml and its legacy handler mapping matched PortalController's /** for POST. uPortal now maps the servlet controllers with RequestMappingHandlerMapping, and the same requests now answer 404.",
+            "log": "uPortal \"refactor(mvc): map servlet controllers with requestmappinghandlermapping\"",
             "visible": true,
             "upgrading": "Servlet controllers are mapped by RequestMappingHandlerMapping"
         },
@@ -121,8 +121,8 @@
             "field": "header:allow",
             "from": "POST",
             "to": null,
-            "reason": "An unmapped GET under /api answered 405 with Allow: POST on 5.17, because the /api dispatcher also loads renderingServletContext.xml and its legacy handler mapping matched PortalController's /** for POST. uPortal 3127a82ab9 maps the servlet controllers with RequestMappingHandlerMapping, and the same requests now answer 404. To review with WS6.",
-            "log": "uPortal 3127a82ab9",
+            "reason": "An unmapped GET under /api answered 405 with Allow: POST on 5.17, because the /api dispatcher also loads renderingServletContext.xml and its legacy handler mapping matched PortalController's /** for POST. uPortal now maps the servlet controllers with RequestMappingHandlerMapping, and the same requests now answer 404.",
+            "log": "uPortal \"refactor(mvc): map servlet controllers with requestmappinghandlermapping\"",
             "visible": true,
             "upgrading": "Servlet controllers are mapped by RequestMappingHandlerMapping"
         },
@@ -132,7 +132,7 @@
             "field": "body",
             "detail": "^[+-] +((title|h1) \"HTTP Status 40[45] – (Not Found|Method Not Allowed)\"|h3 \"Apache Tomcat/[0-9.]+\")$",
             "reason": "The error page that goes with the 405 to 404 change above.",
-            "log": "uPortal 3127a82ab9",
+            "log": "uPortal \"refactor(mvc): map servlet controllers with requestmappinghandlermapping\"",
             "visible": true,
             "upgrading": "Servlet controllers are mapped by RequestMappingHandlerMapping"
         },
@@ -140,8 +140,8 @@
             "id": "spring-js-resource-servlet-removed",
             "path": "/uPortal/resources/*",
             "field": "*",
-            "reason": "uPortal bcc1d9139d removes the spring-js ResourceServlet, which served /resources/* from jars; nothing in the portal or the Playwright suite requested it. Its URLs answer 404 now. To review with WS6.",
-            "log": "uPortal bcc1d9139d",
+            "reason": "uPortal removes the spring-js ResourceServlet, which served /resources/* from jars; nothing in the portal or the Playwright suite requested it. Its URLs answer 404 now.",
+            "log": "MOD-I173",
             "visible": true,
             "upgrading": "The /resources/* servlet is gone"
         },
@@ -156,7 +156,7 @@
             ],
             "status": 403,
             "field": "*",
-            "reason": "Unsafe requests under /api now need Spring Security's CSRF token (uPortal dc9f4c90fb). The probes send none, so each answers 403 with Tomcat's error page, whatever 5.17 answered: 200 for a removeFavorite of an unknown channel and 204 for an admin's DELETE of an unknown portlet definition (lost access, rule 2), 401 for guests, and 400, 404 or 500 for requests 5.17 refused later.",
+            "reason": "Unsafe requests under /api now need Spring Security's CSRF token. The probes send none, so each answers 403 with Tomcat's error page, whatever 5.17 answered: 200 for a removeFavorite of an unknown channel and 204 for an admin's DELETE of an unknown portlet definition (lost access, rule 2), 401 for guests, and 400, 404 or 500 for requests 5.17 refused later.",
             "log": "MOD-I130",
             "visible": true,
             "upgrading": "Unsafe requests to /api need the CSRF token"
@@ -176,7 +176,7 @@
             "method": "GET",
             "status": 404,
             "field": "*",
-            "reason": "/api/updatePermission changed permissions on a GET, which no CSRF check covers; it now accepts POST only (uPortal dc9f4c90fb). A GET answered 400 for missing parameters on 5.17 and answers 404 now, as other unmapped GETs under /api do.",
+            "reason": "/api/updatePermission changed permissions on a GET, which no CSRF check covers; it now accepts POST only. A GET answered 400 for missing parameters on 5.17 and answers 404 now, as other unmapped GETs under /api do.",
             "log": "MOD-I130",
             "visible": true,
             "upgrading": "Unsafe requests to /api need the CSRF token"
@@ -206,7 +206,7 @@
             "field": "body",
             "detail": "^[+-] +a#portalCASLoginLink\\.btn\\.btn-primary\\[href=(/uPortal/p/login|/cas/login\\?service)\\]$",
             "reason": "uPortal-start no longer deploys CAS; the Sign In button on guest pages opens the portal's own login form (/uPortal/p/login) instead of /cas/login.",
-            "log": "uPortal-start 0efe5a1",
+            "log": "uPortal-start \"feat!: sign in with uPortal's local login by default\"",
             "visible": true,
             "upgrading": "uPortal-start signs users in locally; CAS is opt-in"
         },
@@ -215,7 +215,7 @@
             "security": "logins.*.cas.password",
             "to": "refused",
             "reason": "There is no CAS server in uPortal-start any more, so signing in through /cas/login fails for every account. The portal's own login still accepts the right password and refuses a wrong one.",
-            "log": "uPortal-start 0efe5a1",
+            "log": "uPortal-start \"feat!: sign in with uPortal's local login by default\"",
             "visible": true,
             "upgrading": "uPortal-start signs users in locally; CAS is opt-in"
         },
@@ -250,7 +250,7 @@
             "field": "body",
             "detail": "^(- |\\+ +script\\[type=module\\]\\[src=/uPortal/webcomponents/assets/up-favorites-[^\\]]+\\.js\\]$)",
             "reason": "The Favorites channel renders <up-favorites>: the portlet's list markup and edit link are gone from the page outline (the outline keeps no custom elements), and the page loads the component's module.",
-            "log": "uPortal-start 8b44d0a",
+            "log": "uPortal-start \"feat(data): render favorites as a web component channel\"",
             "visible": true,
             "upgrading": "Favorites is a web component"
         },
@@ -260,7 +260,7 @@
             "field": "body",
             "detail": "(\\.editable: removed|webComponent\\.(moduleUrl|tagName|preferenceAttributes)\\b.*up-favorites|webComponent\\.preferenceAttributes: added .*max-height|\\.type: \"Portlet\" -> \"Web Component\")",
             "reason": "The portlet registry and marketplace APIs describe Favorites as a Web Component channel: the type changes, the webComponent parameters are added and the portlet's editable parameter is gone. The type line also covers Popular Portlets.",
-            "log": "uPortal-start 8b44d0a",
+            "log": "uPortal-start \"feat(data): render favorites as a web component channel\"",
             "visible": true,
             "upgrading": "Favorites is a web component"
         },
@@ -270,7 +270,7 @@
             "field": "body",
             "detail": "webComponent\\.(moduleUrl|tagName): added .*up-popular-portlets",
             "reason": "The portlet registry and marketplace APIs list Popular Portlets' webComponent parameters.",
-            "log": "uPortal-start d34ce71",
+            "log": "uPortal-start \"feat(data): render popular portlets as a web component channel\"",
             "visible": true,
             "upgrading": "Popular Portlets is a web component"
         },
@@ -280,7 +280,7 @@
             "field": "body",
             "detail": "^(- |\\+ +script\\[type=module\\]\\[src=/uPortal/webcomponents/assets/up-popular-portlets-[^\\]]+\\.js\\]$)",
             "reason": "Popular Portlets renders <up-popular-portlets>: the portlet's form and DataTables markup are gone from the page outline, and the page loads the component's module.",
-            "log": "uPortal-start d34ce71",
+            "log": "uPortal-start \"feat(data): render popular portlets as a web component channel\"",
             "visible": true,
             "upgrading": "Popular Portlets is a web component"
         },
@@ -290,7 +290,7 @@
             "field": "body",
             "detail": "^- +script\\[type=text/javascript\\]\\[src=/resource-server/webjars/datatables\\.net-(searchpanes|select)(-bs5)?/js/[A-Za-z0-9.]+\\.min\\.js\\]$",
             "reason": "The Respondr skin no longer loads the DataTables extensions SearchPanes and Select on every page. The filters of the permission tables used them, and those tables became admin pages.",
-            "log": "uPortal chore/remove-searchpanes",
+            "log": "uPortal \"perf(skin): stop loading datatables searchpanes and select\"",
             "visible": true,
             "upgrading": "The skin no longer loads DataTables SearchPanes and Select"
         },
@@ -300,7 +300,7 @@
             "field": "body",
             "detail": "^(- +script\\[type=text/javascript\\]\\[src=/resource-server/rs/underscore/1\\.8\\.3/underscore\\.min\\.js\\]|\\+ +script\\[type=text/javascript\\]\\[src=/uPortal/webjars/underscore/underscore-umd-min\\.js\\])$",
             "reason": "The Respondr skin loads Underscore 1.13.8 from uPortal, in place of 1.8.3 from the resource server.",
-            "log": "uPortal 300e044e4b",
+            "log": "uPortal \"build(deps): move underscore to 1.13.8\"",
             "visible": true,
             "upgrading": "Underscore 1.13.8"
         },
@@ -312,7 +312,7 @@
             "from": null,
             "to": "/uPortal/Login",
             "reason": "The cookie check always returns to /Login. In 5.17 the session held the address, so a request that didn't come from /Login was redirected to no address at all.",
-            "log": "uPortal 057d44a743",
+            "log": "uPortal \"fix(login): keep the address of a tab through the cookie check\"",
             "visible": true,
             "upgrading": "The cookie check of /Login keeps the address"
         },
@@ -322,7 +322,7 @@
             "field": "body",
             "detail": "^(- .*(input\\.background-value\\[|form\\.background-edit-form\\[|_background-edit-control$|_background-preference-stylesheet$)|\\+ +script\\[type=module\\]\\[src=/uPortal/webcomponents/assets/up-background-preference-[^\\]]+\\.js\\]$)",
             "reason": "The Background Preference channel in the Customize panel renders <up-background-preference>: the portlet's edit form, hidden input, edit control and inline stylesheet are gone from every page that has the panel, and the page loads the component's module. The component sets the background with an adopted stylesheet, which the outline doesn't show.",
-            "log": "uPortal-start d65aa9e",
+            "log": "uPortal-start \"feat(data): render background preference as a web component channel\"",
             "visible": true,
             "upgrading": "Background Preference is a web component"
         },
@@ -332,7 +332,7 @@
             "field": "body",
             "detail": "(webComponent\\.(moduleUrl|tagName): added .*up-background-prefer|portletName: \"backgroundPreference\" -> \"WebComponent\")",
             "reason": "The layout and portlet registry APIs describe Background Preference as a Web Component channel: its portletName becomes WebComponent and the webComponent parameters are added.",
-            "log": "uPortal-start d65aa9e",
+            "log": "uPortal-start \"feat(data): render background preference as a web component channel\"",
             "visible": true,
             "upgrading": "Background Preference is a web component"
         },
@@ -342,7 +342,7 @@
             "field": "body",
             "detail": "webComponent\\.(moduleUrl|tagName): added .*up-self-edit-acc",
             "reason": "The portlet registry and marketplace APIs describe Password Management (passwordmgr) as a Web Component channel: the webComponent parameters naming up-self-edit-account are added. Its type change is the Web Component type line that the Favorites entry already covers. passwordmgr is in no quickstart layout, so no page outline changes.",
-            "log": "uPortal-start 85329a9",
+            "log": "uPortal-start \"revert: bring back the self edit account component and data switch\"",
             "visible": true,
             "upgrading": "Password Management is a web component"
         },
@@ -352,7 +352,7 @@
             "field": "body",
             "detail": "^(- |\\+ +script\\[type=module\\]\\[src=/uPortal/webcomponents/assets/up-user-locale-[^\\]]+\\.js\\]$)",
             "reason": "The User Locales Selector channel renders <up-user-locale>: the portlet's form with one radio button per locale and its Update button are gone from the page outline, and the page loads the component's module.",
-            "log": "uPortal-start 24fbb0b",
+            "log": "uPortal-start \"feat(data): render the user locale selector as a web component channel\"",
             "visible": true,
             "upgrading": "The user locale selector is a web component"
         },
@@ -362,7 +362,7 @@
             "field": "body",
             "detail": "webComponent\\.(moduleUrl|tagName): added .*up-user-locale",
             "reason": "The portlet registry and marketplace APIs list the User Locales Selector's webComponent parameters. Its type change is the Favorites registry entry's type line.",
-            "log": "uPortal-start 24fbb0b",
+            "log": "uPortal-start \"feat(data): render the user locale selector as a web component channel\"",
             "visible": true,
             "upgrading": "The user locale selector is a web component"
         },
@@ -372,7 +372,7 @@
             "field": "body",
             "detail": "^(- .*(script\\[src=/uPortal/scripts/session-timeout\\.js\\]$|_session-timeout-dlg$|h4\\.modal-title \"Session expiration\"$|button\\.btn\\.btn-secondary\\.refresh-session\\[type=button\\] \"Yes, keep me signed in\"$|button\\.btn\\.btn-primary\\.logout\\[type=button\\] \"No, log me out\"$)|\\+ +script\\[type=module\\]\\[src=/uPortal/webcomponents/assets/up-session-timeout-[^\\]]+\\.js\\]$)",
             "reason": "The Session Timeout channel, in the header region of every signed-in page, renders <up-session-timeout>: the portlet's warning dialog (heading and two buttons) and the page's scripts/session-timeout.js are gone from the outline, and the page loads the component's module. The component builds its dialog when the warning is due.",
-            "log": "uPortal-start ccbdf89",
+            "log": "uPortal-start \"feat(data): render session timeout as a web component channel\"",
             "visible": true,
             "upgrading": "Session Timeout is a web component"
         },
@@ -391,7 +391,7 @@
             "field": "body",
             "detail": "(webComponent\\.(moduleUrl|tagName): added .*up-session-timeout|webComponent\\.preferenceAttributes: added .*\"enabled=en|portletName: \"SessionTimeout\" -> \"WebComponent\")",
             "reason": "The layout and portlet registry APIs describe Session Timeout as a Web Component channel: its portletName becomes WebComponent and the webComponent parameters are added, including the preference attributes for enabled, the dialog's display seconds and the logout URL.",
-            "log": "uPortal-start ccbdf89",
+            "log": "uPortal-start \"feat(data): render session timeout as a web component channel\"",
             "visible": true,
             "upgrading": "Session Timeout is a web component"
         },
@@ -401,7 +401,7 @@
             "field": "body",
             "detail": "^(- |\\+ +script\\[type=module\\]\\[src=/uPortal/webcomponents/assets/up-reset-my-layout-[^\\]]+\\.js\\]$)",
             "reason": "The Reset My Layout channel renders <up-reset-my-layout>: the flow's form with its Reset Now button is gone from the page outline, and the page loads the component's module.",
-            "log": "uPortal-start e3c7803",
+            "log": "uPortal-start \"feat(data): render reset my layout as a web component channel\"",
             "visible": true,
             "upgrading": "Reset My Layout is a web component"
         },
@@ -411,7 +411,7 @@
             "field": "body",
             "detail": "webComponent\\.(moduleUrl|tagName): added .*up-reset-my-layout",
             "reason": "The portlet registry and marketplace APIs list Reset My Layout's webComponent parameters. Its type change is the Favorites registry entry's type line.",
-            "log": "uPortal-start e3c7803",
+            "log": "uPortal-start \"feat(data): render reset my layout as a web component channel\"",
             "visible": true,
             "upgrading": "Reset My Layout is a web component"
         },
@@ -421,7 +421,7 @@
             "field": "body",
             "detail": "^(- .*(div#webSearchContainer\\.portal-search|_webSearchForm\\[method=POST\\]\\[action=/uPortal/p/search\\.ctf\\{n\\}/normal/action\\.uP\\?_csrf\\]\\[role=form\\]|_webSearchInput\\.form-control\\.searchInput\\[name=query\\]\\[type=search\\]|button#webSearchSubmit\\.btn\\.btn-secondary\\[name=submit\\]\\[type=submit\\] \"Search\"|link\\[type=text/css\\]\\[rel=stylesheet\\]\\[href=/uPortal/css/search/autosuggest\\.css\\]|script\\[type=text/javascript\\]\\[src=/uPortal/scripts/search/autosuggestHandler\\.js\\])$|\\+ +script\\[type=module\\]\\[src=/uPortal/webcomponents/assets/up-search-[^\\]]+\\.js\\]$)",
             "reason": "The search-launcher channel, in the header region of every page, guest pages included, renders <up-search-launcher>: the Search portlet's form, field and Search button and the page's autosuggest script and stylesheet are gone from the outline, and the page loads the up-search module. The component's own box is in its shadow root, which the outline doesn't show.",
-            "log": "uPortal-start 46fc5e3",
+            "log": "uPortal-start \"feat(data): render search as web component channels\"",
             "visible": true,
             "upgrading": "Search is a web component, and the Search portlet is gone"
         },
@@ -431,7 +431,7 @@
             "field": "body",
             "detail": "(webComponent\\.(moduleUrl|tagName): added .*up-search|webComponent\\.attributes: added .*search-fname=search|portletName: \"Search\" -> \"WebComponent\")",
             "reason": "The layout and portlet registry APIs describe the search and search-launcher channels as Web Component channels: their portletName becomes WebComponent, and the webComponent parameters are added, including the launcher's search-fname attribute. Their type change is the Favorites registry entry's type line.",
-            "log": "uPortal-start 46fc5e3",
+            "log": "uPortal-start \"feat(data): render search as web component channels\"",
             "visible": true,
             "upgrading": "Search is a web component, and the Search portlet is gone"
         },
@@ -440,7 +440,7 @@
             "path": "/uPortal/*/search/autosuggest*",
             "field": "*",
             "reason": "uPortal removes the Search portlet's type-ahead script (scripts/search/autosuggestHandler.js) and stylesheet (css/search/autosuggest.css); the type-ahead is part of <up-search-box>. Both answer 404, with Tomcat's error page and its headers.",
-            "log": "uPortal c565460d2",
+            "log": "uPortal \"refactor(search)!: remove the search portlet and portlet-event search\"",
             "visible": true,
             "upgrading": "The type-ahead script and stylesheet are gone"
         },
@@ -452,7 +452,7 @@
             ],
             "field": "body",
             "reason": "The admin's marketplace list is larger than the replay keeps whole, so it is compared by shape and hash. The shape is the same and the hash changes; the other roles' lists show the cause, the Favorites and Popular Portlets entries above.",
-            "log": "uPortal-start 8b44d0a, d34ce71",
+            "log": "uPortal-start \"feat(data): render favorites as a web component channel\", \"feat(data): render popular portlets as a web component channel\"",
             "visible": true,
             "upgrading": "Favorites is a web component"
         },
@@ -461,8 +461,8 @@
             "path": "/uPortal/*",
             "field": "body",
             "detail": "^(- .*\\[role=(section|sectionhead)\\]$|\\+ +[^ \\[]*(\\.card|titlebar)[^ \\[]*$|- +input\\.form-control\\.up-autocomplete-searchterm\\[name=(principalDisplayName|activityDisplayName)\\]\\[type=text\\]$|\\+ +input#Pluto_\\{id\\}_ctf\\{n\\}_\\{id\\}_(principalDisplayName|activityDisplayName)\\.form-control\\.up-autocomplete-searchterm\\[name=(principalDisplayName|activityDisplayName)\\]\\[type=text\\]$)",
-            "reason": "uPortal d59247497 drops the abstract ARIA roles section and sectionhead from the cards and title bars of the uPortal portlets and Respondr's chrome, and gives the Permissions search inputs ids so their labels name them. The outline shows each card and title bar without [role=...] and the two inputs with their ids.",
-            "log": "uPortal d59247497",
+            "reason": "uPortal drops the abstract ARIA roles section and sectionhead from the cards and title bars of the uPortal portlets and Respondr's chrome, and gives the Permissions search inputs ids so their labels name them. The outline shows each card and title bar without [role=...] and the two inputs with their ids.",
+            "log": "uPortal \"fix(a11y): drop abstract aria roles and label the admin form controls\"",
             "visible": true,
             "upgrading": "Respondr fixes for the accessibility checks"
         },
@@ -471,7 +471,7 @@
             "path": "/uPortal/p/login/exclusive/render.uP",
             "field": "body",
             "detail": "^(- +input#Pluto_\\{id\\}_ctf\\{n\\}_\\{id\\}_tw_(userName|password)|\\+ +input#Pluto_\\{id\\}_ctf\\{n\\}_\\{id\\}_tw_(userName|password)\\.mw-100)\\.xform-control\\[name=(userName|password)\\]\\[type=(text|password)\\]$",
-            "reason": "uPortal bf63c9762a gives the two text fields of the login form the class mw-100, so that they stay in their column on a screen 320 pixels wide.",
+            "reason": "uPortal gives the two text fields of the login form the class mw-100, so that they stay in their column on a screen 320 pixels wide.",
             "log": "MOD-I615",
             "visible": false
         },
@@ -480,8 +480,8 @@
             "path": "/uPortal/api/*",
             "field": "body",
             "detail": "^\\$\\.[A-Za-z0-9_.\\[\\]]*\\.typeAndIdHash: \"(group|person)_[^\"]*\" -> \"(group|person)_([A-Za-z0-9]|_[0-9a-f]+_)*\"$",
-            "reason": "uPortal a939af93 gives each principal its own permission key: JsonEntityBean.getTypeAndIdHash used to turn every character outside ASCII letters, digits and _ into \"__\", so \"pags.Café\" and \"pags.Cafè\", or \"a.b\" and \"a_b\", got the same key. It now writes each such character, _ included, as _<hex code point>_: \"group_pags__Authenticated__Users\" becomes \"group_pags_2e_Authenticated_20_Users\" and \"person_admin__lo\" becomes \"person_admin_2d_lo\". /api/entities.json, /api/entities/group/*.json and /api/permissions/principals.json return the field.",
-            "log": "uPortal a939af93",
+            "reason": "uPortal gives each principal its own permission key: JsonEntityBean.getTypeAndIdHash used to turn every character outside ASCII letters, digits and _ into \"__\", so \"pags.Café\" and \"pags.Cafè\", or \"a.b\" and \"a_b\", got the same key. It now writes each such character, _ included, as _<hex code point>_: \"group_pags__Authenticated__Users\" becomes \"group_pags_2e_Authenticated_20_Users\" and \"person_admin__lo\" becomes \"person_admin_2d_lo\". /api/entities.json, /api/entities/group/*.json and /api/permissions/principals.json return the field.",
+            "log": "MOD-I274",
             "visible": true,
             "upgrading": "Entity keys (typeAndIdHash) spell out every character"
         },
@@ -489,7 +489,7 @@
             "id": "skin-css-pinned-compilers",
             "path": "/uPortal/media/skins/respondr/*.css",
             "field": "body",
-            "reason": "uPortal-start compiles the Respondr skins. master installs less ^3.13 and sass ^1.77 without a lockfile, so its CSS depends on the versions current on the day it is built. This branch installs the versions package-lock.json pins. The pages that use the CSS are compared on their own.",
+            "reason": "uPortal-start compiles the Respondr skins. master installs less ^3.13 and sass ^1.77 without a lockfile, so its CSS depends on the versions current on the day it is built. 6.0 installs the versions that package-lock.json pins. The pages that use the CSS are compared on their own.",
             "log": "MOD-I106",
             "visible": false,
             "where": "local",
@@ -654,7 +654,7 @@
             "status": 404,
             "field": "*",
             "reason": "uPortal 6.0 removes springfox, which is unmaintained and has no release for Spring 6. The Swagger UI page (served whatever SwaggerConfiguration.enabled says) and /api/swagger-resources answer Tomcat's 404 page. Nothing in uPortal or uPortal-start used them.",
-            "log": "P5-c, owner 2026-12-05",
+            "log": "MOD-D61",
             "visible": true,
             "upgrading": "The Swagger UI is gone"
         },
@@ -664,7 +664,7 @@
             "status": 404,
             "field": "*",
             "reason": "As springfox-removed. With the flag off, springfox answered this 404 with an empty body. Now Tomcat's 404 page answers it.",
-            "log": "P5-c, owner 2026-12-05",
+            "log": "MOD-D61",
             "visible": true,
             "upgrading": "The Swagger UI is gone"
         },
@@ -684,7 +684,7 @@
                 "sha": "cbdcdb0bd8d4a165"
             },
             "reason": "The student has signed in, so uPortal has replaced the (MD5) hash of the password with a PBKDF2 hash (uPortal \"feat(security): hash passwords with PBKDF2 and upgrade them at sign-in\"). An export of the user has the stored hash. The salt and hash are masked as {salted-hash}. The checksum is the one of the 5.17 export with {pbkdf2-sha256-600000}{salted-hash} in the password element, so any other change of the export still fails.",
-            "log": "P5-4",
+            "log": "uPortal \"feat(security): hash passwords with PBKDF2 and upgrade them at sign-in\"",
             "visible": true,
             "upgrading": "New password hashes, and no jasypt"
         },
@@ -701,7 +701,7 @@
             },
             "to": null,
             "reason": "Spring Security makes a CSRF token only when something reads it, as in its version 6 (uPortal \"refactor(security): load the CSRF token when something needs it\"). 5.17 made one for each request, and started a session to store it. The health check doesn't read the token, so a guest's request starts no session.",
-            "log": "P4-5",
+            "log": "uPortal \"refactor(security): load the CSRF token when something needs it\"",
             "visible": true,
             "upgrading": "Spring Security uses the defaults of version 7"
         },
@@ -710,7 +710,7 @@
             "security": "headers.guest /uPortal/health-check.cookies",
             "to": [],
             "reason": "The header snapshot's view of health-check-without-session.",
-            "log": "P4-5",
+            "log": "uPortal \"refactor(security): load the CSRF token when something needs it\"",
             "visible": true,
             "upgrading": "Spring Security uses the defaults of version 7"
         },
@@ -1133,7 +1133,7 @@
             "from": 200,
             "to": 302,
             "reason": "The portlet is a server-rendered admin page now, and an address of a step in the old flow redirects to its start. The page's own URL, /uPortal/admin/user-administration, checks the same permission.",
-            "log": "uPortal feat/admin-user-administration (MOD-D19)",
+            "log": "MOD-D19",
             "visible": true,
             "upgrading": "User Administration is an admin page"
         },
@@ -1149,7 +1149,7 @@
             "from": null,
             "to": "/uPortal/admin/user-administration",
             "reason": "The address of the admin page, for the redirect above.",
-            "log": "uPortal feat/admin-user-administration (MOD-D19)",
+            "log": "MOD-D19",
             "visible": true,
             "upgrading": "User Administration is an admin page"
         },
@@ -1165,7 +1165,7 @@
             "from": "no-cache, max-age=0, must-revalidate",
             "to": "no-cache, no-store, max-age=0, must-revalidate",
             "reason": "The redirect above is not cached, as the portal's other redirects.",
-            "log": "uPortal feat/admin-user-administration (MOD-D19)",
+            "log": "MOD-D19",
             "visible": true,
             "upgrading": "User Administration is an admin page"
         },
@@ -1181,7 +1181,7 @@
             "from": "{http-date}",
             "to": "0",
             "reason": "The redirect above is not cached, as the portal's other redirects.",
-            "log": "uPortal feat/admin-user-administration (MOD-D19)",
+            "log": "MOD-D19",
             "visible": true,
             "upgrading": "User Administration is an admin page"
         },
@@ -1197,7 +1197,7 @@
             "from": "text/html;charset=UTF-8",
             "to": null,
             "reason": "The redirect above has no content, so it has no header that describes content.",
-            "log": "uPortal feat/admin-user-administration (MOD-D19)",
+            "log": "MOD-D19",
             "visible": true,
             "upgrading": "User Administration is an admin page"
         },
@@ -1213,7 +1213,7 @@
             "from": "gzip",
             "to": null,
             "reason": "The redirect above has no content, so it has no header that describes content.",
-            "log": "uPortal feat/admin-user-administration (MOD-D19)",
+            "log": "MOD-D19",
             "visible": true,
             "upgrading": "User Administration is an admin page"
         },
@@ -1229,7 +1229,7 @@
             "from": "en-US",
             "to": null,
             "reason": "The redirect above has no content, so it has no header that describes content.",
-            "log": "uPortal feat/admin-user-administration (MOD-D19)",
+            "log": "MOD-D19",
             "visible": true,
             "upgrading": "User Administration is an admin page"
         },
@@ -1245,7 +1245,7 @@
             "from": "accept-encoding",
             "to": null,
             "reason": "The redirect above has no content that could be compressed.",
-            "log": "uPortal feat/admin-user-administration (MOD-D19)",
+            "log": "MOD-D19",
             "visible": true,
             "upgrading": "User Administration is an admin page"
         },
@@ -1261,7 +1261,7 @@
             "from": "html",
             "to": "empty",
             "reason": "The redirect above has no content.",
-            "log": "uPortal feat/admin-user-administration (MOD-D19)",
+            "log": "MOD-D19",
             "visible": true,
             "upgrading": "User Administration is an admin page"
         },
@@ -1277,7 +1277,7 @@
             "from": 200,
             "to": 302,
             "reason": "The portlet is a server-rendered admin page now, and its permalink redirects there. The page's own URL, /uPortal/admin/AttributeSwapper, checks the same permission.",
-            "log": "uPortal feat/admin-pages-fragments (MOD-D19)",
+            "log": "MOD-D19",
             "visible": true,
             "upgrading": "Attribute Swapper is an admin page"
         },
@@ -1293,7 +1293,7 @@
             "from": null,
             "to": "/uPortal/admin/AttributeSwapper",
             "reason": "The address of the admin page, for the redirect above.",
-            "log": "uPortal feat/admin-pages-fragments (MOD-D19)",
+            "log": "MOD-D19",
             "visible": true,
             "upgrading": "Attribute Swapper is an admin page"
         },
@@ -1309,7 +1309,7 @@
             "from": "text/html;charset=UTF-8",
             "to": null,
             "reason": "The redirect above has no content and is not cached. The header describes content, so it is gone.",
-            "log": "uPortal feat/admin-pages-fragments (MOD-D19)",
+            "log": "MOD-D19",
             "visible": true,
             "upgrading": "Attribute Swapper is an admin page"
         },
@@ -1325,7 +1325,7 @@
             "from": "gzip",
             "to": null,
             "reason": "The redirect above has no content and is not cached. The header describes content, so it is gone.",
-            "log": "uPortal feat/admin-pages-fragments (MOD-D19)",
+            "log": "MOD-D19",
             "visible": true,
             "upgrading": "Attribute Swapper is an admin page"
         },
@@ -1341,7 +1341,7 @@
             "from": "en-US",
             "to": null,
             "reason": "The redirect above has no content and is not cached. The header describes content, so it is gone.",
-            "log": "uPortal feat/admin-pages-fragments (MOD-D19)",
+            "log": "MOD-D19",
             "visible": true,
             "upgrading": "Attribute Swapper is an admin page"
         },
@@ -1357,7 +1357,7 @@
             "from": "no-cache, max-age=0, must-revalidate",
             "to": "no-cache, no-store, max-age=0, must-revalidate",
             "reason": "The redirect above has no content and is not cached. Spring Security writes the value for such a response.",
-            "log": "uPortal feat/admin-pages-fragments (MOD-D19)",
+            "log": "MOD-D19",
             "visible": true,
             "upgrading": "Attribute Swapper is an admin page"
         },
@@ -1373,7 +1373,7 @@
             "from": "{http-date}",
             "to": "0",
             "reason": "The redirect above has no content and is not cached. Spring Security writes the value for such a response.",
-            "log": "uPortal feat/admin-pages-fragments (MOD-D19)",
+            "log": "MOD-D19",
             "visible": true,
             "upgrading": "Attribute Swapper is an admin page"
         },
@@ -1389,7 +1389,7 @@
             "from": "accept-encoding",
             "to": null,
             "reason": "The redirect above has no content and is not cached. The header describes content, so it is gone.",
-            "log": "uPortal feat/admin-pages-fragments (MOD-D19)",
+            "log": "MOD-D19",
             "visible": true,
             "upgrading": "Attribute Swapper is an admin page"
         },
@@ -1403,7 +1403,7 @@
             "status": 302,
             "field": "body",
             "reason": "The redirect above has no content.",
-            "log": "uPortal feat/admin-pages-fragments (MOD-D19)",
+            "log": "MOD-D19",
             "visible": true,
             "upgrading": "Attribute Swapper is an admin page"
         },
@@ -1419,7 +1419,7 @@
             "from": 200,
             "to": 302,
             "reason": "The portlet is a server-rendered admin page now, and its permalink redirects there. The page's own URL, /uPortal/admin/fragment-audit, checks the same permission.",
-            "log": "uPortal feat/admin-pages-fragments (MOD-D19)",
+            "log": "MOD-D19",
             "visible": true,
             "upgrading": "Fragment Audit is an admin page"
         },
@@ -1435,7 +1435,7 @@
             "from": null,
             "to": "/uPortal/admin/fragment-audit",
             "reason": "The address of the admin page, for the redirect above.",
-            "log": "uPortal feat/admin-pages-fragments (MOD-D19)",
+            "log": "MOD-D19",
             "visible": true,
             "upgrading": "Fragment Audit is an admin page"
         },
@@ -1451,7 +1451,7 @@
             "from": "text/html;charset=UTF-8",
             "to": null,
             "reason": "The redirect above has no content and is not cached. The header describes content, so it is gone.",
-            "log": "uPortal feat/admin-pages-fragments (MOD-D19)",
+            "log": "MOD-D19",
             "visible": true,
             "upgrading": "Fragment Audit is an admin page"
         },
@@ -1467,7 +1467,7 @@
             "from": "gzip",
             "to": null,
             "reason": "The redirect above has no content and is not cached. The header describes content, so it is gone.",
-            "log": "uPortal feat/admin-pages-fragments (MOD-D19)",
+            "log": "MOD-D19",
             "visible": true,
             "upgrading": "Fragment Audit is an admin page"
         },
@@ -1483,7 +1483,7 @@
             "from": "en-US",
             "to": null,
             "reason": "The redirect above has no content and is not cached. The header describes content, so it is gone.",
-            "log": "uPortal feat/admin-pages-fragments (MOD-D19)",
+            "log": "MOD-D19",
             "visible": true,
             "upgrading": "Fragment Audit is an admin page"
         },
@@ -1499,7 +1499,7 @@
             "from": "no-cache, max-age=0, must-revalidate",
             "to": "no-cache, no-store, max-age=0, must-revalidate",
             "reason": "The redirect above has no content and is not cached. Spring Security writes the value for such a response.",
-            "log": "uPortal feat/admin-pages-fragments (MOD-D19)",
+            "log": "MOD-D19",
             "visible": true,
             "upgrading": "Fragment Audit is an admin page"
         },
@@ -1515,7 +1515,7 @@
             "from": "{http-date}",
             "to": "0",
             "reason": "The redirect above has no content and is not cached. Spring Security writes the value for such a response.",
-            "log": "uPortal feat/admin-pages-fragments (MOD-D19)",
+            "log": "MOD-D19",
             "visible": true,
             "upgrading": "Fragment Audit is an admin page"
         },
@@ -1531,7 +1531,7 @@
             "from": "accept-encoding",
             "to": null,
             "reason": "The redirect above has no content and is not cached. The header describes content, so it is gone.",
-            "log": "uPortal feat/admin-pages-fragments (MOD-D19)",
+            "log": "MOD-D19",
             "visible": true,
             "upgrading": "Fragment Audit is an admin page"
         },
@@ -1545,7 +1545,7 @@
             "status": 302,
             "field": "body",
             "reason": "The redirect above has no content.",
-            "log": "uPortal feat/admin-pages-fragments (MOD-D19)",
+            "log": "MOD-D19",
             "visible": true,
             "upgrading": "Fragment Audit is an admin page"
         },
@@ -1686,7 +1686,7 @@
             "from": 500,
             "to": 200,
             "reason": "5.17 answers 500, because the address uses a stylesheet descriptor that is gone. It uses the one of v4-3 now.",
-            "log": "uPortal fix/layout-json-v1 (MOD-I672)",
+            "log": "MOD-I672",
             "visible": true,
             "upgrading": "The first version of layout.json works again"
         },
@@ -1700,7 +1700,7 @@
             "from": "text/html;charset=UTF-8",
             "to": "application/json;charset=UTF-8",
             "reason": "The JSON (layout-json-v1-status) in place of the compressed error page.",
-            "log": "uPortal fix/layout-json-v1 (MOD-I672)",
+            "log": "MOD-I672",
             "visible": true,
             "upgrading": "The first version of layout.json works again"
         },
@@ -1714,7 +1714,7 @@
             "from": "gzip",
             "to": null,
             "reason": "The JSON (layout-json-v1-status) in place of the compressed error page.",
-            "log": "uPortal fix/layout-json-v1 (MOD-I672)",
+            "log": "MOD-I672",
             "visible": true,
             "upgrading": "The first version of layout.json works again"
         },
@@ -1728,7 +1728,7 @@
             "from": "accept-encoding",
             "to": null,
             "reason": "The JSON (layout-json-v1-status) in place of the compressed error page.",
-            "log": "uPortal fix/layout-json-v1 (MOD-I672)",
+            "log": "MOD-I672",
             "visible": true,
             "upgrading": "The first version of layout.json works again"
         },
@@ -1740,7 +1740,7 @@
             "status": 200,
             "field": "header:etag",
             "reason": "ShallowEtagHeaderFilter gives a successful answer of the API an ETag, and an error none.",
-            "log": "uPortal fix/layout-json-v1 (MOD-I672)",
+            "log": "MOD-I672",
             "visible": true,
             "upgrading": "The first version of layout.json works again"
         },
@@ -1754,7 +1754,7 @@
             "from": "html",
             "to": "json",
             "reason": "The JSON (layout-json-v1-status) in place of the compressed error page.",
-            "log": "uPortal fix/layout-json-v1 (MOD-I672)",
+            "log": "MOD-I672",
             "visible": true,
             "upgrading": "The first version of layout.json works again"
         },
@@ -1768,7 +1768,7 @@
             "from": "text/plain;charset=ISO-8859-1",
             "to": "application/json;charset=UTF-8",
             "reason": "The answer (ajax-success-json-body) is JSON and says so.",
-            "log": "uPortal fix/api-json-answers",
+            "log": "MOD-I680",
             "visible": true,
             "upgrading": "Two APIs answer with JSON where they had single quotes"
         },
@@ -1782,7 +1782,7 @@
             "from": "text",
             "to": "json",
             "reason": "5.17 answered { 'success': 'true' }, which isn't JSON because of its single quotes. The answer is {\"success\":\"true\"} now.",
-            "log": "uPortal fix/api-json-answers",
+            "log": "MOD-I680",
             "visible": true,
             "upgrading": "Two APIs answer with JSON where they had single quotes"
         },
@@ -1796,7 +1796,7 @@
             "from": "binary",
             "to": "json",
             "reason": "5.17 answered { 'error': 'Not Found' } for an attribute group that doesn't exist, which isn't JSON because of its single quotes. The answer is {\"error\":\"Not Found\"} now.",
-            "log": "uPortal fix/api-json-answers",
+            "log": "MOD-I680",
             "visible": true,
             "upgrading": "Two APIs answer with JSON where they had single quotes"
         },
@@ -1816,7 +1816,7 @@
             "from": 500,
             "to": 403,
             "reason": "The list of fragments is for administrators. 5.17 answered 500 to anybody else, with a stack trace in the log. The answer is 403 now.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"fix(rest): answer 4xx where the request is the cause\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },
@@ -1836,7 +1836,7 @@
             "from": "gzip",
             "to": null,
             "reason": "The answer (fragment-list-forbidden-status) is short, so Tomcat doesn't compress it.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"fix(rest): answer 4xx where the request is the cause\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },
@@ -1856,7 +1856,7 @@
             "from": "accept-encoding",
             "to": null,
             "reason": "The answer (fragment-list-forbidden-status) is short, so Tomcat doesn't compress it.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"fix(rest): answer 4xx where the request is the cause\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },
@@ -1876,7 +1876,7 @@
             "from": "text/html;charset=UTF-8",
             "to": null,
             "reason": "The answer (fragment-list-forbidden-status) has no content.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"fix(rest): answer 4xx where the request is the cause\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },
@@ -1896,7 +1896,7 @@
             "from": "html",
             "to": "empty",
             "reason": "The answer (fragment-list-forbidden-status) has no content, where 5.17 showed the portal's page for a 500.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"fix(rest): answer 4xx where the request is the cause\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },
@@ -1916,7 +1916,7 @@
             "from": 500,
             "to": 403,
             "reason": "5.17 answered 500 to a user without the right to see an attribute group, with a stack trace in the log. The answer is 403 now.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"fix(rest): answer 4xx where the request is the cause\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },
@@ -1936,7 +1936,7 @@
             "from": "gzip",
             "to": null,
             "reason": "The answer (pags-forbidden-status) is short, so Tomcat doesn't compress it.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"fix(rest): answer 4xx where the request is the cause\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },
@@ -1956,7 +1956,7 @@
             "from": "accept-encoding",
             "to": null,
             "reason": "The answer (pags-forbidden-status) is short, so Tomcat doesn't compress it.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"fix(rest): answer 4xx where the request is the cause\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },
@@ -1976,7 +1976,7 @@
             "from": "html",
             "to": "empty",
             "reason": "The answer (pags-forbidden-status) has no content, where 5.17 showed the portal's page for a 500.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"fix(rest): answer 4xx where the request is the cause\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },
@@ -1990,7 +1990,7 @@
             "from": 500,
             "to": 400,
             "reason": "Spring Security's firewall refuses an address with a doubled slash. 5.17 answered 500, because nothing handled the exception of the firewall. The answer is 400 now.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"fix(security): answer 400 to an address the firewall refuses\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },
@@ -2004,7 +2004,7 @@
             "from": "gzip",
             "to": null,
             "reason": "The answer (firewall-double-slash-status) is short, so Tomcat doesn't compress it.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"fix(security): answer 400 to an address the firewall refuses\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },
@@ -2018,7 +2018,7 @@
             "from": null,
             "to": "en",
             "reason": "Tomcat's error page (firewall-double-slash-status) names its language.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"fix(security): answer 400 to an address the firewall refuses\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },
@@ -2032,7 +2032,7 @@
             "from": "text/html;charset=UTF-8",
             "to": "text/html;charset=utf-8",
             "reason": "Tomcat's error page (firewall-double-slash-status) writes its charset in lower case.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"fix(security): answer 400 to an address the firewall refuses\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },
@@ -2045,7 +2045,7 @@
             "field": "body",
             "detail": "^(- +(h1 \"An Error Has Occurred\"|title \"Error\"|div#(header|main|footer)\\[role=(header|main|footer)\\]|meta\\[http-equiv=Content-Type\\])|\\+ +(h1|title) \"HTTP Status 400 – Bad Request\")$",
             "reason": "Tomcat's error page for the status (firewall-double-slash-status), where 5.17 showed the portal's page for a 500.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"fix(security): answer 400 to an address the firewall refuses\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },
@@ -2059,7 +2059,7 @@
             "from": 500,
             "to": 400,
             "reason": "Spring Security's firewall refuses an address with a semicolon. 5.17 answered 500, because nothing handled the exception of the firewall. The answer is 400 now.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"fix(security): answer 400 to an address the firewall refuses\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },
@@ -2073,7 +2073,7 @@
             "from": "gzip",
             "to": null,
             "reason": "The answer (firewall-semicolon-status) is short, so Tomcat doesn't compress it.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"fix(security): answer 400 to an address the firewall refuses\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },
@@ -2087,7 +2087,7 @@
             "from": null,
             "to": "en",
             "reason": "Tomcat's error page (firewall-semicolon-status) names its language.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"fix(security): answer 400 to an address the firewall refuses\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },
@@ -2101,7 +2101,7 @@
             "from": "text/html;charset=UTF-8",
             "to": "text/html;charset=utf-8",
             "reason": "Tomcat's error page (firewall-semicolon-status) writes its charset in lower case.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"fix(security): answer 400 to an address the firewall refuses\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },
@@ -2114,7 +2114,7 @@
             "field": "body",
             "detail": "^(- +(h1 \"An Error Has Occurred\"|title \"Error\"|div#(header|main|footer)\\[role=(header|main|footer)\\]|meta\\[http-equiv=Content-Type\\])|\\+ +(h1|title) \"HTTP Status 400 – Bad Request\")$",
             "reason": "Tomcat's error page for the status (firewall-semicolon-status), where 5.17 showed the portal's page for a 500.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"fix(security): answer 400 to an address the firewall refuses\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },
@@ -2129,7 +2129,7 @@
             "status": 404,
             "field": "*",
             "reason": "The two addresses give the ratings of a portlet that a guest may not see. 5.17 answered 200 with a rating of null. The answer is an empty 404 now, as for a portlet that doesn't exist.",
-            "log": "uPortal fix/marketplace-rating-of-unknown-portlet",
+            "log": "uPortal \"fix(rest): answer 404 to ratings of an unknown portlet\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },
@@ -2146,7 +2146,7 @@
             "from": 500,
             "to": 404,
             "reason": "The short link leads to a portlet that a guest may not see. 5.17 answered 500. The answer is 404 now, as for a short link that doesn't exist.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"fix(url): answer 404 to a short link without its portlet\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },
@@ -2163,7 +2163,7 @@
             "from": "gzip",
             "to": null,
             "reason": "The answer (short-link-not-allowed-status) is short, so Tomcat doesn't compress it.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"fix(url): answer 404 to a short link without its portlet\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },
@@ -2180,7 +2180,7 @@
             "from": "accept-encoding",
             "to": null,
             "reason": "The answer (short-link-not-allowed-status) is short, so Tomcat doesn't compress it.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"fix(url): answer 404 to a short link without its portlet\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },
@@ -2197,7 +2197,7 @@
             "from": null,
             "to": "en",
             "reason": "Tomcat's error page (short-link-not-allowed-status) names its language.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"fix(url): answer 404 to a short link without its portlet\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },
@@ -2214,7 +2214,7 @@
             "from": "text/html;charset=UTF-8",
             "to": "text/html;charset=utf-8",
             "reason": "Tomcat's error page (short-link-not-allowed-status) writes its charset in lower case.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"fix(url): answer 404 to a short link without its portlet\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },
@@ -2230,7 +2230,7 @@
             "field": "body",
             "detail": "^(- +(h1 \"An Error Has Occurred\"|title \"Error\"|div#(header|main|footer)\\[role=(header|main|footer)\\]|meta\\[http-equiv=Content-Type\\])|\\+ +(h1|title) \"HTTP Status 404 – Not Found\")$",
             "reason": "Tomcat's error page for the status (short-link-not-allowed-status), where 5.17 showed the portal's page for a 500.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"fix(url): answer 404 to a short link without its portlet\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },
@@ -2247,7 +2247,7 @@
             "from": 500,
             "to": 404,
             "reason": "The address names a principal without the number of its type, so there is no such entity. 5.17 answered 500. The answer is 404 now.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"fix(permissions): answer 404 to a principal the store can't read\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },
@@ -2264,7 +2264,7 @@
             "from": "gzip",
             "to": null,
             "reason": "The answer (assignments-unknown-entity-status) is short, so Tomcat doesn't compress it.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"fix(permissions): answer 404 to a principal the store can't read\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },
@@ -2281,7 +2281,7 @@
             "from": "accept-encoding",
             "to": null,
             "reason": "The answer (assignments-unknown-entity-status) is short, so Tomcat doesn't compress it.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"fix(permissions): answer 404 to a principal the store can't read\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },
@@ -2298,7 +2298,7 @@
             "from": "text/html;charset=UTF-8",
             "to": null,
             "reason": "The answer (assignments-unknown-entity-status) has no content.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"fix(permissions): answer 404 to a principal the store can't read\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },
@@ -2315,7 +2315,7 @@
             "from": "html",
             "to": "empty",
             "reason": "The answer (assignments-unknown-entity-status) has no content, where 5.17 showed the portal's page for a 500.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"fix(permissions): answer 404 to a principal the store can't read\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },
@@ -2329,7 +2329,7 @@
             "from": 500,
             "to": 404,
             "reason": "PortletPreferencesRESTController is removed. 5.17 answered 500 to every request, because the controller never got its DAO, its registry and its person manager.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"refactor(rest)!: remove the dead /api/preferences endpoints\"",
             "visible": true,
             "upgrading": "The /api/preferences endpoints are gone"
         },
@@ -2343,7 +2343,7 @@
             "from": "gzip",
             "to": null,
             "reason": "The answer (preferences-api-gone-status) is short, so Tomcat doesn't compress it.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"refactor(rest)!: remove the dead /api/preferences endpoints\"",
             "visible": true,
             "upgrading": "The /api/preferences endpoints are gone"
         },
@@ -2357,7 +2357,7 @@
             "from": "accept-encoding",
             "to": null,
             "reason": "The answer (preferences-api-gone-status) is short, so Tomcat doesn't compress it.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"refactor(rest)!: remove the dead /api/preferences endpoints\"",
             "visible": true,
             "upgrading": "The /api/preferences endpoints are gone"
         },
@@ -2371,7 +2371,7 @@
             "from": null,
             "to": "en",
             "reason": "Tomcat's error page (preferences-api-gone-status) names its language.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"refactor(rest)!: remove the dead /api/preferences endpoints\"",
             "visible": true,
             "upgrading": "The /api/preferences endpoints are gone"
         },
@@ -2385,7 +2385,7 @@
             "from": "text/html;charset=UTF-8",
             "to": "text/html;charset=utf-8",
             "reason": "Tomcat's error page (preferences-api-gone-status) writes its charset in lower case.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"refactor(rest)!: remove the dead /api/preferences endpoints\"",
             "visible": true,
             "upgrading": "The /api/preferences endpoints are gone"
         },
@@ -2398,7 +2398,7 @@
             "field": "body",
             "detail": "^(- +(h1 \"An Error Has Occurred\"|title \"Error\"|div#(header|main|footer)\\[role=(header|main|footer)\\]|meta\\[http-equiv=Content-Type\\])|\\+ +(h1|title) \"HTTP Status 404 – Not Found\")$",
             "reason": "Tomcat's error page for the status (preferences-api-gone-status), where 5.17 showed the portal's page for a 500.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"refactor(rest)!: remove the dead /api/preferences endpoints\"",
             "visible": true,
             "upgrading": "The /api/preferences endpoints are gone"
         },
@@ -2412,7 +2412,7 @@
             "from": null,
             "to": "text/html;charset=utf-8",
             "reason": "5.17 answered this address (preferences-api-gone-status) with an empty body and no type. Tomcat's error page has a type.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"refactor(rest)!: remove the dead /api/preferences endpoints\"",
             "visible": true,
             "upgrading": "The /api/preferences endpoints are gone"
         },
@@ -2426,7 +2426,7 @@
             "from": "empty",
             "to": "html",
             "reason": "5.17 answered this address (preferences-api-gone-status) with an empty body. The answer is Tomcat's error page now.",
-            "log": "uPortal fix/api-error-answers",
+            "log": "uPortal \"refactor(rest)!: remove the dead /api/preferences endpoints\"",
             "visible": true,
             "upgrading": "The /api/preferences endpoints are gone"
         },
@@ -2440,7 +2440,7 @@
             "from": 200,
             "to": 400,
             "reason": "Since Servlet 6.1, a parameter that can't be decoded is an error, and Tomcat 11 answers 400 with its own page (uPortal \"fix(web): answer 400 to parameters that can't be read\"). 5.17 dropped the parameter and answered as without it.",
-            "log": "uPortal feat/tomcat-11-servlet-6-1",
+            "log": "MOD-I804",
             "visible": true,
             "upgrading": "What Tomcat 11 does differently"
         },
@@ -2454,7 +2454,7 @@
             "from": "json",
             "to": "html",
             "reason": "Tomcat's error page for the status (bad-parameter-status) takes the place of the JSON.",
-            "log": "uPortal feat/tomcat-11-servlet-6-1",
+            "log": "MOD-I804",
             "visible": true,
             "upgrading": "What Tomcat 11 does differently"
         },
@@ -2468,7 +2468,7 @@
             "from": "application/json;charset=UTF-8",
             "to": "text/html;charset=utf-8",
             "reason": "Tomcat's error page for the status (bad-parameter-status) is HTML.",
-            "log": "uPortal feat/tomcat-11-servlet-6-1",
+            "log": "MOD-I804",
             "visible": true,
             "upgrading": "What Tomcat 11 does differently"
         },
@@ -2482,7 +2482,7 @@
             "from": "en-US",
             "to": "en",
             "reason": "Tomcat's error page for the status (bad-parameter-status) names its own language.",
-            "log": "uPortal feat/tomcat-11-servlet-6-1",
+            "log": "MOD-I804",
             "visible": true,
             "upgrading": "What Tomcat 11 does differently"
         },
@@ -2496,7 +2496,7 @@
             "from": "no-store",
             "to": null,
             "reason": "Tomcat's error page for the status (bad-parameter-status) has no Cache-Control. It is the same for everybody.",
-            "log": "uPortal feat/tomcat-11-servlet-6-1",
+            "log": "MOD-I804",
             "visible": true,
             "upgrading": "What Tomcat 11 does differently"
         },
@@ -2510,7 +2510,7 @@
             "from": "nosniff",
             "to": null,
             "reason": "Tomcat's error page for the status (bad-parameter-status) is written before Spring Security adds this header, as for the other addresses that Tomcat refuses. The page is static.",
-            "log": "uPortal feat/tomcat-11-servlet-6-1",
+            "log": "MOD-I804",
             "visible": true,
             "upgrading": "What Tomcat 11 does differently"
         },
@@ -2524,7 +2524,7 @@
             "from": "DENY",
             "to": null,
             "reason": "Tomcat's error page for the status (bad-parameter-status) is written before Spring Security adds this header, as for the other addresses that Tomcat refuses. The page is static.",
-            "log": "uPortal feat/tomcat-11-servlet-6-1",
+            "log": "MOD-I804",
             "visible": true,
             "upgrading": "What Tomcat 11 does differently"
         },
@@ -2538,7 +2538,7 @@
             "from": "1; mode=block",
             "to": null,
             "reason": "Tomcat's error page for the status (bad-parameter-status) is written before Spring Security adds this header, as for the other addresses that Tomcat refuses. The page is static.",
-            "log": "uPortal feat/tomcat-11-servlet-6-1",
+            "log": "MOD-I804",
             "visible": true,
             "upgrading": "What Tomcat 11 does differently"
         },
@@ -2553,7 +2553,7 @@
             "from": "application/json;charset=UTF-8",
             "to": null,
             "reason": "The answer (pags-forbidden-status) has no content, so it has no type. When a controller throws, Spring clears the type that the controller set, with setHeader(name, null). Tomcat 11 removes the header then, as Servlet 6.1 asks, and Tomcat 10.1 ignored the call.",
-            "log": "uPortal feat/tomcat-11-servlet-6-1",
+            "log": "uPortal-start \"build!: run uportal 6 on tomcat 11\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },

@@ -43,11 +43,11 @@ import {
  * - The update-password flow, which asks for the current password, is not
  *   reachable: no portlet maps a flowId to it.
  *
- * Fixed (uPortal, MOD-D19 workstream): a failed token check logged the
+ * Changed in uPortal 6.0: a failed token check logged the
  * account's real token and the submitted one at INFO, and the reset email
  * logged the link; neither logs a token now.
  *
- * Fixed (uPortal, approved by the project owner): tokens expire. The link
+ * Changed in uPortal 6.0: tokens expire. The link
  * works for org.apereo.portal.portlets.account.resetTokenLifetime (default
  * PT1H) after the time in the account's loginTokenIssued attribute. An older
  * link, or one whose token has no issue time (issued before uPortal 6.0),
