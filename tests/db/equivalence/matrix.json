@@ -1,5 +1,5 @@
 {
-  "description": "Migration equivalence (MOD-D29, .github/workflows/migration-equivalence.yml). Names are files in tests/db/vendors; which servers are 6.0 targets and which are 5.17 sources comes from tests/db/migrate/matrix.json (MOD-D25). matrix.mjs turns this into the job matrices: push (the integration branch) and workstream (the smaller set for <type>/<topic> branches, MOD-D30) as listed; nightly copies that take every vendor once as a source and once as a target, each into another vendor. A copy may name the time zone every JVM of the run uses (EQUIVALENCE_ZONE, default UTC): 5.17 stores some timestamps in it and the copy converts them to UTC (MOD-I141).",
+  "description": "Migration equivalence (MOD-D29, .github/workflows/migration-equivalence.yml). Names are files in tests/db/vendors; which servers are 6.0 targets and which are 5.17 sources comes from tests/db/migrate/matrix.json (MOD-D25). matrix.mjs turns this into the job matrices: push as listed; nightly copies that take every vendor once as a source and once as a target, each into another vendor. A copy may name the time zone every JVM of the run uses (EQUIVALENCE_ZONE, default UTC): 5.17 stores some timestamps in it and the copy converts them to UTC (MOD-I141).",
   "push": {
     "copy": [
       {
@@ -14,15 +14,6 @@
       {
         "source": "mariadb-10.6",
         "target": "sqlserver-2025"
-      }
-    ]
-  },
-  "workstream": {
-    "copy": [
-      {
-        "source": "mariadb-11.4",
-        "target": "postgres-18",
-        "zone": "America/New_York"
       }
     ]
   }

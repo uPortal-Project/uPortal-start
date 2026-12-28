@@ -5,9 +5,7 @@
 #   1. the ref given to a manual run (the uportal-ref input), in the repository given (the
 #      uportal-repository input, default <owner>/uPortal);
 #   2. uPortal's branch with the name of this branch;
-#   3. uPortal's integration branch: the first name in branches.sh that uPortal has, so
-#      feat/uportal-6, or ccr-43ba0785-hzlrj5 while uPortal has only that one;
-#   4. master.
+#   3. master.
 # No prefix of the branch name is tried in between. Dropping one "-suffix" at a time would make
 # fix/x-r3 test an older fix/x when uPortal has no fix/x-r3, and the whole run would test a uPortal
 # from before the change it is meant to check.
@@ -31,9 +29,6 @@ OWNER=${OWNER:?OWNER is not set}
 BRANCH=${BRANCH:?BRANCH is not set}
 INPUT_REPOSITORY=${INPUT_REPOSITORY:-}
 INPUT_REF=${INPUT_REF:-}
-# The branch names: INTEGRATION_BRANCHES
-# shellcheck source=.github/scripts/branches.sh
-. "$(dirname "${BASH_SOURCE[0]}")/branches.sh"
 GITHUB_URL=${GITHUB_URL:-https://github.com}
 
 repository=${INPUT_REPOSITORY:-$OWNER/uPortal}
@@ -75,9 +70,6 @@ if [ -n "$INPUT_REF" ]; then
     if [ -z "$sha" ] && [[ "$ref" =~ ^[0-9a-f]{40}$ ]]; then sha=$ref; fi
 else
     candidates=("$BRANCH")
-    for candidate in "${INTEGRATION_BRANCHES[@]}"; do
-        if [ "$candidate" != "$BRANCH" ]; then candidates+=("$candidate"); fi
-    done
     if [ master != "$BRANCH" ]; then candidates+=(master); fi
     for candidate in "${candidates[@]}"; do
         ls_remote "refs/heads/$candidate"
@@ -87,8 +79,7 @@ else
             sha=$found
             case "$candidate" in
                 "$BRANCH") reason="uPortal has a branch named $BRANCH, like this one" ;;
-                master) reason="uPortal has no branch named $BRANCH and no integration branch, so master" ;;
-                *) reason="uPortal has no branch named $BRANCH, so the integration branch" ;;
+                *) reason="uPortal has no branch named $BRANCH, so master" ;;
             esac
             break
         fi

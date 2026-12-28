@@ -107,7 +107,7 @@ finding becomes an annotation with its suggested DDL.
 `.github/workflows/g-index.yml` builds uPortal from source. [CI](developer/ci-jobs.md) says which
 uPortal that is and what starts the workflow. It has these sets:
 
-* **push** (a push that starts the workflow, or a manual run): PostgreSQL 18 at scale 0.01 with the
+* **push** (a push to `master`, or a manual run): PostgreSQL 18 at scale 0.01 with the
   whole Playwright suite and four minutes of the driver, then, on the same database, the seeded
   faults (`idx_upp_prefs_id` dropped, a second index on `UP_USER (USER_NAME)`), which must fail the
   audit with those findings;

@@ -275,16 +275,12 @@ hand can miss:
 
 ## Recording the reference
 
-The reference is uPortal-start `master`: the released uPortal 5.17 (`uPortalVersion` in its
-`gradle.properties.example`) on Tomcat 8.5, Gradle 6.9.4 and Java 11. Gradle 6.9.4 can't run
+The reference is the last commit of uPortal-start before 6.0, `2a519ad7f`: uPortal 5.17.9
+(`uPortalVersion` in its `gradle.properties.example`) on Tomcat 8.5, Gradle 6.9.4 and Java 11. Gradle 6.9.4 can't run
 on JDK 21, so recording needs a JDK 11 as `JAVA_HOME`. The portal under test runs on JDK 21.
-Recording is never run implicitly. To re-record, do either of these:
-
-* run the **HTTP replay** workflow by hand with `record` checked (this needs the workflow on the
-  default branch); check `commit` too to have the run commit the fixtures to the branch;
-* push a commit whose message contains `[replay-record]`, or `[replay-record commit]` to have the
-  fixtures committed to the pushed branch by the workflow (never to the default branch). The branch has
-  to be one whose pushes start the workflow.
+Recording is never run implicitly. To re-record, run the **HTTP replay** workflow by hand with
+`record` checked (this needs the workflow on the default branch). Check `commit` too to have the run
+commit the fixtures to the branch (never to the default branch).
 
 The suite's global setup (`tests/global-setup.ts`) signs in a user and imports others that exist for
 uPortal 6.0 only, and stops on 5.17 before the first spec. The suite's requests are then missing.
@@ -294,7 +290,7 @@ it.
 
 The record job:
 
-1. checks out `master` (or `reference-ref`) next to this checkout, and runs `portalInit` and
+1. checks out that commit (or `reference-ref`) next to this checkout, and runs `portalInit` and
    `tomcatStart` there;
 2. runs this checkout's whole Playwright suite against it with network traces, and harvests the
    requests;
@@ -309,13 +305,13 @@ Re-record after changing `routes.json` or a normaliser in `lib.mjs` (then bump
 suite gains specs whose requests should be covered. Review the fixture diff like code: a
 recording replaces the reference.
 
-To record locally against a 5.17 portal of your own (uPortal-start `master` on port
+To record locally against a 5.17 portal of your own (uPortal-start at `2a519ad7f` on port
 8080):
 
 ```bash
 npx playwright test --config=tests/replay/suite-pw.config.mjs   # with PORTAL_BASE_URL if not 8080
 node tests/replay/harvest.mjs build/replay/suite-results build/replay/suite-requests.json http://localhost:8080
-tests/replay/portal.sh reset ../uPortal-start-master
+tests/replay/portal.sh reset ../uPortal-start-5.17
 node tests/replay/replay.mjs record --origin http://localhost:8080 --suite build/replay/suite-requests.json
 ```
 

@@ -55,7 +55,7 @@ fi
 jar=$OUT/p6spy-$P6SPY_VERSION.jar
 if [ ! -f "$jar" ]; then
     path=p6spy/p6spy/$P6SPY_VERSION/p6spy-$P6SPY_VERSION.jar
-    # Maven Central can answer 429 to a CI runner, so the mirror that the builds use comes next
+    # Maven Central can answer 429 to a CI runner, so Google's copy of it comes next
     curl -sSfL --retry 2 -o "$jar" "https://repo.maven.apache.org/maven2/$path" ||
         curl -sSfL --retry 3 -o "$jar" "https://maven-central.storage-download.googleapis.com/maven2/$path" || exit 1
 fi

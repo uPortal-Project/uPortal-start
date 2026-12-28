@@ -1,14 +1,13 @@
 // Builds the job matrices of .github/workflows/migration-equivalence.yml (see
 // docs/migration-equivalence.md).
 //
-//   node tests/db/equivalence/matrix.mjs push|workstream|nightly
+//   node tests/db/equivalence/matrix.mjs push|nightly
 //
 // Prints `copy=<json>` (for $GITHUB_OUTPUT) on stdout and the set on stderr.
 // The 6.0 runtime servers (targets) and the old servers 5.17 runs on (sources) are the ones
 // tests/db/migrate/matrix.json lists (MOD-D25).
-//   push        as listed in equivalence/matrix.json (the integration branch); copies must cross
+//   push        as listed in equivalence/matrix.json; copies must cross
 //               vendors, and a copy's zone (EQUIVALENCE_ZONE) must be an IANA time zone
-//   workstream  the smaller set for <type>/<topic> branches (MOD-D30), as listed
 //   nightly     one copy per vendor, from its oldest source into the target of the next vendor in
 //               CYCLE, so every vendor is copied from and into once
 // Exits with 1 when a vendor file is missing or a pair breaks these rules.
@@ -30,15 +29,15 @@ const CYCLE = ['postgres', 'mysql', 'mariadb', 'sqlserver', 'hsqldb', 'oracle'];
 
 const set = process.argv[2];
 let copy;
-if (set === 'push' || set === 'workstream') {
-    copy = config[set].copy;
+if (set === 'push') {
+    copy = config.push.copy;
 } else if (set === 'nightly') {
     copy = CYCLE.map((family, i) => ({
         source: servers.sources[family][0],
         target: servers.targets[CYCLE[(i + 1) % CYCLE.length]],
     }));
 } else {
-    console.error('Usage: node tests/db/equivalence/matrix.mjs push|workstream|nightly');
+    console.error('Usage: node tests/db/equivalence/matrix.mjs push|nightly');
     process.exit(2);
 }
 

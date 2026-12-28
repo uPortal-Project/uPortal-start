@@ -11,14 +11,8 @@ name: G-index
 #             for 31 days, 2 years of aggregations), then the same database with seeded faults
 #             (a dropped index the workload needs, a duplicate index), which must fail the audit
 #   nightly   PostgreSQL 18 and MariaDB 12.3 at 1/20 (5,000 users, 250,000 raw events a day), on
-#             the schedule or a manual run with "nightly"; topic branches run only the push job
-#             (MOD-D30), to leave runners free. A third job loads the people and groups of the
-#             full campus, without the events, and checks how many statements a sign-in runs
-#
-# A push to a topic branch (<type>/<topic>) doesn't start this workflow; a manual run does, and
-# runs the push job in full. A staging branch, the integration branch and the schedule always run
-# it in full. (gindex-changes.sh and the light form decide what a topic push runs. They matter
-# only when the trigger includes topic branches; MOD-I306.)
+#             the schedule or a manual run with "nightly". A third job loads the people and groups
+#             of the full campus, without the events, and checks how many statements a sign-in runs
 #
 # The full campus (scale 1: 100,000 users, 155 million raw events) does not fit a GitHub runner;
 # docs/g-index.md describes running it on real hardware.
@@ -26,15 +20,7 @@ name: G-index
 on:
   push:
     branches:
-      # The integration branch and the staging branches of the 6.0 work (MOD-I74). A topic
-      # branch (<type>/<topic>) runs this workflow only when started by hand, because its
-      # staging branch runs it too. Once 6.0 is on master, this trigger can go.
-      # The names are in .github/scripts/branches.sh, and its table test checks this list.
-      # The ccr-43ba0785-hzlrj5 names are the older scheme.
-      - 'feat/uportal-6'
-      - 'staging/landing-*'
-      - 'ccr-43ba0785-hzlrj5'
-      - 'ccr-43ba0785-hzlrj5-landing-*'
+      - master
   schedule:
     - cron: '17 5 * * *'
   workflow_dispatch:
@@ -53,95 +39,21 @@ on:
         required: false
         default: ''
       uportal-ref:
-        description: 'Branch, tag or commit of uPortal to build; empty means the branch of the same name, else the integration branch (feat/uportal-6), else master'
+        description: 'Branch, tag or commit of uPortal to build; empty means the branch of the same name, else master'
         required: false
         default: ''
 permissions:
   contents: read
-  actions: read # to find the integration branch's Gradle home seed (.github/actions/gradle-seed)
-env:
-  # The branches named in branches.sh may save a Gradle cache (MOD-D53). By default, setup-gradle
-  # writes the cache only on the default branch, so without this no job on them would save or
-  # restore one. Pull requests keep the action's default. On a topic or staging branch, the seed
-  # step (.github/actions/gradle-seed) then turns saving off again and gives the job the
-  # integration branch's Gradle home, so the integration branch alone writes the cache.
-  # A workflow's env can't run branches.sh. So this looks for a name with a slash
-  # (fix/<topic>, feat/uportal-6, staging/landing-<n>) or the older ccr-*. The ref name of a
-  # pull request has a slash too (<number>/merge).
-  GRADLE_CACHE_READ_ONLY: ${{ github.event.repository.default_branch != github.ref_name && !startsWith(github.ref_name, 'ccr-') && (github.event_name == 'pull_request' || !contains(github.ref_name, '/')) }}
-  # The first job of a key to finish saves its Gradle cache, and an entry is never replaced
-  # (MOD-D53). So one job per runner OS and set of build files saves it, the one whose Gradle work
-  # is the broadest, and the other jobs of the key only read (this variable). On the default branch
-  # and in pull requests every job keeps the action's default.
-  GRADLE_CACHE_READ_ONLY_SHARED: ${{ github.event.repository.default_branch != github.ref_name }}
 concurrency:
   # One group per workflow, branch and event, so that a push never cancels a manual or scheduled
-  # run. A newer push to a topic branch (<type>/<topic>) or to a staging branch
-  # (staging/landing-<n>) cancels the older run of that branch, whose tree is out of date. A
-  # running run on the integration branch is never cancelled; GitHub still replaces an older
-  # waiting run of the same group with a newer one.
+  # run. A running run is never cancelled; GitHub still replaces an older waiting run of the same
+  # group with a newer one.
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'push' && github.ref_name != 'feat/uportal-6' && github.ref_name != 'ccr-43ba0785-hzlrj5' && (startsWith(github.ref_name, 'ccr-43ba0785-hzlrj5-') || contains(github.ref_name, '/')) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # On the integration branch, a staging branch (staging/landing-<n>) and a topic branch, as
-  # branches.sh names them, asks whether the slow jobs of this workflow already passed
-  # for this tree and the uPortal commit it builds (.github/scripts/staged.sh). They are skipped
-  # when they did, and the notice of this job gives the run that passed.
-  staged:
-    name: Staging check
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read # to list the markers that earlier runs uploaded
-    outputs:
-      kind: ${{ steps.branch.outputs.kind }}
-      skip: ${{ steps.check.outputs.skip }}
-      mark: ${{ steps.check.outputs.mark }}
-      key: ${{ steps.check.outputs.key }}
-      uportal-sha: ${{ steps.source.outputs.sha }}
-    steps:
-      - name: Checkout the scripts
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: .github/scripts
-      # integration, staging, topic or other (.github/scripts/branches.sh), for the jobs below
-      - name: Which kind of branch is this
-        id: branch
-        env:
-          BRANCH: ${{ github.ref_name }}
-        run: |
-          kind=$(.github/scripts/branches.sh kind "$BRANCH")
-          echo "kind=$kind" >> "$GITHUB_OUTPUT"
-          echo "::notice title=Branch kind::$BRANCH is $kind"
-      # The key covers the uPortal commit that such a push builds: the branch of the same name,
-      # else the integration branch (choose-uportal.sh).
-      - name: Choose the uPortal repository and ref
-        id: source
-        if: ${{ github.event_name == 'push' && (steps.branch.outputs.kind == 'integration' || steps.branch.outputs.kind == 'staging' || steps.branch.outputs.kind == 'topic') }}
-        env:
-          OWNER: ${{ github.repository_owner }}
-          BRANCH: ${{ github.ref_name }}
-        # Without a uPortal commit there is no key, and the jobs run
-        run: .github/scripts/choose-uportal.sh || echo "::warning title=Staging check::Could not choose the uPortal commit"
-      - name: Did the slow jobs already pass for this tree
-        id: check
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-          EVENT_NAME: ${{ github.event_name }}
-          BRANCH: ${{ github.ref_name }}
-          WORKFLOW: g-index
-          UPORTAL_URL: https://github.com/${{ steps.source.outputs.repository }}
-          UPORTAL_SHA: ${{ steps.source.outputs.sha }}
-        run: .github/scripts/staged.sh check
-
   uportal:
     name: "Build uPortal"
-    needs: staged
-    if: ${{ needs.staged.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -150,65 +62,39 @@ jobs:
     outputs:
       artifact: ${{ steps.reuse.outputs.artifact }}
       version: ${{ steps.uportal.outputs.version }}
-      sha: ${{ steps.source.outputs.sha }}
       runs: ${{ steps.runs.outputs.runs }}
     steps:
       # The planning of the G-index runs (MOD-I303) runs first in this job, not in a job of its own
-      # that the build would wait for. So does the check of what a topic push changes (MOD-I306):
-      # when it finds nothing G-index measures, the build below and the G-index job are skipped.
-      - name: Checkout the history to compare
+      # that the build would wait for.
+      - name: Checkout the scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: |
-            .github/scripts
-            .github/gradle
-          fetch-depth: 0
-          filter: blob:none
+          sparse-checkout: .github/scripts
           path: plan
-      - name: Does the push change what G-index measures
-        id: changes
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BRANCH: ${{ github.ref_name }}
-          START_DIR: plan
-          UPORTAL_URL: https://github.com/${{ github.repository_owner }}/uPortal
-        run: plan/.github/scripts/gindex-changes.sh
       - name: Choose the push or the nightly set
         id: runs
         env:
           NIGHTLY: ${{ github.event_name == 'schedule' || inputs.nightly == true }}
           SCALE: ${{ inputs.scale }}
-          CHANGES: ${{ steps.changes.outputs.run }}
-          # A topic push runs the light form unless it changes G-index, its allowlist, the schema
-          # snapshots or uPortal's index definitions (gindex-changes.sh): no Playwright suite in
-          # the workload and no seeded faults, about 15 minutes instead of 39
-          FULL: ${{ steps.changes.outputs.full }}
         run: |
           if [ -n "$SCALE" ] && ! [[ "$SCALE" =~ ^(0\.[0-9]+|1(\.0+)?)$ ]]; then
             echo "Unexpected scale '$SCALE'" >&2
             exit 1
           fi
           if [ "$NIGHTLY" = true ]; then
-            runs='[{"vendor":"postgres-18","scale":"0.05","duration":"600","faults":false,"suite":true},{"vendor":"mariadb-12.3","scale":"0.05","duration":"600","faults":false,"suite":true},{"vendor":"postgres-18","scale":"1","duration":"0","faults":false,"suite":true,"signIn":true}]'
+            runs='[{"vendor":"postgres-18","scale":"0.05","duration":"600","faults":false},{"vendor":"mariadb-12.3","scale":"0.05","duration":"600","faults":false},{"vendor":"postgres-18","scale":"1","duration":"0","faults":false,"signIn":true}]'
           else
-            runs='[{"vendor":"postgres-18","scale":"0.01","duration":"240","faults":true,"suite":true}]'
+            runs='[{"vendor":"postgres-18","scale":"0.01","duration":"240","faults":true}]'
           fi
           if [ -n "$SCALE" ]; then
             runs=$(jq -c --arg s "$SCALE" 'map(if .signIn then . else .scale = $s end)' <<< "$runs")
-          fi
-          if [ "$FULL" = false ]; then
-            runs=$(jq -c 'map(.faults = false | .suite = false)' <<< "$runs")
-          fi
-          if [ "$CHANGES" = false ]; then
-            runs='[]'
           fi
           echo "runs=$runs" >> "$GITHUB_OUTPUT"
           echo "G-index runs: $runs" >> "$GITHUB_STEP_SUMMARY"
           echo "::notice title=G-index runs::$runs"
       - name: Choose the uPortal repository and ref
         id: source
-        if: ${{ steps.runs.outputs.runs != '[]' }}
         env:
           INPUT_REPOSITORY: ${{ inputs.uportal-repository }}
           INPUT_REF: ${{ inputs.uportal-ref }}
@@ -218,7 +104,6 @@ jobs:
       # Reuse an earlier run's build of the same uPortal commit, if there is one (MOD-I342)
       - name: Find an earlier build of this uPortal commit
         id: reuse
-        if: ${{ steps.runs.outputs.runs != '[]' }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
@@ -229,14 +114,7 @@ jobs:
           LEADER_WORKFLOW: ${{ github.event_name == 'push' && 'integration.yml' || '' }}
           HEAD_SHA: ${{ github.sha }}
         run: plan/.github/scripts/find-uportal-build.sh
-      # The uPortal checkout below empties the workspace, plan/ included, so the mirror's two
-      # files move out of it first
-      - name: Keep the Maven Central mirror files
-        run: |
-          mkdir -p "$RUNNER_TEMP/central-mirror"
-          cp -R plan/.github/scripts plan/.github/gradle "$RUNNER_TEMP/central-mirror/"
       - name: Checkout uPortal
-        if: ${{ steps.runs.outputs.runs != '[]' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ steps.source.outputs.repository }}
@@ -245,7 +123,6 @@ jobs:
       # uPortal's CI matrix includes the JDK its .sdkmanrc pins; build with that major version
       - name: Read uPortal's JDK
         id: jdk
-        if: ${{ steps.runs.outputs.runs != '[]' }}
         run: |
           sdk=$(sed -n 's/^java=//p' .sdkmanrc | tr -d '\r')
           version=${sdk%%.*}
@@ -261,7 +138,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "distribution=$distribution" >> "$GITHUB_OUTPUT"
       - name: Download the earlier build
-        if: ${{ steps.runs.outputs.runs != '[]' && steps.reuse.outputs.run-id != '' }}
+        if: ${{ steps.reuse.outputs.run-id != '' }}
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: ${{ steps.reuse.outputs.artifact }}
@@ -271,7 +148,7 @@ jobs:
       # Used only if it names the chosen repository and commit; otherwise uPortal is built
       - name: Check the earlier build's commit
         id: earlier
-        if: ${{ steps.runs.outputs.runs != '[]' && steps.reuse.outputs.run-id != '' }}
+        if: ${{ steps.reuse.outputs.run-id != '' }}
         env:
           EXPECTED: ${{ steps.source.outputs.repository }}@${{ steps.source.outputs.sha }}
           RUN: ${{ steps.reuse.outputs.run-id }}
@@ -285,37 +162,29 @@ jobs:
             rm -rf ~/.m2/repository/org/jasig/portal
           fi
       - name: Setup Java
-        if: ${{ steps.runs.outputs.runs != '[]' && steps.earlier.outputs.reused != 'true' }}
+        if: ${{ steps.earlier.outputs.reused != 'true' }}
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
           distribution: ${{ steps.jdk.outputs.distribution }}
           java-version: ${{ steps.jdk.outputs.version }}
       - name: Setup Gradle
-        if: ${{ steps.runs.outputs.runs != '[]' && steps.earlier.outputs.reused != 'true' }}
+        if: ${{ steps.earlier.outputs.reused != 'true' }}
         uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
         with:
           cache-provider: basic
           # No Gradle cache for the uPortal build: it saved 0.49 GB per branch, and with
           # earlier builds reused (MOD-I342) a build is rare (MOD-I348)
           cache-disabled: true
-      # Google's mirror of Maven Central in front of Maven Central, for every Gradle build of the
-      # job; the repository variable CENTRAL_MIRROR=off turns it off
-      - name: Use the Maven Central mirror
-        shell: bash
-        env:
-          CENTRAL_MIRROR: ${{ vars.CENTRAL_MIRROR }}
-        run: '"$RUNNER_TEMP/central-mirror/scripts/central-mirror.sh"'
       - name: Build and install uPortal
-        if: ${{ steps.runs.outputs.runs != '[]' && steps.earlier.outputs.reused != 'true' }}
+        if: ${{ steps.earlier.outputs.reused != 'true' }}
         run: ./gradlew --no-daemon --no-parallel -PquietCompile install
       - name: Mark the build with its commit
-        if: ${{ steps.runs.outputs.runs != '[]' && steps.earlier.outputs.reused != 'true' }}
+        if: ${{ steps.earlier.outputs.reused != 'true' }}
         env:
           BUILT: ${{ steps.source.outputs.repository }}@${{ steps.source.outputs.sha }}
         run: echo "$BUILT" > ~/.m2/repository/org/jasig/portal/uportal-build.txt
       - name: Read the uPortal version
         id: uportal
-        if: ${{ steps.runs.outputs.runs != '[]' }}
         env:
           REPOSITORY: ${{ steps.source.outputs.repository }}
           REF: ${{ steps.source.outputs.ref }}
@@ -329,7 +198,6 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Built uPortal $version from $REPOSITORY@$REF ($(git rev-parse HEAD))" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload the uPortal build
-        if: ${{ steps.runs.outputs.runs != '[]' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.reuse.outputs.artifact }}
@@ -345,17 +213,14 @@ jobs:
           VERSION: ${{ steps.uportal.outputs.version }}
           REUSED: ${{ steps.earlier.outputs.reused == 'true' && steps.reuse.outputs.run-id || '' }}
           RUNS: ${{ steps.runs.outputs.runs }}
-          CHANGES: ${{ steps.changes.outputs.report }}
         run: |
           echo "uPortal under test: ${UPORTAL:-none chosen}"
           echo "Built uPortal ${VERSION:-(no build)}${REUSED:+ in run $REUSED, reused}"
-          echo "G-index change check: $CHANGES"
           echo "G-index runs: $RUNS"
 
   g-index:
-    name: "G-index: ${{ matrix.vendor }} at ${{ matrix.scale }}${{ matrix.signIn && ', sign-in' || !matrix.suite && ', light' || '' }}"
+    name: "G-index: ${{ matrix.vendor }} at ${{ matrix.scale }}${{ matrix.signIn && ', sign-in' || '' }}"
     needs: uportal
-    if: ${{ needs.uportal.outputs.runs != '[]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 150
     strategy:
@@ -397,17 +262,7 @@ jobs:
         uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
         with:
           cache-provider: basic
-          cache-read-only: ${{ env.GRADLE_CACHE_READ_ONLY_SHARED }}
-      # Google's mirror of Maven Central in front of Maven Central, for every Gradle build of the
-      # job; the repository variable CENTRAL_MIRROR=off turns it off
-      - name: Use the Maven Central mirror
-        shell: bash
-        env:
-          CENTRAL_MIRROR: ${{ vars.CENTRAL_MIRROR }}
-        run: .github/scripts/central-mirror.sh
-      # Topic and staging branches read the integration branch's Gradle home and save no cache
-      - name: Seed the Gradle home
-        uses: ./.github/actions/gradle-seed # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
+          cache-read-only: true
       - name: Point Gradle at the JDK 21 for its daemon
         run: |
           gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
@@ -423,20 +278,14 @@ jobs:
           VENDOR: ${{ matrix.vendor }}
           SCALE: ${{ matrix.scale }}
           DURATION: ${{ matrix.duration }}
-          SUITE: ${{ matrix.suite }}
           SIGN_IN: ${{ matrix.signIn }}
         run: |
-          # The light form of a topic push leaves the Playwright suite out of the workload
-          suite=()
-          if [ "$SUITE" = false ]; then
-            suite=(--no-suite)
-            echo "::notice title=G-index light run::no Playwright suite and no seeded faults; the staging branch runs them before a landing"
-          fi
+          options=()
           # Only people, groups and layouts, so scale 1 fits a runner
           if [ "$SIGN_IN" = true ]; then
-            suite=(--sign-in)
+            options=(--sign-in)
           fi
-          tests/db/gindex/gindex.sh --keep "${suite[@]}" --scale "$SCALE" --duration "$DURATION" "$VENDOR" -- -PdbWaitSeconds=600
+          tests/db/gindex/gindex.sh --keep "${options[@]}" --scale "$SCALE" --duration "$DURATION" "$VENDOR" -- -PdbWaitSeconds=600
       # The audit must fail when an index the workload uses is gone or a duplicate appears
       - name: Seeded faults must fail the audit
         if: ${{ matrix.faults }}
@@ -484,51 +333,3 @@ jobs:
             .gradle/tomcat/logs/
           retention-days: 7
 
-  # A push run on the integration branch, a staging branch or a topic branch (branches.sh) records
-  # that the slow jobs passed for this tree. The marker is an artifact that staged.sh looks for,
-  # and a topic's marker counts for that topic branch alone. This job runs only when every job it
-  # needs passed.
-  staged-mark:
-    name: Record the pass for this tree
-    needs: [staged, uportal, g-index]
-    # The default condition, so without !cancelled(): it also refuses a job that got no runner,
-    # whose result is neither 'failure' nor 'cancelled'
-    if: ${{ needs.staged.outputs.mark == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Write the marker
-        id: marker
-        env:
-          KEY: ${{ needs.staged.outputs.key }}
-          BRANCH: ${{ github.ref_name }}
-          KEY_UPORTAL: ${{ needs.staged.outputs.uportal-sha }}
-          BUILT_UPORTAL: ${{ needs.uportal.outputs.sha }}
-        run: |
-          # The key stands for the uPortal commit that the staging check chose. The build chose
-          # again, later, so the two can differ when uPortal's branch moved in between.
-          if [ -z "$BUILT_UPORTAL" ] || [ "$BUILT_UPORTAL" != "$KEY_UPORTAL" ]; then
-            echo "::warning title=Staging check::No marker: the key is for uPortal ${KEY_UPORTAL:-(none)}, and the jobs tested ${BUILT_UPORTAL:-(none)}"
-            exit 0
-          fi
-          mkdir marker
-          {
-            echo "workflow=g-index"
-            echo "key=$KEY"
-            echo "repository=$GITHUB_REPOSITORY"
-            echo "branch=$BRANCH"
-            echo "commit=$GITHUB_SHA"
-            echo "uportal=$BUILT_UPORTAL"
-            echo "run=$GITHUB_RUN_ID"
-          } > marker/staged.txt
-          cat marker/staged.txt
-          echo "written=true" >> "$GITHUB_OUTPUT"
-      - name: Upload the marker
-        if: ${{ steps.marker.outputs.written == 'true' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: staged-g-index-${{ needs.staged.outputs.key }}
-          path: marker/staged.txt
-          if-no-files-found: error
-          overwrite: true
-          retention-days: 30

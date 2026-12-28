@@ -1,5 +1,5 @@
 {
-  "description": "G-migrate (MOD-D25): 5.17 databases on old servers (sources) copied with dbMigrate into current servers (targets). Names are files in tests/db/vendors. matrix.mjs turns this into the GitHub Actions matrices and checks their coverage. rawEvents copies the raw events in two runs (migrate.sh --raw-events). workstream is the smaller set for <type>/<topic> branches (MOD-D30).",
+  "description": "G-migrate (MOD-D25): 5.17 databases on old servers (sources) copied with dbMigrate into current servers (targets). Names are files in tests/db/vendors. matrix.mjs turns this into the GitHub Actions matrices and checks their coverage. rawEvents copies the raw events in two runs (migrate.sh --raw-events).",
   "targets": {
     "postgres": "postgres-18",
     "mysql": "mysql-9.7",
@@ -16,9 +16,6 @@
     "oracle": ["oracle-xe-21"],
     "hsqldb": ["hsqldb-2.5.1", "hsqldb"]
   },
-  "workstream": [
-    { "source": "mariadb-11.4", "target": "postgres-18", "rawEvents": true }
-  ],
   "push": [
     { "source": "postgres-16", "target": "postgres-18", "playwright": true },
     { "source": "mariadb-11.4", "target": "postgres-18", "rawEvents": true },

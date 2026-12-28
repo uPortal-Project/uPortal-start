@@ -5,8 +5,8 @@ name: Publish demo image
 # of a release, and the settings on GitHub and Docker Hub that this file relies on.
 #
 # Every other run is a dry run: it does everything but the push to Docker Hub and the signing, and
-# pushes to a registry inside its own job instead. That is so for a run started by hand, for our
-# staging branches, and in every fork.
+# pushes to a registry inside its own job instead. That is so for a run started by hand, for a
+# push to master, and in every fork.
 #
 # How the right to push is kept from code that somebody else can change:
 #   * No event of a pull request, an issue or a comment starts this workflow.
@@ -24,12 +24,8 @@ on:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+'
     branches:
-      # Prototype only (MOD-I74): the integration branch and the staging branches, for dry runs.
-      # Drop them before upstreaming. .github/scripts/branches.test.sh checks this list.
-      - 'feat/uportal-6'
-      - 'staging/landing-*'
-      - 'ccr-43ba0785-hzlrj5'
-      - 'ccr-43ba0785-hzlrj5-landing-*'
+      # A dry run, when a file of the image changes
+      - master
     paths:
       - '.dockerignore'
       - 'docker/Dockerfile-cli'
@@ -106,12 +102,6 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      # Prototype only: a release resolves from Maven Central itself (.github/scripts/central-mirror.sh)
-      - name: Use the Maven Central mirror
-        if: ${{ github.repository != 'uPortal-Project/uPortal-start' }}
-        env:
-          CENTRAL_MIRROR: ${{ vars.CENTRAL_MIRROR }}
-        run: .github/scripts/central-mirror.sh
       - name: Assemble the portal
         run: |
           mkdir -p ~/.gradle

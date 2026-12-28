@@ -217,15 +217,13 @@ same way `integration.yml` builds it. `tests/db/equivalence/matrix.json` lists t
 `tests/db/equivalence/matrix.mjs` turns them into job matrices. The servers come from
 `tests/db/migrate/matrix.json`.
 
-* **Push set** (each push that starts the workflow, and a manual run without `nightly`): copies from
+* **Push set** (each push to `master`, and a manual run without `nightly`): copies from
   PostgreSQL 16 to MariaDB 12.3, from MariaDB 10.6 to SQL Server 2025 and, in America/New_York, from
   MariaDB 11.4 to PostgreSQL 18.
-* **The short set** (`workstream` in `matrix.json`, for a manual run without `nightly` on a topic
-  branch): the copy from MariaDB 11.4 to PostgreSQL 18, in America/New_York.
 * **Nightly:** one copy per vendor from its oldest source into another vendor's runtime server. Each
   vendor is copied from once and into once. The sources of Oracle and SQL Server hold Unicode text.
 
-[CI](developer/ci-jobs.md) says which pushes start the workflow. The check doesn't run the build under
+[CI](developer/ci-jobs.md) says when the workflow runs. The check doesn't run the build under
 test on the 5.17 database itself, because 6.0 has another schema and only a copy leads to it.
 
 ## Faults the check caught

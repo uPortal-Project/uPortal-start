@@ -58,7 +58,7 @@ row dry-run push uportal-project/uportal-start tag v6.0.0 6.0.0
 row dry-run workflow_dispatch "$UP" branch master 6.0.0
 row dry-run workflow_dispatch "$UP" tag v6.0.0 6.0.0
 row dry-run push "$UP" branch v6.0.0 6.0.0
-row dry-run push "$UP" branch staging/landing-60 6.0.0-SNAPSHOT
+row dry-run push "$UP" branch master 6.0.0-SNAPSHOT
 row dry-run pull_request "$UP" tag v6.0.0 6.0.0
 
 echo "$cases rows, $failures failed"

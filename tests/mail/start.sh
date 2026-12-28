@@ -22,7 +22,7 @@ mkdir -p "$work"
 jar="$work/greenmail-standalone-$version.jar"
 if [ ! -f "$jar" ]; then
     path=com/icegreen/greenmail-standalone/$version/greenmail-standalone-$version.jar
-    # Maven Central can answer 429 to a CI runner, so the mirror that the builds use comes next
+    # Maven Central can answer 429 to a CI runner, so Google's copy of it comes next
     curl -sSfL --retry 2 -o "$jar" "https://repo.maven.apache.org/maven2/$path" ||
         curl -sSfL --retry 3 -o "$jar" "https://maven-central.storage-download.googleapis.com/maven2/$path"
 fi

@@ -3,20 +3,6 @@ on:
   push:
     branches:
       - master
-      # The branches on which 6.0 is developed (MOD-I74). Once 6.0 is on master, only master is needed.
-      # The names are in .github/scripts/branches.sh, and its table test checks this list.
-      # 'ccr-*' is the older scheme. Drop it when those branches are deleted.
-      - 'ccr-*'
-      - 'feat/**'
-      - 'fix/**'
-      - 'ci/**'
-      - 'docs/**'
-      - 'test/**'
-      - 'build/**'
-      - 'refactor/**'
-      - 'chore/**'
-      - 'perf/**'
-      - 'staging/landing-*'
     paths:
       - '.github/**'
   pull_request:
@@ -27,12 +13,10 @@ permissions:
   contents: read
 concurrency:
   # One group per workflow, branch and event, so that a push never cancels a manual or scheduled
-  # run. A newer push to a topic branch (<type>/<topic>) or to a staging branch
-  # (staging/landing-<n>) cancels the older run of that branch, whose tree is out of date. A
-  # running run on the integration branch is never cancelled; GitHub still replaces an older
-  # waiting run of the same group with a newer one.
+  # run. A newer push to a pull request cancels its older run. A running run of any other event is
+  # never cancelled; GitHub still replaces an older waiting run of the same group with a newer one.
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_name != 'feat/uportal-6' && github.ref_name != 'ccr-43ba0785-hzlrj5' && (startsWith(github.ref_name, 'ccr-43ba0785-hzlrj5-') || contains(github.ref_name, '/'))) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   zizmor:
     name: zizmor
