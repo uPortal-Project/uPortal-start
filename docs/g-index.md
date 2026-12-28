@@ -151,7 +151,7 @@ uPortal 6.0 has these changes:
 | Number | Change | Reason |
 | --- | --- | --- |
 | R1 | `IDX_UP_PERSON_ATTR__USER_DIR` on `UP_PERSON_ATTR(USER_DIR_ID)` | Each sign-in of a local account reads its attributes |
-| R10 | On MariaDB and MySQL, keys and declared indexes are created before the foreign keys | InnoDB adds an index of its own for a foreign key that has none yet. The 5.17.9 schema has 43 such duplicates. |
+| R10 | On MariaDB and MySQL, keys and declared indexes are created before the foreign keys | InnoDB adds an index of its own for a foreign key that has none yet. The MariaDB schema of 5.17.9 has 43 indexes that repeat others or are covered by them (MOD-I189). |
 | R12 | `IDX_UP_GROUP_MEMBERSHIP__KEY` on `UP_GROUP_MEMBERSHIP(MEMBER_KEY, MEMBER_SERVICE, MEMBER_IS_GROUP)` | The groups of a person or group, at each sign-in and permission check. The primary key starts with the group. |
 | R16 | `IDX_UP_LAYOUT_STRUCT__USER` on `UP_LAYOUT_STRUCT(USER_ID)` | Counts and deletes of a user's layout nodes. The primary key starts with the layout. |
 

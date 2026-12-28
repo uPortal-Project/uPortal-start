@@ -81,7 +81,8 @@ test.describe("Reset My Layout API as a guest", () => {
 });
 
 /*
- * The developer, whose layout no other spec changes. Every sign-in drops the
+ * The developer, whose layout only pluto-testsuite.spec.ts changes too. Every
+ * sign-in drops the
  * layout the portal caches for that user, and each other session of the user
  * then reloads it from its own copy and may save that copy back. A spec that
  * resets or edits a user's layout while another spec signs in as the same

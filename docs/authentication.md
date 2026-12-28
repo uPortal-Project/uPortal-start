@@ -18,8 +18,8 @@ Both modes keep the URL login that scripts and tests use,
 database (`SimpleSecurityContextFactory`) either way.
 
 uPortal-start used to deploy a CAS 3.6 server (`overlays/cas`) into the portal's Tomcat. That CAS
-was end of life, ran on Spring 3.2 and the javax Servlet API, and could not move to Tomcat 10.1 or 11
-with the rest of the portal. It is gone; CAS now runs as its own service, on a current version.
+was end of life and ran on Spring 3.2 and the javax Servlet API, so Tomcat 10.1 or 11 would have needed
+a converted one. It is gone. CAS now runs as its own service, on a current version.
 
 ## Local login (the default)
 
