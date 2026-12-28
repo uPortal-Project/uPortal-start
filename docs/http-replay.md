@@ -4,8 +4,8 @@ The replay answers one question for every change to uPortal or its stack: does t
 answer every request the way uPortal 5.17 did? It records what 5.17 answers once and keeps the
 normalised answers as fixtures in `tests/replay/fixtures/5.17/`. Later builds are compared with
 them. A difference fails the check unless it is listed, with its reason, in
-`tests/replay/intended-differences.json`. This is item 2 (HTTP differential replay) and item 8
-(security matrix) of MOD-D29 in uPortal's `docs/developer/modernization/LOG.md`.
+`tests/replay/intended-differences.json`. The same run compares who may open what (the security matrix).
+This page is for anybody whose change makes the replay fail, or who has to extend it.
 
 It is aimed at changes that the Playwright suite can miss because the page still works:
 
@@ -102,20 +102,19 @@ comparison. `tests/replay/lib.mjs` gives the reason for each one:
 * arrays that 5.17 builds from hash sets (groups, permission assignments, entity search results,
   marketplace entries, portlet lists), which are sorted first;
 * two values that 5.17 itself returns differently from run to run: the marketplace's random
-  sample of related portlets (only its size is compared), and permission target names (see the
-  findings in `docs/developer/modernization/notes/http-replay.md`);
+  sample of related portlets (only its size is compared), and the names of permission targets, which
+  5.17 looks up by a number that a group and a portlet can share;
 * cookie values, which are never stored.
 
 ### Generated ids
 
 5.17 imports the files of each entity type in parallel, in the order the file system lists them
 (`JaxbPortalDataHandlerService` with `ConcurrentDirectoryScanner`). So the ids of users, groups,
-portlets, portlet types and entity types differ between two machines that import the
-same data. So do the user part of layout node ids (`u26l1n210` on one machine, `u22l1n210` on
-another) and every list that 5.17 orders by those ids, such as the fragments in a page and the
-portlets in a category. A new GitHub runner image can list the files in another order too: the
-same uPortal build gave the IPerson entity type the id 14 on image ubuntu24/20261012.334 and 13
-on ubuntu24/20261101.360. The replay handles this in four ways:
+portlets, portlet types and entity types differ between two machines that import the same data. So
+do the user part of layout node ids (`u26l1n210` on one machine, `u22l1n210` on another) and every
+list that 5.17 orders by those ids, such as the fragments in a page and the portlets in a category.
+A new GitHub runner image can list the files in another order too: the same uPortal build gave the
+IPerson entity type the id 14 on one image and 13 on the next. The replay handles this in four ways:
 
 * layout node ids in recorded URLs get this portal's user part before they are sent. It comes
   from the role's own `layout.json` and welcome page, which the crawl requests first anyway, by
@@ -178,7 +177,7 @@ Every entry has these fields:
 | Field | Meaning |
 | --- | --- |
 | `reason` | why the difference is intended |
-| `log` | the log entry or commit it comes from |
+| `log` | where it comes from: a number in uPortal's `docs/developer/change-register.md`, or the subject of the commit |
 | `visible` | whether a user, an admin or an API client sees the change |
 | `upgrading` | the heading of the section in uPortal's `docs/UPGRADING-6.0.md` that tells adopters about it. Required when `visible` is true, for lost access and for CSRF changes |
 | `where`, `whereReason` | for an entry that applies only on some machines, where it applies and why |
@@ -191,7 +190,7 @@ Every entry has these fields:
     "from": 405,
     "to": 404,
     "reason": "An unmapped GET under /api answered 405 on 5.17 ...",
-    "log": "uPortal 3127a82ab9",
+    "log": "uPortal \"refactor(mvc): map servlet controllers with requestmappinghandlermapping\"",
     "visible": true,
     "upgrading": "Servlet controllers are mapped by RequestMappingHandlerMapping"
 }
@@ -207,7 +206,7 @@ from the last page the session loaded. 5.17 has no such meta tag and ignores the
 ## Rules
 
 `tests/replay/evaluate.mjs` applies these rules, and `tests/replay/evaluate.check.mjs` shows each
-of them failing a run with a seeded violation (the "Replay rules" job runs it on every push).
+of them failing a run with a seeded violation (the job "Replay rules" of the workflow runs it).
 
 1. **No privilege gain.** A request that 5.17 did not serve (401, 403, 404, 405, or a redirect to
    the login page) and that is served now (a 2xx answer) fails the run. No registry entry can
@@ -259,9 +258,19 @@ the replay saw. The exit status is 1 when there are unexplained differences. A r
 minutes. Requests run one after another, because some of them change state that later ones see
 (who is online, say).
 
-`tests/replay/portal.sh reset <checkout> [gradle args]` stops Tomcat, runs `dataInit`, starts
-Tomcat and waits for the portal. Run it before every replay, because a replay changes state (it
-logs users in, and the Playwright requests render portlets).
+`tests/replay/portal.sh reset <checkout> [gradle args]` stops Tomcat, empties HSQLDB, runs `dataInit`,
+starts Tomcat and waits for the portal. Run it before every replay, because a replay changes state (it
+logs users in, and the Playwright requests render portlets). The script does two things that a reset by
+hand can miss:
+
+* It deletes the database first. `dataInit` creates uPortal's tables again and keeps those that a
+  portlet creates when it starts. NotificationPortlet then fails on its own foreign key, and the
+  emergency alert is missing.
+* It waits for `/uPortal/health-check`, then for every portlet to register, and then
+  `PORTAL_SETTLE_SECONDS` (30) more. A page that is rendered while the portlets start can put a portlet
+  of 5.17 out of service until Tomcat restarts.
+
+[CI](developer/ci-jobs.md) says when the workflow **HTTP replay** (`replay.yml`) runs.
 
 ## Recording the reference
 
@@ -273,7 +282,14 @@ Recording is never run implicitly. To re-record, do either of these:
 * run the **HTTP replay** workflow by hand with `record` checked (this needs the workflow on the
   default branch); check `commit` too to have the run commit the fixtures to the branch;
 * push a commit whose message contains `[replay-record]`, or `[replay-record commit]` to have the
-  fixtures committed to the pushed branch by the workflow (never to the default branch).
+  fixtures committed to the pushed branch by the workflow (never to the default branch). The branch has
+  to be one whose pushes start the workflow.
+
+The suite's global setup (`tests/global-setup.ts`) signs in a user and imports others that exist for
+uPortal 6.0 only, and stops on 5.17 before the first spec. The suite's requests are then missing.
+Skip those users in the global setup for a recording. The workflow only warns when specs fail, so
+compare the number of requests in the new `suite-requests.json` with the old one before you commit
+it.
 
 The record job:
 
@@ -301,6 +317,23 @@ node tests/replay/harvest.mjs build/replay/suite-results build/replay/suite-requ
 tests/replay/portal.sh reset ../uPortal-start-master
 node tests/replay/replay.mjs record --origin http://localhost:8080 --suite build/replay/suite-requests.json
 ```
+
+## Faults that the replay catches
+
+Each of these was put into a portal that passes without it. The replay failed each time:
+
+| Fault | What the replay reported |
+| --- | --- |
+| Suffix and trailing-slash matching turned off for `/api` | 28 requests and 22 cells of the matrix. `/api/session.json/` answered 405 where 5.17 answers 200. |
+| The session cookie without `HttpOnly` | 3 requests and 2 security checks |
+| Another date format in the JSON of a portlet list | 4 requests, also from the suite |
+| Method security turned off for `/api` | 35 requests and 35 cells. A registry entry that tried to excuse them didn't help, because of rule 1. |
+
+uPortal's `META-INF/context.xml` (`useHttpOnly`) decides about `HttpOnly`. It takes precedence over
+`WEB-INF/web.xml` and over Tomcat's `conf/context.xml`, so look there first when that check fails.
+
+The replay runs on HSQLDB and without a browser. It doesn't cover other databases, and it only lists the
+state-changing requests of the suite.
 
 ## Route sources
 

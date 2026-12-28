@@ -21,11 +21,11 @@ releases contains them. The tests stay on Redis 7.2, the last version that has i
 
 | Where | What | Time |
 | --- | --- | --- |
-| Every push: the job "Playwright: hsqldb, CAS" of `Integration` | `core` with Valkey, with CAS and the portal's own sign-in | About 2 minutes |
+| Every run of `Integration`: the job "Playwright: hsqldb, CAS" | `core` with Valkey, with CAS and the portal's own sign-in | About 2 minutes |
 | Nightly: the job "Sessions in redis: hsqldb" | Every part with Redis | About 30 minutes, 6 of them for the setup |
 | Nightly: the job "Sessions in valkey: hsqldb" | Every part with Valkey | the same |
 
-The times are estimates from local runs of 2 and 22 minutes. The jobs haven't run on GitHub yet.
+The times are estimates from local runs of 2 and 22 minutes.
 
 ## What is covered
 

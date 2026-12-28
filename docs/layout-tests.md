@@ -1,9 +1,8 @@
 # Layout tests at standard screen sizes
 
-The specs in `tests/layout` check that the portal's pages fit the standard screen sizes
-(MOD-D52). They run in the default suite (`npx playwright test --config=tests/uportal-pw.config.ts`)
-and need a running portal, like every Playwright spec (see "Playwright end-to-end tests" in
-`AGENTS.md`).
+The specs in `tests/layout` check that the portal's pages fit the standard screen sizes. They run in
+the default suite (`npx playwright test --config=tests/uportal-pw.config.ts`) and need a running
+portal, like every Playwright spec (see "Playwright end-to-end tests" in `AGENTS.md`).
 
 ## What is checked
 
@@ -37,10 +36,10 @@ bar, plus:
 * for the student, Favorites and Popular Portlets maximized (the web component channels);
 * for the admin, Portlet Manager, Permissions, Groups and User Administration.
 
-It does this at widths of 320, 390, 768, 1024, 1366 and 1920 pixels, each with a height that
-goes with it, in Chromium. Each width is a `test.describe` with its own `test.use({ viewport })`,
-so the browser projects in `uportal-pw.config.ts` stay as they are. WebKit and Firefox at 390 and
-1366 pixels come once the browser projects are in that config.
+It does this at widths of 320, 390, 768, 1024, 1366 and 1920 pixels, each with a height that goes
+with it, in Chromium. Each width is a `test.describe` with its own `test.use({ viewport })`, and
+`uportal-pw.config.ts` doesn't have browser projects for them. The nightly runs on Firefox and
+WebKit ([browser-a11y-tests](browser-a11y-tests.md)) cover `tests/ux` and leave these specs out.
 
 `tests/layout/layout-checks.spec.ts` tests the checks themselves on small pages without the
 portal: each check finds nothing on a page that fits, and finds a seeded fault.

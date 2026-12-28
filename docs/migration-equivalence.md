@@ -8,7 +8,7 @@ prefix, and upgraded portals lost their tab external IDs.
 [Export and import keep the data](export-import-round-trip.md) describes the check that an export of the
 build under test keeps the data that it covers.
 
-The migration-equivalence check (`tests/db/equivalence.sh`, MOD-D29 item 1) compares data. uPortal
+The migration-equivalence check (`tests/db/equivalence.sh`) compares data. uPortal
 5.17 writes the data, the build under test reads it, and both export everything with
 `dataExport`. The export of the build under test must be identical to 5.17's.
 
@@ -219,19 +219,16 @@ same way `integration.yml` builds it. `tests/db/equivalence/matrix.json` lists t
 `tests/db/equivalence/matrix.mjs` turns them into job matrices. The servers come from
 `tests/db/migrate/matrix.json`.
 
-* **Push set** (a manual run without `nightly`, and every push to the integration branch or a staging
-  branch in this prototype, MOD-I74): copies from PostgreSQL 16 to MariaDB 12.3, from
-  MariaDB 10.6 to SQL Server 2025 and, in America/New_York, from MariaDB 11.4 to PostgreSQL 18.
-* **Workstream branches** (prototype only, MOD-D30): the copy from MariaDB 11.4 to PostgreSQL 18,
-  in America/New_York.
+* **Push set** (each push that starts the workflow, and a manual run without `nightly`): copies from
+  PostgreSQL 16 to MariaDB 12.3, from MariaDB 10.6 to SQL Server 2025 and, in America/New_York, from
+  MariaDB 11.4 to PostgreSQL 18.
+* **The short set** (`workstream` in `matrix.json`, for a manual run without `nightly` on a topic
+  branch): the copy from MariaDB 11.4 to PostgreSQL 18, in America/New_York.
 * **Nightly:** one copy per vendor from its oldest source into another vendor's runtime server. Each
   vendor is copied from once and into once. The sources of Oracle and SQL Server hold Unicode text.
 
-Until the schema of 6.0, the check also ran the build under test on the 5.17 database itself. Results
-from then: locally, in place on HSQLDB with 5.17.9 and 5.17.10-SNAPSHOT built from the
-integration branch: 5.17's export equals the reference in 264 files, and the build under test's
-export equals 5.17's in 271 files (18 minutes). On CI, workstream run 38106407734 passed in place on
-PostgreSQL 18 and the copy from MariaDB 11.4 to PostgreSQL 18.
+[CI](developer/ci-jobs.md) says which pushes start the workflow. The check doesn't run the build under
+test on the 5.17 database itself, because 6.0 has another schema and only a copy leads to it.
 
 ## Faults the check caught
 

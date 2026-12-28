@@ -3,7 +3,7 @@
 `tests/query-budget/run.sh` counts the SQL statements uPortal runs for each of a set of key
 requests and compares them with the budgets in `tests/query-budget/budgets.json`. It catches the
 N+1 queries and lost fetch joins that a Hibernate upgrade (4.3 → 5.2 → 6 → 7) commonly brings,
-which no functional test notices until a portal is slow under load (MOD-D29).
+which no functional test notices until a portal is slow under load.
 
 ## How statements are counted
 
@@ -60,9 +60,9 @@ tests/query-budget/run.sh --record   # write the observed counts to budgets.json
 
 Results are in `build/query-budget/results.txt`, with the statement log next to them. A change
 that is meant to add statements updates `budgets.json` in the same commit, with the reason in
-the commit message. `.github/workflows/integration.yml` runs the check (job `query-budgets`) on
-every push to the integration branch and nightly, against uPortal built from source; a failure
-prints the observed counts as JSON, in the format of `budgets.json`.
+the commit message. `.github/workflows/integration.yml` runs the check (job `query-budgets`) in each
+of its runs, against uPortal built from source ([CI](developer/ci-jobs.md) says when it runs). A
+failure prints the observed counts as JSON, in the format of `budgets.json`.
 
 ## Growth
 
@@ -73,7 +73,7 @@ other groups. The group has a permission on each of those, and each has one on i
 more until there are 310 of each, and measures again. Tomcat is started before each of the two, so
 both begin with empty caches.
 
-What counts is the difference between the two, not the counts themselves and no times. For each
+The check looks at the difference between the two, and measures no times. For each
 request it compares the statements of the first call, those of the third call (warm) and the bytes
 of the answer:
 
@@ -88,7 +88,7 @@ of the answer:
 
 The bytes may also grow by 2,000 in each row. The registry reads the categories of each portlet
 with a statement of its own, and the list of who has permissions on a group reads the permissions of
-each of them; both are known and allowed.
+each of them. Both are known and allowed.
 
 The registry, the large group and both lists of permissions have to grow by at least 100 bytes for
 each portlet, person or group. If they don't, the import didn't work, and the check fails. The search

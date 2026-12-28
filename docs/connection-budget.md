@@ -10,9 +10,9 @@ serve a request (MOD-I190).
 With 16 people using the portal at once they opened 48. Set `max_connections` to at least 150 for a
 portal on PostgreSQL, or size it from your own peak as described below.
 
-Before landing 57 the same load opened 84, and 127 in an older measurement. Each page kept a database
-connection while its portlets rendered, and took more for its own reads. A page now gives its connection
-back after each read or transaction (MOD-I244).
+A page gives its connection back after each read or transaction (MOD-I244). Before that change, each
+page kept a database connection while its portlets rendered and took more for its own reads, and the
+same load opened 84.
 
 ## What uses connections
 
@@ -55,10 +55,10 @@ steady load holds close to its peak.
 
 ## Measured use
 
-Since a page gives its connection back between reads, a small pool is enough. Both columns are from
+A page gives its connection back between reads, so a small pool is enough. Both columns are from
 the same database on PostgreSQL 18 and a machine with 4 cores, with 16 people for four minutes:
 
-| | Before | Now |
+| | Before that change | Now |
 | --- | ---: | ---: |
 | Connections of `PortalDb` that one page uses at once | 3 | 1 |
 | `PortalDb` connections in use at once, with `maxActive` 30 | 25 | 12 |
@@ -71,10 +71,9 @@ has the details.
 
 ### Before the change
 
-Under load, measured with the G-index driver (`tests/db/gindex`, docs/g-index.md): 16 people
-browsing and signing in at once for four minutes, on PostgreSQL 18 with `max_connections=300` so
-that the database's limit didn't cut the measurement short. The rows below 100 set only `PortalDb`
-smaller.
+Under load, measured with the driver of [G-index](g-index.md): 16 people browsing and signing in at
+once for four minutes, on PostgreSQL 18 with `max_connections=300` so that the database's limit didn't
+cut the measurement short. The rows below 100 set only `PortalDb` smaller.
 
 | `PortalDb` `maxActive` | Requests that waited 5 s and failed ("Pool empty") | Median response (ms) | 95th percentile (ms) | Most connections at once |
 | --- | ---: | ---: | ---: | ---: |

@@ -3,7 +3,6 @@
 The harness answers one question for every supported database: does this uPortal build create
 exactly the recorded schema, and back its generated IDs with exactly the recorded database objects?
 There are two recordings, or baselines: the schema of uPortal 5.17 and that of 6.0.
-The harness is the `G-db` required check of the uPortal 6.0 modernization plan.
 
 For each vendor, the harness:
 
@@ -15,8 +14,8 @@ For each vendor, the harness:
 
 ## Which databases
 
-uPortal 6.0 runs on, and is tuned for, current database servers (MOD-D25). Older servers stay in
-the plan only as **migration sources**: 5.17 runs on them, and the copy migration (`dbMigrate`,
+uPortal 6.0 runs on, and is tuned for, current database servers. Older servers are only
+**migration sources**: 5.17 runs on them, and the copy migration (`dbMigrate`,
 below) reads them and writes a current server. Each column below names files in
 `tests/db/vendors`.
 
@@ -29,7 +28,7 @@ below) reads them and writes a current server. Each column below names files in
 | Oracle | Free 23.26 (`oracle-23`) | XE 21 (`oracle-xe-21`), the closest freely available stand-in for 19c |
 | HSQLDB | 2.7.4, development only (`hsqldb`) | 2.5.1, 2.7.4 (`hsqldb-2.5.1`, `hsqldb`) |
 
-* The harness (this check, `G-db`) runs on the six runtime databases.
+* The harness runs on the six runtime databases.
 * The copy-migration check (`G-migrate`, see "Copy migration in CI") copies used 5.17 databases on
   the migration sources into the runtime databases.
 * uPortal's own `db-integration.yml` runs its JPA/DAO tests on the five runtime servers on every
@@ -72,17 +71,15 @@ like any `dataInit` would wipe it (`hsqldb-2.5.1` does the same with its own por
 from its `gradle.args`). Everything a run produces is in `build/db-harness/<vendor>/`, including
 `harness.log` and, after a comparison, `drift-report.txt`.
 
-`.github/workflows/integration.yml` runs the harness against uPortal built from source: it
-builds the uPortal branch of the same name (else uPortal's integration branch `feat/uportal-6`, else `master`;
-or the repository and ref given to a manual run) and installs it into `~/.m2`. On every push it then runs the whole Playwright suite on
-HSQLDB, the harness with `--portal` on the six runtime databases, the harness with `--full-suite`
-on PostgreSQL 18 and MariaDB 12.3 (nightly on MySQL 9.7 as well), and the G-migrate pairs. The
-scripts start every database themselves from its vendor file; MySQL and MariaDB need a server
-option (`lower_case_table_names=1`) that a service container cannot be given. On GitHub Actions
-the harness also shows a failed vendor's drift report and failed specs as annotations on the run.
-In the prototype, a workstream branch (`<type>/<topic>`, MOD-D30) runs a light profile
-instead, with the uPortal build, Playwright on HSQLDB, the harness and Playwright on PostgreSQL 18,
-and one G-migrate pair.
+`.github/workflows/integration.yml` runs the harness against uPortal built from source, which it
+installs into `~/.m2`. [CI](developer/ci-jobs.md) says which uPortal that is and when the workflow
+runs. A full run has the harness with `--portal` on the six runtime databases, the harness with
+`--full-suite` on PostgreSQL 18 and MariaDB 12.3 (nightly on MySQL 9.7 as well), and the G-migrate
+pairs. A manual run on a topic branch without `full` has the harness and `--full-suite` on
+PostgreSQL 18 and one G-migrate pair. The scripts start every database themselves from its vendor
+file, because MySQL and MariaDB need a server option (`lower_case_table_names=1`) that a service
+container cannot be given. On GitHub Actions the harness also shows a failed vendor's drift report
+and failed specs as annotations on the run.
 
 `.github/workflows/db-harness.yml` checks the released `uPortalVersion` on master, on the servers
 the 5.17 baselines were first recorded on (PostgreSQL 16, MySQL 8.4, MariaDB 10.6 and 11.4, SQL
@@ -236,7 +233,7 @@ allocated IDs, the same file lists it:
 generators declared -table(hibernate_sequences) MOD-D33
 ```
 
-Hibernate 5.2 (P2-3) removed the 49 `@TableGenerator` definitions in `hibernate_sequences`, each
+With Hibernate 5.2, uPortal removed the 49 `@TableGenerator` definitions in `hibernate_sequences`, each
 under the name of the entity's `@SequenceGenerator`. Hibernate always used the sequence definition, and no
 database ever had a `hibernate_sequences` table (MOD-D33, ADR 0006). The `6.0` baseline has no such definitions. `dbVerify` drops the
 `table(hibernate_sequences[...],alloc=n)` parts from the baseline's `declared=` text and compares
@@ -266,8 +263,8 @@ same columns. The report then says which index of the baseline the new one repla
 
 Without `--baseline` (or `-PdbBaseline` for the Gradle tasks), the harness compares with
 `tests/db/snapshots/<major.minor.patch of uPortalVersion>` when that directory exists. Otherwise a
-released uPortal 5, such as `5.17.9`, is compared with `5.17`, and any other version with `6.0`. The
-6.0 branch builds `5.17.10-SNAPSHOT`, which gets `6.0`. The
+released uPortal 5, such as `5.17.9`, is compared with `5.17`, and any other version with `6.0`.
+That includes `5.17.10-SNAPSHOT`, the version that uPortal's 6.0 code has before its release. The
 `HARNESS_BASELINE` environment variable sets the default for `--baseline`; `db-harness.yml` fills
 it from its `baseline` input, which is empty unless a manual run sets it.
 
@@ -298,18 +295,17 @@ server that uPortal-start itself bundles, when the upgrade changes nothing but n
 re-recorded when uPortal-start moved from HSQLDB 2.5.1 to 2.7.4 (MOD-I83, see "5.17 reference
 results").
 
-## How later phases use it
+## After a change to persistence
 
-* **Fresh-install check, every persistence change (P1 to P7).** Point `uPortalVersion` at the
-  new build, run the harness for every vendor, and treat any drift against `6.0` as a failure. A
-  new index goes in `intended-changes.txt` (see "Added indexes"). Any other
-  change that is meant to change the schema records a new baseline in its own directory (e.g.
-  `--record --baseline 6.1`) in the same PR, with the drift report in the PR description.
-  Never re-record `5.17` or `6.0`.
+Point `uPortalVersion` at the new build, run the harness for every vendor, and treat any drift against
+`6.0` as a failure. A new index goes in `intended-changes.txt` (see "Added indexes"). Any other change
+that is meant to change the schema records a new baseline in its own directory (e.g.
+`--record --baseline 6.1`) in the same PR, with the drift report in the PR description. Never re-record
+`5.17` or `6.0`.
 
 ## Copy migration (`dbMigrate`)
 
-uPortal 6.0 upgrades by copying (MOD-D11, MOD-D25): uPortal's copy tool reads a whole uPortal
+uPortal 6.0 upgrades by copying: uPortal's copy tool reads a whole uPortal
 database, typically on an old server, and writes it into an empty uPortal schema on a current
 server of the same or another vendor, positions every ID generator and verifies every table. The
 source is only read. The 6.0 schema changes plug in as mapping rules. The first one: 5.17 stored
@@ -386,15 +382,15 @@ What the tool does, in order (exit status 0 only when everything matched):
    order-independent hash of normalized values (numbers without scale, booleans, timestamps as
    instants at the lower precision, LOB contents, CHAR without padding).
 
-Reference runs (uPortal 5.17.10-SNAPSHOT, 2026-10-10; each target created by `dataInit` plus one
+Reference runs (each target created by `dataInit` plus one
 portal start, then copied with `-PdbMigrateClearTarget`; every table and generator verified):
 
 | Source (old server) | Target (current server) | Tables / rows | Copy + verify | Full Playwright suite on the target |
 | --- | --- | --- | --- | --- |
-| PostgreSQL 16, after a full Playwright run | MariaDB 12.3 | 114 / 14,619 (7,712 raw events in large objects) | 10.8 s + 1.6 s | 120 passed, 2 failed (web proxy, offline sandbox) |
-| MariaDB 11.4, after a full Playwright run | PostgreSQL 18 | 114 / 24,853 | 10.0 s + 2.9 s | 120 passed, 2 failed (web proxy) |
+| PostgreSQL 16, after a full Playwright run | MariaDB 12.3 | 114 / 14,619 (7,712 raw events in large objects) | 10.8 s + 1.6 s | 120 passed, 2 failed (the web proxy specs, on a machine without internet access) |
+| MariaDB 11.4, after a full Playwright run | PostgreSQL 18 | 114 / 24,853 | 10.0 s + 2.9 s | 120 passed, 2 failed (the same) |
 | HSQLDB 2.7.4, after the API and smoke specs | PostgreSQL 18 (schema-only copy) | 114 / 9,765 | 7.7 s + 3.5 s | not run |
-| PostgreSQL 16, a campus of 100,000 people without raw events (2026-12-25, 4 cores) | PostgreSQL 18 | 113 / 16,870,724 | 395 s + 64 s, at most 302 MiB heap | not run |
+| PostgreSQL 16, a campus of 100,000 people without raw events (4 cores) | PostgreSQL 18 | 113 / 16,870,724 | 395 s + 64 s, at most 302 MiB heap | not run |
 | The same campus | MariaDB 12.3 | 113 / 16,870,724 | 163 s + 74 s | not run |
 | PostgreSQL 16, 1,000,000 synthetic raw events (one step per table) | MariaDB 12.3 | 1 / 1,000,000 | 148.5 s + 108.6 s, at most 94 MiB heap | not run |
 
@@ -443,29 +439,30 @@ The script prints how long each step took and, on GitHub Actions, annotates the 
 The pairs live in `tests/db/migrate/matrix.json`, and `tests/db/migrate/matrix.mjs` turns them into
 the `integration.yml` job matrix, failing when a set misses its rules:
 
-* **Every push:** the six pairs listed in `matrix.json`: four upgrades within a vendor from its
-  newest source (PostgreSQL 16 → 18, MySQL 8.4 → 9.7, SQL Server 2022 → 2025, Oracle XE 21 → Free
-  23.26) and two across vendors (MariaDB 11.4 → PostgreSQL 18, PostgreSQL 15 → MariaDB 12.3). The
-  whole Playwright suite runs after PostgreSQL 16 → 18 and PostgreSQL 15 → MariaDB 12.3.
-* **Workstream branches** (prototype only, MOD-D30): the one cross-vendor pair listed under
-  `workstream` (MariaDB 11.4 → PostgreSQL 18).
+* **Push set** (each push that starts the workflow): the six pairs listed in `matrix.json`: four
+  upgrades within a vendor from its newest source (PostgreSQL 16 → 18, MySQL 8.4 → 9.7, SQL Server
+  2022 → 2025, Oracle XE 21 → Free 23.26) and two across vendors (MariaDB 11.4 → PostgreSQL 18,
+  PostgreSQL 15 → MariaDB 12.3). The whole Playwright suite runs after PostgreSQL 16 → 18 and
+  PostgreSQL 15 → MariaDB 12.3.
+* **The short set** (`workstream` in `matrix.json`, for a manual run on a topic branch without `full`):
+  the pair MariaDB 11.4 → PostgreSQL 18.
 * **Nightly** (the schedule, or a manual run with `nightly`): every (source vendor, target vendor)
   pair once, 36 in all. The versions of each source vendor alternate, so every source version is
   read at least once, and every target is written six times. The whole Playwright suite runs on
   each target once, after a copy from another vendor.
 
-CI results (uPortal 5.17.10-SNAPSHOT built from source, 2026-10-10). Nightly run 38087260340 copied
-and verified all 36 pairs. That build filled the sources itself, with about 3,200 rows in 114 tables
-each. Since then they come from 5.17.9 and `dbSeed`. The copy took 1 to 4 s
-and verification under 2 s. A job takes 10 to 20 minutes, almost all of it deploying the portal
-twice and filling both databases. The whole Playwright suite passed on migrated PostgreSQL 18,
-MySQL 9.7, MariaDB 12.3, SQL Server 2025, Oracle Free 23.26 and HSQLDB portals. The first runs found
-three bugs, all fixed:
+In a nightly run with about 3,200 rows in 114 tables per source, each of the 36 copies took 1 to 4 s
+and its verification under 2 s. A job takes 10 to 20 minutes, almost all of it deploying the portal
+twice and filling both databases.
 
-* Parallel data tasks deadlocked on SQL Server (MOD-I107).
-* The Feedback portlet had no usable SQL Server dialect (MOD-I108, see `portlet.<file>.<key>` in
+SQL Server needs care in three places, which the build and the scripts take:
+
+* Data tasks that run in parallel deadlock there. The overlays' data tasks run one at a time for that
+  reason (`PortalDatabaseService`, MOD-I107).
+* The Feedback portlet needs a dialect of its own (MOD-I108, see `portlet.<file>.<key>` in
   `hsqldb.properties`).
-* Verification of SQL Server `datetime` values copied into whole seconds (MOD-I109).
+* `datetime` rounds to 1/300 s, so the verification applies that rounding before the precision of the
+  target (MOD-I109).
 
 `hsqldb-2.5.1` reads a database that HSQLDB 2.5.1, which uPortal-start bundled before 2.7.4,
 created. HSQLDB 2.7.4 can open such files but converts them when it does so. A migration source
@@ -480,7 +477,7 @@ port and in its own directory. An adopter serves an existing 2.5.1 database the 
 
 ## 6.0 reference results
 
-Recorded from the 6.0 branch (Hibernate 7.4) with the quickstart data. uPortal's
+Recorded from uPortal 6.0 (Hibernate 7.4) with the quickstart data. uPortal's
 `docs/UPGRADING-6.0.md` lists how the schema differs from 5.17. The harness shows each
 difference with `--baseline 5.17`. uPortal has one dialect per database
 (`org.apereo.portal.utils.hibernate7.dialects`), and `PortalDialectResolver` picks it:
@@ -502,7 +499,7 @@ Recorded with uPortal 5.17.10-SNAPSHOT (Hibernate 4.3.11) and the quickstart dat
 reproduced with zero drift by a second fresh run on every vendor.
 
 The baselines of the 6.0 runtime servers PostgreSQL 18.6, MySQL 9.7.2, MariaDB 12.3.3 and SQL
-Server 2025 were recorded in CI (MOD-D25) from the same code. Apart from their version headers they
+Server 2025 were recorded in CI from the same code. Apart from their version headers they
 equal those of PostgreSQL 16, MySQL 8.4, MariaDB 11.4 and SQL Server 2022 line for line: 5.17
 creates the same schema, names and generators on the newer servers, with the same dialects.
 

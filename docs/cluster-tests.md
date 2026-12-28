@@ -2,9 +2,8 @@
 
 `tests/cluster/cluster.sh` runs two uPortal nodes from one checkout against one PostgreSQL 18
 database and checks the things a cluster depends on: cache invalidation between the nodes,
-clustered jobs that run on one node at a time, and lock failover when a node is killed. It is the
-required cluster check of the uPortal 6.0 modernization (MOD-D29 item 9): the move from Ehcache 2 to
-uPortal's own caches and from Hibernate 4.3 to 7 must pass these checks.
+clustered jobs that run on one node at a time, and lock failover when a node is killed. Run it after a
+change to uPortal's caches, its cluster locks, its scheduled jobs or its Hibernate version.
 
 ## The cluster
 
@@ -54,8 +53,8 @@ uPortal caches permission checks on each node (`AuthorizationImpl.PRINCIPAL_HAS_
 180 s and `AnyUnblockedGrantPermissionPolicy.HAS_UNBLOCKED_GRANT` for 300 s). Since 6.0 a
 permission change clears both caches and the removal is replicated. `invalidation-permission`
 still allows the old bound of 330 s for new sessions, and `permission-session` holds sessions
-that checked the permission before the change to 30 s. A check that node B ran while it applied
-the removals node A sent kept the old decision in run 42458398202 (job 128662855202).
+that checked the permission before the change to 30 s. A check that node B runs while it applies
+the removals node A sent must not keep the old decision.
 `permission-rounds` makes many such changes while node B is polled, and both nodes log each
 batch of removals they send and receive (`org.apereo.portal.cache.invalidation` at
 `DEBUG`, in `logs-a/portal/portal.log` and `logs-b/portal/portal.log`).
@@ -102,14 +101,13 @@ seeded fault and passes only if the checks meant to catch it fail:
 | `join-gives-up` | Node B's `jgroups.xml` with `join_timeout="1" max_join_attempts="1"`: node B gives up on its JOIN at once and forms a cluster of its own | `cluster-join` |
 | `merge-clear-off` | `org.apereo.portal.cache.clearCachesOnMerge=false`: the nodes keep their caches when JGroups merges them | `split-heal` |
 
-`lock-ignored` makes node B take a lock node A still holds, but in runs 38110056978 to 38120174431
-node B rarely ran the job while node A was inside it, so `no-overlap` failed under it only once in
-three runs. The overlap check is instead shown to work on the fixture logs. Until `a610706e8` that
-check was empty in CI: `.gitignore` kept the fixtures out of the repository, so the script stopped
-on a missing file, and the check took that non-zero status as the expected failure. It now passes
-only on exit status 1 with the line "time(s) a job ran on two nodes at once". `permission-session`
-has no fault in the matrix: removing the cache clear from uPortal was shown once to make it fail
-(see the handoff note), and `AuthorizationImplCacheTest` in uPortal guards the clear since.
+`lock-ignored` makes node B take a lock node A still holds, but node B rarely runs the job while node
+A is inside it. `no-overlap` failed under this fault in only one of three runs. That is why the fixture
+logs are there: they show that the overlap check works. That step passes only on exit status 1 with the
+line "time(s) a job ran on two nodes at once". A missing fixture file can't pass for the expected
+failure.
+`permission-session` has no fault in the matrix. It fails when the cache clear is taken out of uPortal,
+and `AuthorizationImplCacheTest` in uPortal guards that clear.
 
 ## Running it
 
@@ -128,6 +126,9 @@ tests/cluster/cluster.sh --permission-rounds 50   # 50 grants and 50 revocations
 tests/cluster/cluster.sh --lone-restarts 10       # crash and restart node A alone 10 times
 ```
 
+`SPLIT_HEAL_STATEMENTS=1` in the environment also counts the statements that PostgreSQL runs in the
+30 seconds after `split-heal` has merged the nodes, when they fill their caches again.
+
 `--permission-rounds` sets the number of rounds of `permission-rounds`, 10 by default. With
 `--fault` the default is 0, which skips the check. `--join-starts` skips the checks. It starts node A, then starts and stops node B N times, and writes
 each start's `cluster-join` outcome to `build/cluster/join-starts.txt`. `--lone-restarts` starts
@@ -141,5 +142,5 @@ Arguments after `--` are passed to every Gradle call, and results are in `build/
 both nodes' logs in `build/cluster/logs-a` and `logs-b`; on GitHub Actions failed checks also
 become annotations and the results a job summary.
 
-`.github/workflows/integration.yml` runs the test (job `cluster`) on every push against uPortal
+`.github/workflows/integration.yml` runs the test (job `cluster`) in each of its runs against uPortal
 built from source, and nightly also with each seeded fault.
