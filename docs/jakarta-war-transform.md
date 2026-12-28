@@ -21,7 +21,7 @@ on a WAR, with a narrow profile. It renames these packages and nothing else:
 Tomcat provides these APIs to every webapp. The step leaves every other `javax` package alone:
 
 * `javax.portlet` stays, because the portal provides the Portlet 2.0 API in `shared/lib`,
-  compiled against `jakarta.servlet`.
+  compiled against `jakarta.servlet`. In that API only the methods for cookies use a Servlet type.
 * `javax.persistence`, `javax.mail`, `javax.transaction` and `javax.xml.bind` stay. The WARs that
   use them package those APIs, and Hibernate 3 to 5 inside the WARs reads them under the `javax`
   names. The tool's own `TOMCAT` profile renames all of `javax.persistence`, `javax.ejb` and
@@ -137,6 +137,40 @@ webapp | jar glob | reason
 
 The task refuses a line without a reason, and it warns about an exclude that doesn't match any
 jar or file in the WAR. The report marks that exclude `UNUSED`.
+
+## The choice of the tool and the profile
+
+The step runs `jakartaee-migration` through its Java API, because its command line can't take a profile
+of our own. `NarrowProfile` in `buildSrc` (`org.apereo.portal.start.jakarta`) has the four packages.
+The alternatives were tried on the 14 WARs that uPortal-start had at the time:
+
+* **The tool's own profiles** don't fit. `SERVLET` leaves `javax.el` and `javax.websocket` behind, and
+  `EE` renames every Java EE package. `TOMCAT` also renames the packages that the WARs bring
+  themselves: in a portlet with Hibernate, 72 to 838 more classes then name `jakarta.persistence`.
+* **Eclipse Transformer 1.0.0** left old names in 1 to 8 jars of every WAR. It doesn't rewrite a
+  generic signature that starts with type parameters, such as the one of `WebUtils.getNativeRequest`
+  in Spring. The code links, but reflection on such a method fails with a `TypeNotPresentException`.
+  With Tomcat's tool and the narrow profile, all files that are read at run time had the new names,
+  after 4 to 10 seconds for each WAR.
+* **Tomcat's `legacyAppBase`**, which transforms a WAR when Tomcat deploys it, can't take a profile or
+  excludes. One class file in `icu4j-2.6.1.jar` that the tool can't read stops the whole WAR.
+
+`WarTransformTest` guards the profile and the report (`./gradlew :buildSrc:test`).
+
+The build accepts the tool's jar only with the SHA-256 in `jakartaeeMigrationSha256`, which the task
+`verifyMigrationTool` checks in every build. To update the tool, change `jakartaeeMigrationVersion` and
+that hash together. Then transform every overlay and compare the reports.
+
+## Limits of the transform
+
+Apart from `javax.annotation` (above), renaming the packages broke none of the bundled portlets.
+Some of them failed on Tomcat 11 because they use APIs that newer Servlet and JSP versions removed.
+[Libraries in the overlays](overlay-libraries.md) describes the fixes and `removedApiScan`, which
+looks for such uses before the transform.
+
+The `web.xml` of WebProxyPortlet 2.4.1 and of esup-filemanager 4.0.0 declare a Servlet version that
+their XML namespace doesn't have. Tomcat accepts that by default. It refuses them when a site turns on
+`xmlValidation`, on `javax` as well.
 
 ## Checking a transformed WAR on Tomcat 11
 

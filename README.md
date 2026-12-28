@@ -160,6 +160,8 @@ uPortal 6 runs on Tomcat 11, where the Servlet API is `jakarta.servlet`.  uPorta
 the portlet WARs in `overlays/` from `javax` to `jakarta` when it builds them.  For a portlet WAR that
 you build yourself, see [Jakarta WAR transform](docs/jakarta-war-transform.md).  With a released
 uPortal 5 as `uPortalVersion`, uPortal-start installs Tomcat 9 and leaves the WARs as they are.
+The build also replaces some old libraries in those WARs, see
+[Libraries in the overlays](docs/overlay-libraries.md).
 
 ### How To Start the Embedded Database
 
@@ -418,6 +420,8 @@ Use one of the following Gradle tasks to build the image(s) you need:
 ./gradlew dockerBuildImages           // builds all three images
 ```
 
+The build needs a UTF-8 locale. If it fails on a file name, set `LC_ALL=C.UTF-8` first.
+
 :warning: Always make sure both `tomcatInstall` and `tomcatDeploy` have run and their output is
 intact before invoking any of the `dockerBuildImage<type>` tasks.
 
@@ -437,6 +441,11 @@ The intent is for Playwright installation and execution to be controlled by the 
 ./gradlew playwrightRun - Runs Playwright scripts as per tests/uportal-pw.config.ts
 ./gradlew playwrightDebug - Runs Playwright scripts as per tests/uportal-pw.config.ts in debug mode
 ```
+
+[Writing browser and API tests](docs/browser-tests.md) says how to add a spec: which user it signs in as, how
+to test two sessions at once, and how the specs of the administration tools are built.
+[Continuous integration](docs/developer/ci-jobs.md) says which checks run on GitHub and which one a change
+needs, and [Reading a failed CI job](docs/developer/ci-logs.md) helps when one fails.
 
 These tasks leave out the files called `*.red.spec.ts`. Most of them reproduce an open bug and fail until
 it is fixed. `tenant-manager-changes.red.spec.ts` passes, but a removed tenant leaves fragments and groups
