@@ -62,7 +62,7 @@ _Prior to committing, if you want to pull in the latest upstream changes  (highl
 
 ## Test
 
-If your change is to a user-facing experience, it should not regress support for [supported browser versions](SUPPORTED_BROWSERS.md).
+If your change is to a user-facing experience, it should not regress support for [supported browser versions](https://github.com/uPortal-Project/uPortal/blob/master/docs/SUPPORTED_BROWSERS.md).
 
 ## Submit
 

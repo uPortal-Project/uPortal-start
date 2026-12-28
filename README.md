@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/uPortal-Project/uPortal-start/actions/workflows/CI.yml/badge.svg?branch=master)](https://github.com/uPortal-Project/uPortal-start/actions/workflows/CI.yml)
 
-[:fr: Français docs](docs/fr)
+[:fr: Français docs](https://github.com/uPortal-Project/uPortal/tree/master/docs/fr)
 
 ## About uPortal-start
 
