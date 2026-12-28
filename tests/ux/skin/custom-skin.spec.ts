@@ -30,3 +30,24 @@ test("scaffolded custom skin compiles and is served", async ({ request }) => {
     "compiled CSS should reflect the common.less Bootstrap import (inlined selectors or pass-through @import)"
   ).toMatch(/--bs-|\.btn|@import\s+(?:url\()?["'][^"')]*bootstrap/);
 });
+
+/*
+ * Every page loads the resources of its skin before it is done. One from
+ * another host makes the page wait for that host, and can tell it who visits
+ * the portal. The scaffold comes from etc/skin, as a site's own skin does.
+ */
+test("scaffolded custom skin lists nothing from other hosts", async ({
+  request,
+}) => {
+  const response = await request.get(
+    `${config.url}media/skins/respondr/playwrightSkin/skin.xml`
+  );
+  expect(response.status(), "skin.xml must be served").toEqual(200);
+
+  const body = await response.text();
+  const resources = [...body.matchAll(/<(?:css|js)\b[^>]*>([^<]*)</g)].map(
+    (match) => match[1].trim()
+  );
+  expect(resources).not.toEqual([]);
+  expect(resources.filter((url) => /^(https?:)?\/\//i.test(url))).toEqual([]);
+});
