@@ -115,12 +115,10 @@ If the conversion rules change (`WebComponentConversion` in uPortal), take the n
 
 ## SQL Server: the fixture in windows-1252
 
-uPortal 5.17 creates `varchar` columns. On SQL Server's default collation they keep only the
-windows-1252 code page, and 5.17 stores other characters as `?` (MOD-I196). It then can't find a row
-again by such a name: the import of `PAGS Fixture Child 🌱` stops because the group it just
-inserted isn't found under that name. A UTF-8 collation doesn't help, because `varchar(n)` then
-counts bytes and the fixture's longest values no longer fit. So no 5.17 site on SQL Server holds the
-fixture as it is.
+uPortal 5.17 creates `varchar` columns. On SQL Server's default collation they hold the
+windows-1252 code page, and SQL Server writes other characters as `?` (MOD-I196). With a UTF-8
+collation, `varchar(n)` counts bytes, and the fixture's longest values don't fit. So no 5.17 site on
+SQL Server holds the fixture as it is.
 
 When the source is SQL Server, `equivalence.sh`
 converts the fixture and the reference with `tests/db/equivalence/code_page.py` before it starts.
@@ -160,19 +158,19 @@ plan job of `migration-equivalence.yml` runs it.
 
 ## Oracle: no 5.17 export
 
-uPortal 5.17's `dataExport` fails for every layout profile on Oracle (MOD-I200). Its
-`export-profile.crn` passes the profile's ids to Java methods that take a `long` or an `int`, and
-Oracle returns its `NUMBER` columns as `BigDecimal`, which Groovy doesn't convert. 6.0 converts
-them, but 5.17's export on Oracle can't be the comparison. When the source is Oracle, `equivalence.sh` skips 5.17's export. The export of the build
-under test, masked like the reference, is then compared with the reference. It must differ by exactly
-`vendors/oracle.diff` and `copy-6.0.diff`.
+On Oracle there is no 5.17 export of the layout profiles to compare with (MOD-I200). Oracle returns
+its `NUMBER` columns as `BigDecimal`, and only 6.0's `export-profile.crn` converts them to the `long`
+or `int` that the Java methods take. When the source is Oracle, `equivalence.sh` skips 5.17's
+export. The export of the build under test, masked like the reference, is then compared with the
+reference. It must differ by exactly `vendors/oracle.diff` and `copy-6.0.diff`.
 
 `vendors/oracle.diff` has the empty descriptions of two permission activities, `FIXTURE_ACT_2` and
 the error channel's `VIEW`. Oracle stores empty text as null, so they aren't in the export. A copy
 into Oracle loses the same two, and must differ from 5.17's export by exactly the same two files.
 
 The export of the build under test is then the first one of the data. It has no profiles that the
-reference lacks, because 6.0's export no longer stores default profiles (MOD-I154).
+reference lacks, because 6.0's export doesn't store a default profile for each user without one
+(MOD-I154).
 
 ## Time zones
 

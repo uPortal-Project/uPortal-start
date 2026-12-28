@@ -33,7 +33,7 @@ The times are estimates from local runs of 2 and 22 minutes.
 | --- | --- |
 | `core` | A sign-in starts a session in Redis, and the sign-out ends it. A portlet's settings, new tabs and a guest's language are there on the next page, also when requests overlap. A session ends after its time limit, and one without a limit stays. With `AUTH_MODE=cas` and CAS running, the sign-in goes through CAS. |
 | `nightly` | The login form works in each new session. A request starts the time limit again. When a session ends, the portal drops the pages that it kept for it. |
-| `specs` | The specs of the suite that depend on the session: the API, sign-in, everyday use, and the portlets that had a fault with Redis. |
+| `specs` | The specs of the suite that depend on the session: the API, sign-in, everyday use, and portlets. |
 | `restart` | People are still signed in after the portal restarts. |
 | `outage` | See below. |
 | `tls` | The tests of `core` again, with a server that takes only TLS and asks for a certificate, and with a user of its ACL. `tests/redis/certificates.sh` makes the certificates. |

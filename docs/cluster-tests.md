@@ -50,20 +50,20 @@ Tomcat's `catalina.*` logs and the portal log.
 | `no-overlap` | From both nodes' `TRACE` logs (`tests/cluster/lock-overlap.mjs`): no clustered job held its lock on both nodes at once, over the whole run | |
 
 uPortal caches permission checks on each node (`AuthorizationImpl.PRINCIPAL_HAS_PERMISSION` for
-180 s and `AnyUnblockedGrantPermissionPolicy.HAS_UNBLOCKED_GRANT` for 300 s). Since 6.0 a
+180 s and `AnyUnblockedGrantPermissionPolicy.HAS_UNBLOCKED_GRANT` for 300 s). A
 permission change clears both caches and the removal is replicated. `invalidation-permission`
-still allows the old bound of 330 s for new sessions, and `permission-session` holds sessions
+allows 330 s for new sessions, 30 s more than the longer cache time, and `permission-session` holds sessions
 that checked the permission before the change to 30 s. A check that node B runs while it applies
 the removals node A sent must not keep the old decision.
 `permission-rounds` makes many such changes while node B is polled, and both nodes log each
 batch of removals they send and receive (`org.apereo.portal.cache.invalidation` at
 `DEBUG`, in `logs-a/portal/portal.log` and `logs-b/portal/portal.log`).
 
-A node that fails to join is split from the cluster. In a local run node B's JOIN timed out
-four times (`GMS join_timeout=1000`, `max_join_attempts=4` in uPortal 5's `jgroups.xml`)
-because node A did not yet have its address to answer. Node B then formed a cluster of its own, and
-dropped node A's messages as coming from a non-member until `MERGE3` merged the two 92 s later.
-uPortal 6.0 tries the JOIN 8 times, and `cluster-join` checks the join itself. A network split
+A node that fails to join is split from the cluster. It forms a cluster of its own, and drops the
+other node's messages as coming from a non-member until `MERGE3` merges the two. In a local run that
+took 92 s. A JOIN times out when the other node doesn't have the address to answer yet. uPortal 6.0
+tries it 8 times (`join_timeout=1000`, `max_join_attempts=8` in `jgroups.xml`), and `cluster-join`
+checks the join itself. A network split
 has the same effect, and for that uPortal 6.0 empties the caches on each node when
 JGroups installs a MergeView, so an entry read during the split is read again from the
 database. `split-heal` checks that.
@@ -77,15 +77,13 @@ that node B does not serve the layout from a stale node-wide copy.
 
 A check listed in `KNOWN_FAILURES` (`tests/cluster/cluster.sh`) fails because of a uPortal
 problem this test found. Its failure shows as a warning without failing the run, and a run where
-it passes says so. The list is empty: the problems the test found are fixed in uPortal 6.0
-(`docs/UPGRADING-6.0.md` in uPortal), and their checks fail the run again:
+it passes says so. The list is empty, so every check can fail the run. Two of them depend on this
+behavior of uPortal 6.0 (`docs/UPGRADING-6.0.md` in uPortal):
 
-* `permission-session`: uPortal cached each permission decision per node for up to 300 s and
-  kept it after a grant or a revocation. It now clears its decision caches on every permission
+* `permission-session`: uPortal clears its caches of permission decisions on every permission
   change, and the caches replicate the removal.
-* `events-aggregated`: a node wrote its portal events only 120 s after it started, after
-  another node's aggregator had passed their time, so they were never aggregated. The event
-  queue is now flushed from the start.
+* `events-aggregated`: a node writes its portal events from its start on, so another node's
+  aggregator doesn't pass their time first.
 
 ## Seeded faults
 
@@ -97,7 +95,7 @@ seeded fault and passes only if the checks meant to catch it fail:
 | `replication-off` | `org.apereo.portal.cache.cluster.enabled=false`: a node sends its cache removals to no other node | `invalidation-portlet`, `invalidation-permission` |
 | `lock-ignored` | `org.apereo.portal.concurrency.locking.ClusterLockDao.abandonedLockAge=PT0S`: a held lock counts as abandoned at once | `failover-takeover` |
 | (fixture) | `tests/cluster/fixtures/overlap-*.log`: two node logs where the aggregation job runs on both at once, checked before each run | `no-overlap` |
-| `event-flush-delayed` | `org.apereo.portal.events.handlers.db.PortalEventDaoQueuingEventHandler.flushInitialDelay=PT120S`: events are written 120 s after start, as in uPortal 5 | `events-aggregated` |
+| `event-flush-delayed` | `org.apereo.portal.events.handlers.db.PortalEventDaoQueuingEventHandler.flushInitialDelay=PT120S`: events are written 120 s after start | `events-aggregated` |
 | `join-gives-up` | Node B's `jgroups.xml` with `join_timeout="1" max_join_attempts="1"`: node B gives up on its JOIN at once and forms a cluster of its own | `cluster-join` |
 | `merge-clear-off` | `org.apereo.portal.cache.clearCachesOnMerge=false`: the nodes keep their caches when JGroups merges them | `split-heal` |
 

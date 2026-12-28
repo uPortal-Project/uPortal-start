@@ -53,20 +53,19 @@ configuration:
 
 ### Bookmarks
 
-BookmarksPortlet 1.3.1 stores a row in `BOOKMARK_PREFS` at a user's first view. It reads the row and
-inserts one when there is none. Neither a lock nor a unique key guards this. When the first two
-views of a user run in parallel, each inserts a row. The portlet's own class then fails at every
-later view with "query did not return a unique result: 2". Of 15 new users on uPortal 5.17.9 and
-HSQLDB who opened two tabs at once, 10 had two rows.
+BookmarksPortlet stores a row in `BOOKMARK_PREFS` at a user's first view. It reads the row and
+inserts one when there is none. When the first two views of a user run in parallel, each inserts a
+row.
 
-The copy in `overlays/BookmarksPortlet/src/main/java` reads the oldest row. A second row can still
-be stored, and the portlet works with it. A unique key on the table was rejected. The name in these
+The class in BookmarksPortlet 1.3.1 expects one row. The copy in
+`overlays/BookmarksPortlet/src/main/java` reads the oldest one and works for a user with one
+row or more. A unique key on the table was rejected. The name in these
 rows is null, and HSQLDB accepts two such rows. A key on a generated column works, but then one of
 the two first views fails.
 
 `compileJava` stops when `bookmarksPortletVersion` isn't the version of the copy (`patchedVersion` in
 `overlays/BookmarksPortlet/build.gradle`). Compare the class with the one of the new version and change
-`patchedVersion`, or delete the class if the portlet has the fix. `HibernateBookmarkStore` reads and
+`patchedVersion`, or delete the class if the portlet's own class works with more than one row. `HibernateBookmarkStore` reads and
 inserts in the same way and isn't patched. The test is "works after a new user's first two views at
 once" in `tests/ux/portlets/bookmarks.spec.ts`.
 

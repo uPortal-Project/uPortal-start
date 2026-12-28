@@ -54,11 +54,9 @@ in a new spec.
 ## Waiting for the page
 
 Sign in with `loginViaUrl()`. It returns once the page's own requests to the portal have finished.
-Call `waitForPortalRequestsToSettle(page)` before you leave a page for a `/p/<fname>` URL, so that
-requests of the earlier page don't overlap with the new one. In 5.17 such a request could make the new
-page render without its portlet. In 6.0 each request has its own choice of portlet (MOD-I56).
-`openPortlet()`,
-`clickToNavigate()` and `clickToLoad()` in `ux-admin-utils.ts` do this for you.
+Call `waitForPortalRequestsToSettle(page)` before you leave a page for a `/p/<fname>` URL, so that a spec
+tests one page at a time. An overlap doesn't change which portlet the new page shows, because each
+request has its own choice of portlet (MOD-I56). `openPortlet()`, `clickToNavigate()` and `clickToLoad()` in `ux-admin-utils.ts` do this for you.
 
 A component that reloads the page after a save needs a wait for that `load` event. Otherwise the next
 `page.goto()` runs into the reload and ends with `net::ERR_ABORTED`.

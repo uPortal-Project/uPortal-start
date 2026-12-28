@@ -17,9 +17,8 @@ Both modes keep the URL login that scripts and tests use,
 `/uPortal/Login?userName=student&password=student`: uPortal checks the password in its own
 database (`SimpleSecurityContextFactory`) either way.
 
-uPortal-start used to deploy a CAS 3.6 server (`overlays/cas`) into the portal's Tomcat. That CAS
-was end of life and ran on Spring 3.2 and the javax Servlet API, so Tomcat 10.1 or 11 would have needed
-a converted one. It is gone. CAS now runs as its own service, on a current version.
+uPortal-start doesn't deploy a CAS server into the portal's Tomcat. The overlay for that,
+`overlays/cas` with CAS 3.6, is removed. CAS runs as its own service, on a current version.
 
 ## Local login (the default)
 
@@ -119,10 +118,10 @@ On the CAS side:
 * for the logout redirect back to the portal, set `cas.logout.follow-service-redirects=true`.
 
 If you used to customise the bundled CAS (`overlays/cas`), move those changes to your CAS server.
-Its quirks no longer apply:
+What was special to that overlay:
 
-* `cas.ticketValidationFilter.encodeServiceUrl=false` was only for CAS 3.6, which could not handle
-  encoded service URLs. Leave it at uPortal's default (`true`).
+* `cas.ticketValidationFilter.encodeServiceUrl=false` was only for CAS 3.6. Leave it at uPortal's
+  default (`true`).
 * The CAS data source in `deployerConfigContext.xml` (MOD-I85) is gone: the portal and its
   database no longer depend on a CAS that reads the portal's tables.
 * CAS 3.6 accepted `logout?url=`. CAS 5 and later use `logout?service=` and follow it only with

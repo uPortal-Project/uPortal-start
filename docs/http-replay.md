@@ -54,10 +54,10 @@ The requests come from two sources.
    The GET and HEAD requests are replayed. The others are listed under `mutations` in
    `suite-requests.json` as the suite's state-changing endpoints; they are not replayed, because
    what they do depends on the state the suite built up. Login and logout requests and requests
-   with a CAS ticket in them are left out, because the security checks cover login. GET requests
-   that write (`/api/updatePermission`) or that name something by a generated id (`local.22`,
-   `14.admin`, `/permissions/13/`, `pP_portletId=97`) are not replayed either; the report counts
-   them.
+   with a CAS ticket in them are left out, because the security checks cover login. A GET of
+   `/api/updatePermission`, which takes POST only in 6.0, and GET requests that name something by a
+   generated id (`local.22`, `14.admin`, `/permissions/13/`, `pP_portletId=97`) are not replayed
+   either. The report counts them.
 
 ## What is compared
 
@@ -143,14 +143,15 @@ self-check must pass. When it fails, a value needs a mask.
   The replay checks each cell. A changed cell is unexplained unless the registry lists the status
   or location difference for that request (a redirect's outcome depends on where it points).
 * **Local accounts**: every local account with a password in the 5.17 data (`admin`, `student`,
-  `staff`, `faculty`, `developer`, all stored as uPortal's salted `(MD5)` hash) must still log in
+  `staff`, `faculty`, `developer`, each with the password hash that 5.17 wrote) must still log in
   with its password and be refused with a wrong one. This is checked both through uPortal's own
   `/uPortal/Login` and through the CAS login form. uPortal-start no longer deploys CAS. The CAS
   logins are refused now, and the registry says why.
 * **Session cookie**: the attributes of the cookies the portal sets when a user logs in.
 * **CSRF**: the status and outcome of every CSRF probe, compared probe by probe
-  (`csrf.<role> <method> <path>`). On 5.17, `PortalCsrfSecurityRequestMatcher` exempts `/api.*`,
-  `/Login.*` and `/Logout.*`, so CSRF is enforced only on portal POSTs such as portlet actions.
+  (`csrf.<role> <method> <path>`). In 6.0, unsafe requests need the session's CSRF token, under
+  `/api` as well as for portal POSTs such as portlet actions. `PortalCsrfSecurityRequestMatcher` has
+  the exceptions: `/Login`, `/Logout`, the OIDC endpoints and `/api` requests with a Bearer token.
   A change in either direction (an endpoint that now refuses a request without a token, or one
   that no longer does) fails until it is registered as intended.
 * **Security header snapshot**: the security headers and cookies of representative pages, for
@@ -196,12 +197,12 @@ Every entry has these fields:
 }
 ```
 
-The CSRF protection of every unsafe `/api` request (MOD-I130) changed the CSRF probe results and
-the status of every unsafe `/api` request in the crawl: they answer 403 without a token. Their
-entries (`csrf-*`) cite MOD-I130 and the section "Unsafe requests to /api need the CSRF token".
+uPortal 6.0 needs the CSRF token on every unsafe `/api` request (MOD-I130). Without a token, the CSRF
+probes and the unsafe `/api` requests in the crawl answer 403. Their entries (`csrf-*`) cite MOD-I130
+and the section "Unsafe requests to /api need the CSRF token".
 The crawl's one setup request is the POST that creates a portlet list. It sends the session's
 CSRF header like the portal's own scripts (`"csrfHeader": true` in `routes.json`), with the token
-from the last page the session loaded. 5.17 has no such meta tag and ignores the header.
+from the last page the session loaded. In a recording of 5.17 the header has the value `none`.
 
 ## Rules
 
@@ -267,8 +268,8 @@ hand can miss:
   portlet creates when it starts. NotificationPortlet then fails on its own foreign key, and the
   emergency alert is missing.
 * It waits for `/uPortal/health-check`, then for every portlet to register, and then
-  `PORTAL_SETTLE_SECONDS` (30) more. A page that is rendered while the portlets start can put a portlet
-  of 5.17 out of service until Tomcat restarts.
+  `PORTAL_SETTLE_SECONDS` (30) more. When you record 5.17, don't open a page while the portlets start,
+  because the recording has to have every portlet.
 
 [CI](developer/ci-jobs.md) says when the workflow **HTTP replay** (`replay.yml`) runs.
 
@@ -342,12 +343,12 @@ and so on) on uPortal's servlet-side controllers, the servlet mappings in `web.x
 dispatcher contexts in `uPortal-webapp/src/main/resources/properties/contexts/servlet/`. These details
 matter when you extend it:
 
-* `/api/*` is a `DispatcherServlet` with `<mvc:annotation-driven/>` and Spring 4.3's defaults:
-  suffix pattern matching and trailing-slash matching are on, and nothing in uPortal configures
-  them.
+* `/api/*` is a `DispatcherServlet` with `<mvc:annotation-driven/>`. Spring doesn't match file
+  extensions or a slash at the end. uPortal's `TrailingSlashConfiguration` takes the slash off,
+  except for the collection of portlet lists.
 * `/api/analytics` and `/api/analytics/level` are exact mappings of a separate dispatcher, so
   `/api/analytics/` goes to the `/api/*` dispatcher instead.
-* Spring Security has no URL rules (`intercept-url pattern="**"` without `access`).
+* Spring Security has one URL rule, `intercept-url pattern="**" access="permitAll"`.
   Authorization happens in the controllers and through `@PreAuthorize`, `@PostAuthorize` and
   `@PostFilter`, so the matrix has one cell per route and role.
-* `GET /api/updatePermission` writes through a GET, so the CSRF matcher never sees it.
+* `/api/updatePermission` takes POST only. The crawl's GET of it answers 404.
