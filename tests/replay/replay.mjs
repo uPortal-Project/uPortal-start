@@ -46,16 +46,21 @@ const writeJson = (path, value) => writeFileSync(path, `${JSON.stringify(value, 
 // The plan: what is requested, as whom, in which order
 // ---------------------------------------------------------------------------------------------
 
-// Suite requests that are not replayed on another portal: /api/updatePermission takes POST only in
-// 6.0, and the others name something by a generated id, which differs from machine to machine (see the
-// generated ids in lib.mjs): a typed principal key (14.admin), a group or category key
+// Suite requests that are not replayed on another portal: they name something by a generated id, which
+// differs from machine to machine (see the generated ids in lib.mjs): a typed principal key (14.admin), a group or category key
 // (local.22), a permission activity (/permissions/13/) or a portlet id (pP_portletId=97).
 const replayable = (path) =>
-    !path.startsWith('/uPortal/api/updatePermission') &&
     !/[?&](principal|principals%5B%5D|principals\[\]|pP_principalKey)=\d+\./.test(path) &&
     !/\blocal\.\d+|\/permissions\/\d+\/|[?&]pP_portletId=\d+|PORTLET_ID\.\d+/.test(path);
 
-function plan(routes, suite) {
+/**
+ * What 6.0 has to answer to a request, as "<status> <outcome>", or undefined. Such a request is judged
+ * by that answer alone. No recording has it, and the reference gets it only when later requests need
+ * what it creates ("csrfHeader").
+ */
+const expectation = (route, role) => (typeof route.expect === 'object' ? route.expect[role] : route.expect);
+
+function plan(routes, suite, { reference = false } = {}) {
     const suiteRoles = [...new Set((suite?.requests ?? []).map((r) => r.role))].filter((r) => !ROLES.includes(r)).sort();
     const items = [];
     for (const role of [...ROLES, ...suiteRoles]) {
@@ -71,7 +76,7 @@ function plan(routes, suite) {
             items.push({ set: 'suite', role, method: request.method, path: request.path, headers: request.headers, route: request });
         for (const route of probes) items.push({ set: 'crawl', probe: route.probe, role, method: route.method ?? 'GET', path: route.path, route });
     }
-    return items;
+    return reference ? items.filter((item) => item.route.csrfHeader || expectation(item.route, item.role) === undefined) : items;
 }
 
 const itemKey = (item) => {
@@ -96,6 +101,7 @@ async function execute(items) {
             csrfMeta = {};
         }
         const { route } = item;
+        if (route.redirects !== undefined) session.setRedirectCount(route.redirects);
         const headers = { ...route.headers };
         if (route.contentType) headers['content-type'] = route.contentType;
         // Recorded paths carry the recording portal's layout node ids
@@ -202,18 +208,7 @@ async function securityChecks(exchanges) {
         const values = Object.fromEntries(SECURITY_HEADERS.map((h) => [h, exchange.response.headers?.[h] ?? null]));
         headers[`${role} ${path}`] = { status: exchange.response.status, ...values, cookies: exchange.response.cookies ?? [] };
     }
-    const csrf = exchanges
-        .filter((e) => e.probe === 'csrf')
-        .map((e) => ({
-            role: e.role,
-            method: e.method,
-            path: e.path,
-            ...(e.csrfToken ? { token: 'valid' } : {}),
-            ...(e.headers ? { headers: e.headers } : {}),
-            status: e.response.status,
-            outcome: outcome(e.response),
-        }));
-    return { logins, loginCookies, headers, csrf };
+    return { logins, loginCookies, headers };
 }
 
 function securityMatrix(exchanges) {
@@ -242,9 +237,10 @@ async function record() {
           : null;
     mkdirSync(fixtures, { recursive: true });
     if (options.suite) writeJson(join(fixtures, 'suite-requests.json'), suite);
-    const items = plan(routes, suite);
+    const items = plan(routes, suite, { reference: true });
     console.error(`record: ${items.length} requests against ${origin}`);
-    const exchanges = await execute(items);
+    const unrecorded = new Set(items.filter((item) => expectation(item.route, item.role) !== undefined).map((item) => itemKey(item)));
+    const exchanges = (await execute(items)).filter((exchange) => !unrecorded.has(itemKey(exchange)));
     const security = await securityChecks(exchanges);
     const matrix = securityMatrix(exchanges);
     const label = options.label ?? 'uPortal 5.17';
@@ -289,7 +285,9 @@ async function replay() {
     }
     const suiteRequests = existsSync(join(fixtures, 'suite-requests.json')) ? readJson(join(fixtures, 'suite-requests.json')) : null;
     const expected = [...readJson(join(fixtures, 'crawl.json')), ...readJson(join(fixtures, 'suite.json'))];
-    const items = plan(routes, suiteRequests);
+    const selfCheck = options['self-check'] === 'true';
+    const items = plan(routes, suiteRequests, { reference: selfCheck });
+    const expectations = new Map(items.map((item) => [itemKey(item), expectation(item.route, item.role)]).filter(([, answer]) => answer !== undefined));
     console.error(`replay: ${items.length} requests against ${origin}, compared with ${meta.label}`);
     // --actual re-evaluates a saved run (build/replay/actual.json), for example after editing the
     // registry or a mask. The current masks apply to its responses, as they do to the recording.
@@ -298,7 +296,7 @@ async function replay() {
     const upgrading = options.upgrading ? headingsOf(readFileSync(options.upgrading, 'utf8')) : null;
     const registry = loadRegistry(readJson(options.registry ?? join(here, 'intended-differences.json')), upgrading);
     const recordedMatrix = readJson(join(fixtures, 'security-matrix.json'));
-    const actualMatrix = securityMatrix(actual);
+    const actualMatrix = securityMatrix(actual.filter((e) => !expectations.has(itemKey(e))));
     const recordedSecurity = readJson(join(fixtures, 'security.json'));
     const security = saved ? saved.security : await securityChecks(actual);
     const result = evaluate({
@@ -310,7 +308,8 @@ async function replay() {
         recordedSecurity,
         security,
         registry,
-        selfCheck: options['self-check'] === 'true',
+        expectations,
+        selfCheck,
     });
     const {
         failed,
@@ -320,6 +319,7 @@ async function replay() {
         intended,
         privilegeGains,
         lostAccess,
+        unexpected,
         matrixChanges,
         securityChanges,
         securityFailures,
@@ -337,7 +337,7 @@ async function replay() {
         `* Requests: ${actual.length} (${actual.filter((e) => e.set === 'crawl').length} crawl, ${actual.filter((e) => e.set === 'suite').length} from the Playwright suite), roles: ${[...new Set(actual.map((e) => e.role))].join(', ')}`,
     );
     const skipped = (suiteRequests?.requests ?? []).filter((r) => !replayable(r.path)).length;
-    if (skipped > 0) lines.push(`* Suite requests not replayed because they write or name a generated id: ${skipped}`);
+    if (skipped > 0) lines.push(`* Suite requests not replayed because they name a generated id: ${skipped}`);
     lines.push(
         `* Compared with the recording: ${compared}; unexplained differences in ${failures.length} exchanges; intended differences applied: ${intended.length}`,
     );
@@ -345,7 +345,8 @@ async function replay() {
     lines.push(
         `* Security matrix: ${Object.keys(recordedMatrix).length} routes x ${ROLES.length} roles; changed cells: ${matrixChanges.length} (${matrixChanges.filter((c) => !c.registered).length} unexplained)`,
     );
-    lines.push(`* Logins, CSRF and header snapshot: ${securityChanges.length} changes (${securityFailures.length} unexplained)`);
+    lines.push(`* Requests that 6.0 has to answer in one way ("expect" in routes.json): ${expectations.size}; other answers: ${unexpected.length}`);
+    lines.push(`* Logins and header snapshot: ${securityChanges.length} changes (${securityFailures.length} unexplained)`);
     if (missing.length > 0) lines.push(`* Recorded but not replayed: ${missing.length} (routes.json changed? re-record)`);
     if (unusedElsewhere.length > 0)
         lines.push(`* Registry entries for other machines, unused here: ${unusedElsewhere.map((s) => `${s.id} (${s.where})`).join(', ')}`);
@@ -361,6 +362,10 @@ async function replay() {
     fail(
         'Lost access without an UPGRADING-6.0.md section (rule 2)',
         lostAccess.map((g) => `\`${escapeCell(itemKey(g.exchange))}\`: ${g.from} -> ${g.to}`),
+    );
+    fail(
+        'Answers that 6.0 must not give (rule 6)',
+        unexpected.map((u) => `\`${escapeCell(u.key)}\`: expected ${u.expected}, got ${u.answer}`),
     );
     fail(
         'Registry entries that matched nothing (rule 4)',

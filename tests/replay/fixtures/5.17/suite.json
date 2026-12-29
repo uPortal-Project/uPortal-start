@@ -47109,41 +47109,6 @@
   "set": "suite",
   "role": "admin",
   "method": "GET",
-  "path": "/uPortal/p/cache-manager.ctf5/max/render.uP?pP_execution=e1s1&pP_cacheName=org.apereo.services.persondir.USER_INFO.merged&pP__eventId=flush",
-  "headers": {
-   "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
-  },
-  "response": {
-   "status": 302,
-   "location": "/uPortal/p/cache-manager.ctf{n}/max/render.uP?pP_execution=e1s1&pP_cacheName=org.apereo.services.persondir.USER_INFO.merged&pP__eventId=flush",
-   "headers": {
-    "cache-control": "no-cache, no-store, max-age=0, must-revalidate",
-    "pragma": "no-cache",
-    "expires": "0",
-    "x-frame-options": "DENY",
-    "x-content-type-options": "nosniff",
-    "x-xss-protection": "1; mode=block"
-   },
-   "cookies": [
-    {
-     "name": "UrlCanonicalizingFilter.REDIRECT_COUNT",
-     "value": "set",
-     "max-age": "30",
-     "expires": "set",
-     "path": "/uPortal",
-     "secure": true,
-     "httponly": true
-    }
-   ],
-   "body": {
-    "kind": "empty"
-   }
-  }
- },
- {
-  "set": "suite",
-  "role": "admin",
-  "method": "GET",
   "path": "/uPortal/p/cache-manager.ctf5/max/render.uP?pP_execution=e1s3",
   "headers": {
    "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
@@ -47151,41 +47116,6 @@
   "response": {
    "status": 302,
    "location": "/uPortal/p/cache-manager.ctf{n}/max/render.uP?pP_execution=e1s3",
-   "headers": {
-    "cache-control": "no-cache, no-store, max-age=0, must-revalidate",
-    "pragma": "no-cache",
-    "expires": "0",
-    "x-frame-options": "DENY",
-    "x-content-type-options": "nosniff",
-    "x-xss-protection": "1; mode=block"
-   },
-   "cookies": [
-    {
-     "name": "UrlCanonicalizingFilter.REDIRECT_COUNT",
-     "value": "set",
-     "max-age": "30",
-     "expires": "set",
-     "path": "/uPortal",
-     "secure": true,
-     "httponly": true
-    }
-   ],
-   "body": {
-    "kind": "empty"
-   }
-  }
- },
- {
-  "set": "suite",
-  "role": "admin",
-  "method": "GET",
-  "path": "/uPortal/p/cache-manager.ctf5/max/render.uP?pP_execution=e2s1&pP_cacheName=org.apereo.services.persondir.USER_INFO.merged&pP__eventId=flush",
-  "headers": {
-   "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
-  },
-  "response": {
-   "status": 302,
-   "location": "/uPortal/p/cache-manager.ctf{n}/max/render.uP?pP_execution=e2s1&pP_cacheName=org.apereo.services.persondir.USER_INFO.merged&pP__eventId=flush",
    "headers": {
     "cache-control": "no-cache, no-store, max-age=0, must-revalidate",
     "pragma": "no-cache",
@@ -48718,41 +48648,6 @@
   "set": "suite",
   "role": "admin",
   "method": "GET",
-  "path": "/uPortal/p/groupsmanager.ctf3/max/render.uP?pP_execution=e1s10&pP__eventId=confirmRemove",
-  "headers": {
-   "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
-  },
-  "response": {
-   "status": 302,
-   "location": "/uPortal/p/groupsmanager.ctf{n}/max/render.uP?pP_execution=e1s10&pP__eventId=confirmRemove",
-   "headers": {
-    "cache-control": "no-cache, no-store, max-age=0, must-revalidate",
-    "pragma": "no-cache",
-    "expires": "0",
-    "x-frame-options": "DENY",
-    "x-content-type-options": "nosniff",
-    "x-xss-protection": "1; mode=block"
-   },
-   "cookies": [
-    {
-     "name": "UrlCanonicalizingFilter.REDIRECT_COUNT",
-     "value": "set",
-     "max-age": "30",
-     "expires": "set",
-     "path": "/uPortal",
-     "secure": true,
-     "httponly": true
-    }
-   ],
-   "body": {
-    "kind": "empty"
-   }
-  }
- },
- {
-  "set": "suite",
-  "role": "admin",
-  "method": "GET",
   "path": "/uPortal/p/groupsmanager.ctf3/max/render.uP?pP_execution=e1s12",
   "headers": {
    "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
@@ -48795,41 +48690,6 @@
   "response": {
    "status": 302,
    "location": "/uPortal/p/groupsmanager.ctf{n}/max/render.uP?pP_execution=e1s3",
-   "headers": {
-    "cache-control": "no-cache, no-store, max-age=0, must-revalidate",
-    "pragma": "no-cache",
-    "expires": "0",
-    "x-frame-options": "DENY",
-    "x-content-type-options": "nosniff",
-    "x-xss-protection": "1; mode=block"
-   },
-   "cookies": [
-    {
-     "name": "UrlCanonicalizingFilter.REDIRECT_COUNT",
-     "value": "set",
-     "max-age": "30",
-     "expires": "set",
-     "path": "/uPortal",
-     "secure": true,
-     "httponly": true
-    }
-   ],
-   "body": {
-    "kind": "empty"
-   }
-  }
- },
- {
-  "set": "suite",
-  "role": "admin",
-  "method": "GET",
-  "path": "/uPortal/p/groupsmanager.ctf3/max/render.uP?pP_execution=e1s3&pP__eventId=createChildGroup",
-  "headers": {
-   "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
-  },
-  "response": {
-   "status": 302,
-   "location": "/uPortal/p/groupsmanager.ctf{n}/max/render.uP?pP_execution=e1s3&pP__eventId=createChildGroup",
    "headers": {
     "cache-control": "no-cache, no-store, max-age=0, must-revalidate",
     "pragma": "no-cache",
@@ -49104,41 +48964,6 @@
      "          input[name=portletId][type=hidden]",
      "          input.portlet-form-button[type=submit]"
     ]
-   }
-  }
- },
- {
-  "set": "suite",
-  "role": "admin",
-  "method": "GET",
-  "path": "/uPortal/p/groupsmanager.ctf3/max/render.uP?pP_execution=e1s6&pP__eventId=save",
-  "headers": {
-   "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
-  },
-  "response": {
-   "status": 302,
-   "location": "/uPortal/p/groupsmanager.ctf{n}/max/render.uP?pP_execution=e1s6&pP__eventId=save",
-   "headers": {
-    "cache-control": "no-cache, no-store, max-age=0, must-revalidate",
-    "pragma": "no-cache",
-    "expires": "0",
-    "x-frame-options": "DENY",
-    "x-content-type-options": "nosniff",
-    "x-xss-protection": "1; mode=block"
-   },
-   "cookies": [
-    {
-     "name": "UrlCanonicalizingFilter.REDIRECT_COUNT",
-     "value": "set",
-     "max-age": "30",
-     "expires": "set",
-     "path": "/uPortal",
-     "secure": true,
-     "httponly": true
-    }
-   ],
-   "body": {
-    "kind": "empty"
    }
   }
  },
@@ -50410,41 +50235,6 @@
   "response": {
    "status": 302,
    "location": "/uPortal/p/permissionsmanager.ctf{n}/max/render.uP?pP_execution=e2s2&pP__eventId=showActivity&pP_activityFname=VIEW",
-   "headers": {
-    "cache-control": "no-cache, no-store, max-age=0, must-revalidate",
-    "pragma": "no-cache",
-    "expires": "0",
-    "x-frame-options": "DENY",
-    "x-content-type-options": "nosniff",
-    "x-xss-protection": "1; mode=block"
-   },
-   "cookies": [
-    {
-     "name": "UrlCanonicalizingFilter.REDIRECT_COUNT",
-     "value": "set",
-     "max-age": "30",
-     "expires": "set",
-     "path": "/uPortal",
-     "secure": true,
-     "httponly": true
-    }
-   ],
-   "body": {
-    "kind": "empty"
-   }
-  }
- },
- {
-  "set": "suite",
-  "role": "admin",
-  "method": "GET",
-  "path": "/uPortal/p/permissionsmanager.ctf3/max/render.uP?pP_execution=e2s4&pP__eventId=remove",
-  "headers": {
-   "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
-  },
-  "response": {
-   "status": 302,
-   "location": "/uPortal/p/permissionsmanager.ctf{n}/max/render.uP?pP_execution=e2s4&pP__eventId=remove",
    "headers": {
     "cache-control": "no-cache, no-store, max-age=0, must-revalidate",
     "pragma": "no-cache",
@@ -52091,227 +51881,6 @@
    ],
    "body": {
     "kind": "empty"
-   }
-  }
- },
- {
-  "set": "suite",
-  "role": "admin",
-  "method": "GET",
-  "path": "/uPortal/p/user-administration.ctf3/max/render.uP?pP_execution=e3s5&pP__eventId=confirmRemove",
-  "headers": {
-   "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
-  },
-  "response": {
-   "status": 200,
-   "headers": {
-    "content-type": "text/html;charset=UTF-8",
-    "content-encoding": "gzip",
-    "content-language": "en-US",
-    "cache-control": "no-cache, max-age=0, must-revalidate",
-    "pragma": "no-cache",
-    "expires": "{http-date}",
-    "vary": "accept-encoding",
-    "x-frame-options": "DENY",
-    "x-content-type-options": "nosniff",
-    "x-xss-protection": "1; mode=block"
-   },
-   "cookies": [
-    {
-     "name": "org.apereo.portal.PORTLET_COOKIE",
-     "value": "set",
-     "max-age": "31536000",
-     "expires": "set",
-     "path": "/uPortal/",
-     "httponly": true
-    },
-    {
-     "name": "UrlCanonicalizingFilter.REDIRECT_COUNT",
-     "value": "empty",
-     "max-age": "0",
-     "expires": "set",
-     "path": "/uPortal",
-     "secure": true,
-     "httponly": true
-    }
-   ],
-   "body": {
-    "kind": "html",
-    "outline": [
-     "html.respondr",
-     "  head",
-     "    title \"User Administration | uPortal by Apereo\"",
-     "    meta[name=viewport][meta=viewport]",
-     "    meta[http-equiv=X-UA-Compatible]",
-     "    meta[name=mobile-web-app-capable][meta=mobile-web-app-capable]",
-     "    meta[name=apple-mobile-web-app-capable][meta=apple-mobile-web-app-capable]",
-     "    meta[name=apple-mobile-web-app-status-bar-style][meta=apple-mobile-web-app-status-bar-style]",
-     "    meta[name=description][meta=description]",
-     "    meta[name=keywords][meta=keywords]",
-     "    link[type=text/css][rel=stylesheet][href=https://fonts.googleapis.com/css?family]",
-     "    link[type=text/css][rel=stylesheet][href=/resource-server/rs/fontawesome/4.7.0/css/font-awesome.min.css]",
-     "    link[type=text/css][rel=stylesheet][href=/resource-server/webjars/jquery-ui/dist/themes/smoothness/jquery-ui.min.css]",
-     "    link[type=text/css][rel=stylesheet][href=/uPortal/media/skins/common/css/{content-hash}.aggr.min.css]",
-     "    script[type=text/javascript][src=/resource-server/webjars/jquery/dist/jquery.min.js]",
-     "    script[type=text/javascript][src=/resource-server/webjars/bootstrap/dist/js/bootstrap.bundle.min.js]",
-     "    script[type=text/javascript][src=/resource-server/webjars/jquery-migrate/dist/jquery-migrate.min.js]",
-     "    script[type=text/javascript][src=/resource-server/webjars/jquery-ui/dist/jquery-ui.min.js]",
-     "    script[type=text/javascript][src=/resource-server/rs/underscore/1.8.3/underscore.min.js]",
-     "    script[type=text/javascript][src=/resource-server/rs/backbone/1.3.3/backbone-1.3.3.min.js]",
-     "    script[type=text/javascript][src=/resource-server/rs/jquery-plugins/noty/2.4.1/jquery.noty.packaged.min.js]",
-     "    script[type=text/javascript][src=/resource-server/webjars/datatables.net/js/dataTables.min.js]",
-     "    script[type=text/javascript][src=/resource-server/webjars/datatables.net-bs5/js/dataTables.bootstrap5.min.js]",
-     "    script[type=text/javascript][src=/resource-server/rs/jquery-plugins/rating/1.0/bootstrap-rating-input.min.js]",
-     "    script[type=text/javascript][src=/resource-server/webjars/datatables.net-searchpanes/js/dataTables.searchPanes.min.js]",
-     "    script[type=text/javascript][src=/resource-server/webjars/datatables.net-searchpanes-bs5/js/searchPanes.bootstrap5.min.js]",
-     "    script[type=text/javascript][src=/resource-server/webjars/datatables.net-select/js/dataTables.select.min.js]",
-     "    script[type=text/javascript][src=/resource-server/webjars/datatables.net-select-bs5/js/select.bootstrap5.min.js]",
-     "    script[type=text/javascript][src=/uPortal/webjars/jstree/dist/jstree.min.js]",
-     "    script[type=text/javascript][src=/uPortal/scripts/portal-analytics.js]",
-     "    script[type=text/javascript][src=/uPortal/media/skins/respondr/{content-hash}.aggr.min.js]",
-     "    link[type=text/css][rel=stylesheet][href=/uPortal/media/skins/respondr/defaultSkin.css]",
-     "    script[src=/uPortal/scripts/session-timeout.js]",
-     "  body.dashboard.fl-theme-mist.portal.up.up-focused",
-     "    a.btn.portal-header-skip-nav[href=#portalPageBody]",
-     "    div.row-offcanvas.up-use-tabs-sm",
-     "      div#up-notification",
-     "      div#wrapper",
-     "        div#region-page-top.container-fluid",
-     "          section#portlet_u{id}l1n110.dynamic-respondr-skin.up-portlet-wrapper",
-     "            a.configure.up-portlet-control[href=/uPortal/f/u{id}l1s100/normal/render.uP?pCm&pCp&pCt]",
-     "        header.portal-header[role=banner]",
-     "          div#up-sticky-nav.container-fluid",
-     "            div#region-eyebrow.portal-user",
-     "              section#portlet_u{id}l1n110.up-portlet-wrapper.waffle-menu",
-     "                script[src=/resource-server/webjars/vue/dist/vue.min.js]",
-     "                script[src=/resource-server/webjars/uportal__waffle-menu/dist/waffle-menu.min.js]",
-     "              section#portlet_u{id}l1n120.notification-icon.up-portlet-wrapper",
-     "                script[type=text/javascript][src=/resource-server/webjars/vue/dist/vue.min.js]",
-     "                script[type=text/javascript][src=/resource-server/webjars/uportal__notification-icon/dist/notification-icon.min.js]",
-     "              section#portlet_u{id}l1n130.portal-greeting.up-portlet-wrapper",
-     "              section#portlet_u{id}l1n140.logout-launcher.up-portlet-wrapper",
-     "                a.btn.btn-link.btn-sm.hide-content.portal-logout.up-portlet-control[href=/uPortal/Logout]",
-     "              section#portlet_u{id}l1n150.session-timeout.up-portlet-wrapper",
-     "                div#Pluto_{id}_u{id}l1n150_{id}_session-timeout-dlg",
-     "                  h4.modal-title \"Session expiration\"",
-     "                  button.btn.btn-secondary.refresh-session[type=button] \"Yes, keep me signed in\"",
-     "                  button.btn.btn-primary.logout[type=button] \"No, log me out\"",
-     "          div#region-header-left.col-md-8.col-sm-6.text-start",
-     "            section#portlet_u{id}l1n210.portal-logo.up-portlet-wrapper",
-     "              a.configure.up-portlet-control[href=/uPortal/f/u{id}l1s200/normal/render.uP?pCm&pCp&pCt]",
-     "              h1.portal-logo \"uPortal\"",
-     "          div#region-header-right.col-md-4.col-sm-6.text-end",
-     "            section#portlet_u{id}l1n110.search-launcher.up-portlet-wrapper",
-     "              div#webSearchContainer.portal-search",
-     "                form#Pluto_{id}_u{id}l1n110_{id}_webSearchForm[method=POST][action=/uPortal/p/search.ctf{n}/normal/action.uP?_csrf][role=form]",
-     "                  input#Pluto_{id}_u{id}l1n110_{id}_webSearchInput.form-control.searchInput[name=query][type=search]",
-     "                  button#webSearchSubmit.btn.btn-secondary[name=submit][type=submit] \"Search\"",
-     "              script[type=text/javascript][src=/uPortal/scripts/search/autosuggestHandler.js]",
-     "              link[type=text/css][rel=stylesheet][href=/uPortal/css/search/autosuggest.css]",
-     "          div#region-header-bottom.container-fluid",
-     "            section#portlet_u{id}l1n210.emergency-alert.up-portlet-wrapper",
-     "              script[type=text/javascript][src=/NotificationPortlet/scripts/jquery.notice.js]",
-     "              div#Pluto_{id}_u{id}l1n210_{id}_emergencyAlert",
-     "                div.hidden.portlet.template.view-alert[role=section]",
-     "                  div.portlet-titlebar.titlebar[role=sectionhead]",
-     "                    h2.title[role=heading]",
-     "          nav.portal-nav",
-     "            div#sidebar.container-fluid.sidebar-offcanvas",
-     "              div#portalNavigation.fl-widget",
-     "                div#portalNavigationInner.fl-widget-inner.header",
-     "                  ul#portalNavigationList.fl-tabs.flc-reorderer-column.list-group.list-group-horizontal.menu",
-     "                    li#portalNavigation_ft1.active.canAddChildren.deletable.editable.first.fl-tabs-active.list-group-item.movable.portal-navigation",
-     "                      a#tabLink_ft1.disabled.flc-inlineEditable.portal-navigation-link[href=javascript:;]",
-     "                        span.flc-inlineEdit-text.portal-navigation-label",
-     "                    li#portalNavigation_u{id}l1s7.canAddChildren.deletable.editable.list-group-item.movable.portal-navigation",
-     "                      a#tabLink_u{id}l1s7.portal-navigation-link[href=/uPortal/f/admin/normal/render.uP]",
-     "                        span.portal-navigation-label",
-     "                    li#portalNavigation_u{id}l1s7.canAddChildren.deletable.editable.list-group-item.movable.portal-navigation",
-     "                      a#tabLink_u{id}l1s7.portal-navigation-link[href=/uPortal/f/development/normal/render.uP]",
-     "                        span.portal-navigation-label",
-     "                    li#portalNavigation_u{id}l1s11.canAddChildren.deletable.editable.last.list-group-item.movable.portal-navigation",
-     "                      a#tabLink_u{id}l1s11.portal-navigation-link[href=/uPortal/f/testing/normal/render.uP]",
-     "                        span.portal-navigation-label",
-     "        div#portalPageBody.portal-content[role=main]",
-     "          div#region-pre-content.row",
-     "            section#portlet_u{id}l1n420.feedback-navigation.up-portlet-wrapper",
-     "              link[rel=stylesheet][href=https://fonts.googleapis.com/icon?family]",
-     "          div#portalPageBodyMessage.col-md-12",
-     "          div#portalPageBodyColumns",
-     "            div.column-1.portal-page-column",
-     "              div.portal-page-column-inner",
-     "                section#portlet_ctf{n}.deletable.movable.up-portlet-wrapper.user-administration",
-     "                  div#ratePortletModal{node}.fade.modal[role=dialog]",
-     "                  div.up-portlet-wrapper-inner",
-     "                    div#toolbar_ctf{n}.fl-widget-titlebar.round-top.up-portlet-titlebar.up-standard-chrome",
-     "                      h2.portlet-title.round-top \"User Administration\"",
-     "                        a#ctf{n}[href=/uPortal/p/user-administration.ctf{n}/max/render.uP?pCp]",
-     "                      div.portlet-controls",
-     "                        div.btn-group.hidden.portlet-options-menu",
-     "                          li.rate.up-portlet-options-item",
-     "                            a.rateThisPortlet{node}[href=#]",
-     "                          li.favorite.up-portlet-options-item",
-     "                          li.add.up-portlet-options-item",
-     "                            a#focusedContentDialogLink.add.up-portlet-control[href=#]",
-     "                          li.directUrl.up-portlet-options-item",
-     "                            a.directUrl.up-portlet-control",
-     "                    div#portletContent_ctf{n}.fl-fix.fl-widget-content.round-bottom.up-portlet-content-wrapper",
-     "                      div.up-portlet-content-wrapper-inner",
-     "                        div.card.portlet.user-mgr.view-selectuseraction[role=section]",
-     "                          div.card-header.portlet-titlebar.titlebar[role=sectionhead]",
-     "                            h2.title[role=heading] \"Manage Users\"",
-     "                          div.card-body.content.portlet-content",
-     "                            h2.card-title.title \"Create a User\"",
-     "                            h3.subtitle \"Create a new local uPortal account\"",
-     "                            h2.card-title.title \"Find an existing user\"",
-     "                            h3.subtitle \"Locate an existing user to view user details and manage the user&#39;s attribute\"",
-     "        footer#region-footer-first",
-     "          section#portlet_u{id}l1n510.sitemap.up-portlet-wrapper",
-     "            div#sitemap-holder.container-fluid",
-     "            template#sitemap-tab-row-template",
-     "            template#sitemap-tab-template",
-     "              div.col-md-3.up-sitemap-tab-header",
-     "                h4 \"\"",
-     "            template#sitemap-tab-portlet-template",
-     "        footer#region-footer-second[role=contentinfo]",
-     "          section#portlet_u{id}l1n610.legal-footer.up-portlet-wrapper",
-     "            a.configure.up-portlet-control[href=/uPortal/f/u{id}l1s511/normal/render.uP?pCm&pCp&pCt]",
-     "        div#region-page-bottom.container-fluid",
-     "          section#portlet_u{id}l1n710.attachments.up-portlet-wrapper",
-     "            script[src=/SimpleContentPortlet/webjars/fine-uploader/5.13.0/dist/fine-uploader.min.js]",
-     "            link[type=text/css][rel=stylesheet][href=/SimpleContentPortlet/webjars/fine-uploader/5.13.0/dist/fine-uploader.min.css]",
-     "            link[type=text/css][rel=stylesheet][href=/SimpleContentPortlet/webjars/fine-uploader/5.13.0/dist/fine-uploader-gallery.css]",
-     "            link[type=text/css][rel=stylesheet][href=/SimpleContentPortlet/css/attachments.css]",
-     "            div#Pluto_{id}_u{id}l1n710_{id}_attachments",
-     "              div.fl-widget.portlet[role=section]",
-     "                div.fl-widget-titlebar.portlet-title[role=sectionhead]",
-     "                  h2[role=heading] \"Attachments\"",
-     "                div.fl-widget-content.portlet-body[role=main]",
-     "                  div.portlet-section[role=region]",
-     "                    div#Pluto_{id}_u{id}l1n710_{id}_file-uploader",
-     "                  div.portlet-section[role=region]",
-     "                    input#Pluto_{id}_u{id}l1n710_{id}_triggerUpload.btn.btn-primary[type=button]",
-     "                    input#Pluto_{id}_u{id}l1n710_{id}_cancelUpload.btn.btn-primary.lb_close[type=button]",
-     "          section#portlet_u{id}l1n720.google-analytics-config.up-portlet-wrapper",
-     "        div#config-lightbox.fade.modal",
-     "          button.btn-close[type=button]",
-     "          h4.modal-title \"Configuration\"",
-     "        div#direct-url-modal.fade.modal",
-     "          button.btn-close[type=button]",
-     "          h4.modal-title \"Direct URL\"",
-     "          p#direct-url-display",
-     "          button.btn.btn-secondary[type=button] \"Close\"",
-     "      div#ajaxMenus",
-     "        form",
-     "          input#targetTab{node}[name=targetTab][type=radio]",
-     "          label.form-label.portlet-form-field-label",
-     "          input#targetTab{node}[name=targetTab][type=radio]",
-     "          label.form-label.portlet-form-field-label",
-     "          input#targetTab{node}[name=targetTab][type=radio]",
-     "          label.form-label.portlet-form-field-label",
-     "          input[name=portletId][type=hidden]",
-     "          input.portlet-form-button[type=submit]"
-    ]
    }
   }
  },

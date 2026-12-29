@@ -1,10 +1,11 @@
-/* global Buffer, Headers */
+/* global Buffer, Headers, URL */
 // Seeded violations of the replay's rules (tests/replay/evaluate.mjs), so each rule is shown to
 // fail a run. Run with: node --test tests/replay/evaluate.check.mjs
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { evaluate, headingsOf, loadRegistry } from './evaluate.mjs';
-import { normaliseBody, normaliseCookie, normaliseResponse, outcome } from './lib.mjs';
+import { isPageView, normaliseBody, normaliseCookie, normaliseResponse, outcome, Session } from './lib.mjs';
 
 const response = (status, location, body = { kind: 'empty' }) => ({ status, ...(location ? { location } : {}), headers: {}, body });
 const exchange = (role, path, status, location) => ({ set: 'crawl', role, method: 'GET', path, response: response(status, location) });
@@ -18,7 +19,7 @@ const matrixOf = (exchanges) => {
     return matrix;
 };
 const headings = headingsOf('# Upgrading\n\n## Servlet controllers are mapped by RequestMappingHandlerMapping\n\n## The `/resources/*` servlet is gone\n');
-const security = { logins: {}, loginCookies: [], headers: {}, csrf: [] };
+const security = { logins: {}, loginCookies: [], headers: {} };
 
 function run(recorded, actual, differences, options = {}) {
     const registry = loadRegistry({ differences }, headings);
@@ -31,6 +32,7 @@ function run(recorded, actual, differences, options = {}) {
         recordedSecurity: options.recordedSecurity ?? security,
         security: options.security ?? security,
         registry,
+        expectations: options.expectations,
         selfCheck: options.selfCheck ?? false,
     });
 }
@@ -117,28 +119,59 @@ test('rule 4 does not apply to the reference replayed against itself', () => {
     assert.equal(run(recorded, recorded, [entry({ id: 'unused', path: '/x', field: 'status' })], { selfCheck: true }).failed, false);
 });
 
-test('a CSRF change needs an entry with an UPGRADING-6.0.md section (MOD-I130)', () => {
+test('rule 6: a request with an expected answer has to get exactly that answer', () => {
     const recorded = [exchange('guest', '/uPortal/', 302)];
-    const probe = { role: 'guest', method: 'POST', path: '/uPortal/api/layout' };
-    const before = { ...security, csrf: [{ ...probe, status: 401, outcome: 'unauthorized' }] };
-    const after = { ...security, csrf: [{ ...probe, status: 403, outcome: 'forbidden' }] };
-    const options = { recordedSecurity: before, security: after };
-    assert.deepEqual(run(recorded, recorded, [], options).securityChanges, [
-        { path: 'csrf.guest POST /uPortal/api/layout', from: '401 unauthorized', to: '403 forbidden' },
-    ]);
-    // An entry without an UPGRADING-6.0.md section doesn't register a security change
-    const noSection = run(recorded, recorded, [entry({ id: 'csrf-no-section', security: 'csrf.*' })], options);
-    assert.equal(noSection.failed, true);
-    assert.deepEqual(noSection.securityFailures.map((f) => f.path), ['csrf.guest POST /uPortal/api/layout']);
-    const cited = entry({
-        id: 'csrf',
-        security: 'csrf.* /uPortal/api/*',
-        to: '403 forbidden',
-        log: 'MOD-I130',
+    const probe = (status) => ({ ...exchange('student', '/uPortal/api/layout', status), method: 'POST' });
+    const key = keyOf(probe(403));
+    const options = { expectations: new Map([[key, '403 forbidden']]) };
+    // The recording doesn't have the request, and that isn't a difference
+    const refused = run(recorded, [...recorded, probe(403)], [], options);
+    assert.equal(refused.failed, false);
+    assert.equal(refused.compared, 1);
+    // No registry entry excuses another answer
+    const excuse = entry({
+        id: 'excuse',
+        path: '/uPortal/api/*',
+        field: '*',
         visible: true,
         upgrading: 'Servlet controllers are mapped by RequestMappingHandlerMapping',
     });
-    assert.equal(run(recorded, recorded, [cited], options).failed, false);
+    for (const [status, answer] of [
+        [200, '200 allowed'],
+        [404, '404 not-found'],
+        [500, '500 server-error'],
+    ]) {
+        const result = run(recorded, [...recorded, probe(status)], [excuse], options);
+        assert.equal(result.failed, true);
+        assert.deepEqual(result.unexpected, [{ key, expected: '403 forbidden', answer }]);
+    }
+    const missing = run(recorded, recorded, [], options);
+    assert.equal(missing.failed, true);
+    assert.deepEqual(missing.unexpected, [{ key, expected: '403 forbidden', answer: '(not requested)' }]);
+});
+
+test('routes.json: every write without a token is expected to be refused (MOD-I130)', () => {
+    const { routes } = JSON.parse(readFileSync(new URL('routes.json', import.meta.url), 'utf8'));
+    const writes = routes.filter((r) => ['POST', 'PUT', 'PATCH', 'DELETE'].includes(r.method) && !r.csrfToken && !r.csrfHeader);
+    assert.ok(writes.length >= 19, `only ${writes.length} writes without a token`);
+    for (const route of writes) assert.equal(route.expect, '403 forbidden', `${route.method} ${route.path}`);
+});
+
+test('the recording has no request with an expected answer', () => {
+    const read = (name) => JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8'));
+    const expected = new Set(
+        read('routes.json')
+            .routes.filter((r) => r.expect)
+            .flatMap((r) => (typeof r.expect === 'object' ? Object.keys(r.expect) : ['guest', 'student', 'staff', 'faculty', 'admin']).map((role) => [r, role]))
+            .map(([r, role]) => `${role} ${r.method ?? 'GET'} ${r.path} ${r.body ?? ''} ${JSON.stringify(r.headers ?? {})} ${r.csrfToken ?? false}`),
+    );
+    const recorded = read('fixtures/5.17/crawl.json').filter((e) =>
+        expected.has(`${e.role} ${e.method} ${e.path} ${e.requestBody ?? ''} ${JSON.stringify(e.headers ?? {})} ${e.csrfToken ?? false}`),
+    );
+    assert.deepEqual(
+        recorded.map((e) => `${e.role} ${e.method} ${e.path}`),
+        [],
+    );
 });
 
 test('an unregistered difference fails', () => {
@@ -348,4 +381,31 @@ test('a registry entry may name the attributes of a cookie in any order', () => 
     const explains = (from) => !run(recorded, actual, [entry({ id: 'e', path: '/uPortal/health-check', field: 'cookie:JSESSIONID', from, to: null })]).failed;
     assert.equal(explains(cookie), true);
     assert.equal(explains({ ...cookie, secure: true }), false);
+});
+
+const suiteRequests = JSON.parse(readFileSync(new URL('fixtures/5.17/suite-requests.json', import.meta.url), 'utf8')).requests;
+
+test('the harvest takes page views only', () => {
+    for (const { method, path } of suiteRequests) assert.equal(isPageView(method, path), true, path);
+    assert.equal(isPageView('POST', '/uPortal/p/example/max/render.uP'), false);
+    assert.equal(isPageView('GET', '/uPortal/api/example'), false);
+    assert.equal(isPageView('GET', '/uPortal/p/example/max/render.uP?pP__eventId=example'), false);
+    assert.equal(isPageView('GET', '/uPortal/p/example/max/render.uP?pP__eventId=next&pP__eventId=example'), false);
+});
+
+test('a session sends the redirect count that a request asks for', () => {
+    const name = 'UrlCanonicalizingFilter.REDIRECT_COUNT';
+    const session = new Session('http://localhost');
+    session.setRedirectCount(4);
+    assert.equal(session.cookieHeader('/uPortal/p/example'), `${name}=4`);
+    // The portal's own cookie takes its place
+    session.store([`${name}=5; Path=/uPortal; Max-Age=30; Secure; HttpOnly`], '/uPortal/p/example');
+    assert.equal(session.cookieHeader('/uPortal/p/example'), `${name}=5`);
+    session.setRedirectCount(0);
+    assert.equal(session.cookieHeader('/uPortal/p/example'), '');
+});
+
+test('the redirect counts in the list are ones that the portal can have', () => {
+    const counts = suiteRequests.filter((r) => r.redirects !== undefined).map((r) => r.redirects);
+    assert.ok(counts.every((count) => Number.isInteger(count) && count >= 0 && count <= 5));
 });

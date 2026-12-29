@@ -51,13 +51,14 @@ The requests come from two sources.
    network trace (`tests/replay/suite-pw.config.mjs`). `tests/replay/harvest.mjs` then lists every
    request it made to the portal's host, with the role that was logged in at the time, the
    `Accept`, `X-Requested-With` and `Content-Type` headers, and the number of tests that made it.
-   The GET and HEAD requests are replayed. The others are listed under `mutations` in
-   `suite-requests.json` as the suite's state-changing endpoints; they are not replayed, because
-   what they do depends on the state the suite built up. Login and logout requests and requests
-   with a CAS ticket in them are left out, because the security checks cover login. GET requests of
-   an address that takes POST only in 6.0 (`/api/updatePermission`), and those that name something by a
-   generated id (`local.22`, `14.admin`, `/permissions/13/`, `pP_portletId=97`), are not replayed
-   either. The report counts them.
+   The replay records page views (`isPageView` in `tests/replay/lib.mjs`). Login and logout requests and
+   requests with a CAS ticket in them are left out, because the security checks cover login. GET
+   requests that name something by a generated id (`local.22`, `14.admin`, `/permissions/13/`,
+   `pP_portletId=97`) are in the list, but they aren't replayed. The report counts them.
+
+   The answer to a request can depend on the ones before it: the portal redirects to the canonical URL at
+   most 5 times in a row, and counts in a cookie. `redirects` in `suite-requests.json` sets that count
+   before a request, where the list alone doesn't lead to it.
 
 ## What is compared
 
@@ -148,14 +149,25 @@ self-check must pass. When it fails, a value needs a mask.
   `/uPortal/Login` and through the CAS login form. uPortal-start no longer deploys CAS. The CAS
   logins are refused now, and the registry says why.
 * **Session cookie**: the attributes of the cookies the portal sets when a user logs in.
-* **CSRF**: the status and outcome of every CSRF probe, compared probe by probe
-  (`csrf.<role> <method> <path>`). In 6.0, unsafe requests need the session's CSRF token, under
-  `/api` as well as for portal POSTs such as portlet actions. `PortalCsrfSecurityRequestMatcher` has
-  the exceptions: `/Login`, `/Logout`, the OIDC endpoints and `/api` requests with a Bearer token.
-  A change in either direction (an endpoint that now refuses a request without a token, or one
-  that no longer does) fails until it is registered as intended.
 * **Security header snapshot**: the security headers and cookies of representative pages, for
   guest and admin.
+
+## Expected answers
+
+A request with `expect` in `routes.json` has to get exactly that answer from 6.0, such as `403 forbidden`.
+It isn't compared with 5.17, and no recording has it. These are:
+
+* the writes without the session's CSRF token, for every role: 403. 6.0 needs the token on every unsafe request,
+  under `/api` as well as for portal POSTs such as portlet actions (MOD-I130).
+  `PortalCsrfSecurityRequestMatcher` has the exceptions: `/Login`, `/Logout`, the OIDC endpoints and
+  `/api` requests with a Bearer token;
+* a GET of `/api/updatePermission`, which takes POST only: 404;
+* a guest's GET of the ratings of a portlet that a guest may not see: 404;
+* the POST that creates a portlet list for the later requests. It sends the session's CSRF header like the
+  portal's own scripts (`"csrfHeader": true`), with the token from the last page the session loaded: 201.
+
+The recording of 5.17 has one kind of write, a portlet action with a valid token. It and the HEAD, OPTIONS
+and TRACE probes are compared with 5.17.
 
 ## Intended differences
 
@@ -171,7 +183,7 @@ than one reason, such as a guest page with the CSRF meta tags and the new Sign I
 explained when every changed line matches the `detail` of some entry. The report shows at most 40 lines
 of a body without an entry, but all changed lines are judged. An entry with `security`
 instead of `path` matches a change in the security checks by its path, such as
-`logins.admin.cas.password` or `csrf.guest POST /uPortal/api/layout`.
+`logins.admin.cas.password`.
 
 Every entry has these fields:
 
@@ -180,7 +192,7 @@ Every entry has these fields:
 | `reason` | why the difference is intended |
 | `log` | where it comes from: a number in uPortal's `docs/developer/change-register.md`, or the subject of the commit |
 | `visible` | whether a user, an admin or an API client sees the change |
-| `upgrading` | the heading of the section in uPortal's `docs/UPGRADING-6.0.md` that tells adopters about it. Required when `visible` is true, for lost access and for CSRF changes |
+| `upgrading` | the heading of the section in uPortal's `docs/UPGRADING-6.0.md` that tells adopters about it. Required when `visible` is true and for lost access |
 | `where`, `whereReason` | for an entry that applies only on some machines, where it applies and why |
 
 ```json
@@ -196,13 +208,6 @@ Every entry has these fields:
     "upgrading": "Servlet controllers are mapped by RequestMappingHandlerMapping"
 }
 ```
-
-uPortal 6.0 needs the CSRF token on every unsafe `/api` request (MOD-I130). Without a token, the CSRF
-probes and the unsafe `/api` requests in the crawl answer 403. Their entries (`csrf-*`) cite MOD-I130
-and the section "Unsafe requests to /api need the CSRF token".
-The crawl's one setup request is the POST that creates a portlet list. It sends the session's
-CSRF header like the portal's own scripts (`"csrfHeader": true` in `routes.json`), with the token
-from the last page the session loaded. In a recording of 5.17 the header has the value `none`.
 
 ## Rules
 
@@ -222,6 +227,8 @@ of them failing a run with a seeded violation (the job "Replay rules" of the wor
    (`--self-check true`), because nothing is expected to differ there.
 5. **Every other difference fails**, and each mask that hides one is backed by evidence (see
    "Unreported changes").
+6. **An expected answer decides alone.** A request with `expect` fails the run with any other answer, and
+   when it isn't sent. No registry entry can excuse it.
 
 ## Unreported changes
 
@@ -300,6 +307,9 @@ The record job:
    kept as `self-check.md`);
 5. uploads the fixtures as the `replay-fixtures-5.17` artifact.
 
+Requests with `expect` are left out of the recording. Of these, 5.17 gets only the POST that creates a
+portlet list.
+
 Re-record after changing `routes.json` or a normaliser in `lib.mjs` (then bump
 `NORMALISER_VERSION`; a replay refuses fixtures from another version), or when the Playwright
 suite gains specs whose requests should be covered. Review the fixture diff like code: a
@@ -329,8 +339,7 @@ Each of these was put into a portal that passes without it. The replay failed ea
 uPortal's `META-INF/context.xml` (`useHttpOnly`) decides about `HttpOnly`. It takes precedence over
 `WEB-INF/web.xml` and over Tomcat's `conf/context.xml`, so look there first when that check fails.
 
-The replay runs on HSQLDB and without a browser. It doesn't cover other databases, and it only lists the
-state-changing requests of the suite.
+The replay runs on HSQLDB and without a browser. It doesn't cover other databases.
 
 ## Route sources
 

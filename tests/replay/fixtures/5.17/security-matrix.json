@@ -461,14 +461,12 @@
   "admin": "204 allowed"
  },
  "GET /uPortal/api/v5-0/marketplace/portal-greeting/ratings": {
-  "guest": "200 allowed",
   "student": "200 allowed",
   "staff": "200 allowed",
   "faculty": "200 allowed",
   "admin": "200 allowed"
  },
  "GET /uPortal/api/marketplace/portal-greeting/getRating": {
-  "guest": "200 allowed",
   "student": "200 allowed",
   "staff": "200 allowed",
   "faculty": "200 allowed",
@@ -1776,134 +1774,11 @@
   "faculty": "302 redirect",
   "admin": "302 redirect"
  },
- "POST /uPortal/api/layout?action=removeElement&elementID=u999l1n999": {
-  "guest": "401 unauthorized",
-  "student": "500 server-error",
-  "staff": "500 server-error",
-  "faculty": "500 server-error",
-  "admin": "500 server-error"
- },
- "POST /uPortal/api/layout?action=removeFavorite&channelId=999999": {
-  "guest": "200 allowed",
-  "student": "200 allowed",
-  "staff": "200 allowed",
-  "faculty": "200 allowed",
-  "admin": "200 allowed"
- },
- "POST /uPortal/api/layout?action=noSuchAction": {
-  "guest": "404 not-found",
-  "student": "404 not-found",
-  "staff": "404 not-found",
-  "faculty": "404 not-found",
-  "admin": "404 not-found"
- },
- "POST /uPortal/api/portlet-list/": {
-  "guest": "401 unauthorized",
-  "student": "500 server-error",
-  "staff": "500 server-error",
-  "faculty": "500 server-error",
-  "admin": "500 server-error"
- },
- "PUT /uPortal/api/portlet-list/00000000-0000-0000-0000-000000000000": {
-  "guest": "401 unauthorized",
-  "student": "404 not-found",
-  "staff": "404 not-found",
-  "faculty": "404 not-found",
-  "admin": "404 not-found"
- },
- "DELETE /uPortal/api/portlet-list/00000000-0000-0000-0000-000000000000": {
-  "guest": "401 unauthorized",
-  "student": "400 client-error",
-  "staff": "400 client-error",
-  "faculty": "400 client-error",
-  "admin": "400 client-error"
- },
- "PUT /uPortal/api/preferences/does-not-exist": {
-  "guest": "500 server-error",
-  "student": "500 server-error",
-  "staff": "500 server-error",
-  "faculty": "500 server-error",
-  "admin": "500 server-error"
- },
- "DELETE /uPortal/api/entity/portlet-definition/does-not-exist": {
-  "guest": "401 unauthorized",
-  "student": "401 unauthorized",
-  "staff": "401 unauthorized",
-  "faculty": "401 unauthorized",
-  "admin": "204 allowed"
- },
- "POST /uPortal/api/deletePermission?principal=local.999&owner=UP_NONE&activity=NONE&target=local.999": {
-  "guest": "401 unauthorized",
-  "student": "401 unauthorized",
-  "staff": "401 unauthorized",
-  "faculty": "401 unauthorized",
-  "admin": "500 server-error"
- },
- "GET /uPortal/api/updatePermission": {
-  "guest": "400 client-error",
-  "student": "400 client-error",
-  "staff": "400 client-error",
-  "faculty": "400 client-error",
-  "admin": "400 client-error"
- },
- "POST /uPortal/api/marketplace/does-not-exist/rating/3": {
-  "guest": "500 server-error",
-  "student": "500 server-error",
-  "staff": "500 server-error",
-  "faculty": "500 server-error",
-  "admin": "500 server-error"
- },
- "POST /uPortal/api/v4-3/pags/does-not-exist.json": {
-  "guest": "400 client-error",
-  "student": "400 client-error",
-  "staff": "400 client-error",
-  "faculty": "400 client-error",
-  "admin": "400 client-error"
- },
- "POST /uPortal/api/analytics": {
-  "guest": "400 client-error",
-  "student": "400 client-error",
-  "staff": "400 client-error",
-  "faculty": "400 client-error",
-  "admin": "400 client-error"
- },
- "POST /uPortal/api/v5-5/oauth/token": {
-  "guest": "403 forbidden",
-  "student": "403 forbidden",
-  "staff": "403 forbidden",
-  "faculty": "403 forbidden",
-  "admin": "403 forbidden"
- },
- "POST /uPortal/api/import": {
-  "guest": "400 client-error",
-  "student": "400 client-error",
-  "staff": "400 client-error",
-  "faculty": "400 client-error",
-  "admin": "400 client-error"
- },
- "DELETE /uPortal/api/v5-4/caches": {
-  "guest": "403 forbidden",
-  "student": "403 forbidden"
- },
  "POST /uPortal/p/portal-greeting/max/action.uP": {
   "guest": "302 redirect",
   "student": "302 redirect",
   "staff": "302 redirect",
   "faculty": "302 redirect",
-  "admin": "403 forbidden"
- },
- "POST /uPortal/f/welcome/normal/render.uP": {
-  "guest": "403 forbidden",
-  "student": "403 forbidden",
-  "staff": "403 forbidden",
-  "faculty": "403 forbidden",
-  "admin": "403 forbidden"
- },
- "POST /uPortal/layout.json": {
-  "guest": "403 forbidden",
-  "student": "403 forbidden",
-  "staff": "403 forbidden",
-  "faculty": "403 forbidden",
   "admin": "403 forbidden"
  },
  "OPTIONS /uPortal/api/session.json": {

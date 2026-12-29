@@ -10,6 +10,9 @@
 //   4. A registry entry that matches nothing fails the run, unless it says where it applies
 //      ("where", with a reason): an entry for one machine's tools does not apply in CI.
 //   5. Every difference the registry does not list fails.
+//   6. A request with an expected answer ("expect" in routes.json), such as a write without the
+//      session's token, has to get exactly that answer. It isn't compared with the recording, and no
+//      registry entry can excuse another answer.
 import { canonicalCookie, compare, outcome, renormalise } from './lib.mjs';
 
 // Auth outcomes (lib.mjs outcome()) in which the portal did not serve the request
@@ -93,32 +96,34 @@ function canonicalSecurity({ loginCookies, headers, ...rest }) {
     return { ...rest, loginCookies: loginCookies.map((c) => canonicalCookie(c)), headers: Object.fromEntries(pages) };
 }
 
-function csrfByProbe(probes = []) {
-    return Object.fromEntries(
-        probes.map(({ role, method, path, token, headers, status, outcome }) => [
-            `${role} ${method} ${path}${token ? ' with _csrf' : ''}${headers ? ` ${JSON.stringify(headers)}` : ''}`,
-            `${status} ${outcome}`,
-        ])
-    );
-}
-
 /**
  * Compares a run with its recording.
  *   recorded, actual: exchanges; keyOf: their identity
  *   recordedMatrix, actualMatrix: role x route outcomes; recordedSecurity, security: the checks
+ *   expectations: the answers 6.0 has to give, by the identity of the request
  *   registry: from loadRegistry; selfCheck: a replay of the reference against itself, in which
  *   no registry entry is expected to match
  */
-export function evaluate({ recorded, actual, keyOf, recordedMatrix, actualMatrix, recordedSecurity, security, registry, selfCheck = false }) {
+export function evaluate({ recorded, actual, keyOf, recordedMatrix, actualMatrix, recordedSecurity, security, registry, expectations = new Map(), selfCheck = false }) {
     const expectedByKey = new Map(recorded.map((e) => [keyOf(e), e]));
     const failures = [];
     const intended = [];
     const privilegeGains = [];
     const lostAccess = [];
+    const unexpected = [];
+    const open = new Map(expectations);
     let compared = 0;
     let bodyLines = 0;
     for (const exchange of actual) {
         const key = keyOf(exchange);
+        // Rule 6: the expected answer decides, and nothing else
+        if (expectations.has(key)) {
+            const expected = expectations.get(key);
+            const answer = `${exchange.response.status} ${outcome(exchange.response)}`;
+            if (answer !== expected) unexpected.push({ key, expected, answer });
+            open.delete(key);
+            continue;
+        }
         const before = expectedByKey.get(key);
         if (!before) {
             failures.push({ exchange, differences: [{ field: 'fixture', from: null, to: 'not recorded (re-record after changing routes.json)' }] });
@@ -163,6 +168,8 @@ export function evaluate({ recorded, actual, keyOf, recordedMatrix, actualMatrix
         if (unexplained.length > 0) failures.push({ exchange, differences: unexplained, recorded: before });
     }
 
+    for (const [key, expected] of open) unexpected.push({ key, expected, answer: '(not requested)' });
+
     // The security matrix: every cell keeps its outcome unless its status or location change is
     // registered (a redirect's outcome depends on where it points)
     const matrixChanges = [];
@@ -184,20 +191,17 @@ export function evaluate({ recorded, actual, keyOf, recordedMatrix, actualMatrix
         }
     }
 
-    // Logins, CSRF and the header snapshot. A CSRF change needs an entry that names its
-    // UPGRADING-6.0.md section, like any other change in what clients may do.
+    // Logins and the header snapshot
     const securityChanges = [];
     const recordedChecks = canonicalSecurity(recordedSecurity);
     for (const part of ['logins', 'loginCookies', 'headers']) walkChanges(recordedChecks[part], security[part], part, securityChanges);
-    // One change per CSRF probe, named "csrf.<role> <method> <path>[ with _csrf]"
-    walkChanges(csrfByProbe(recordedSecurity.csrf), csrfByProbe(security.csrf), 'csrf', securityChanges);
     const securityFailures = securityChanges.filter((change) => {
         const entry = registry.entries.find(
             (r) => r.security && globToRegExp(r.security).test(change.path) && (!('to' in r) || JSON.stringify(r.to) === JSON.stringify(change.to)),
         );
         if (!entry) return true;
         entry.used++;
-        return change.path.startsWith('csrf') && !entry.upgrading;
+        return false;
     });
 
     // Rule 4: entries that matched nothing, unless they say where they apply
@@ -208,6 +212,7 @@ export function evaluate({ recorded, actual, keyOf, recordedMatrix, actualMatrix
         failures.length > 0 ||
         privilegeGains.length > 0 ||
         lostAccess.length > 0 ||
+        unexpected.length > 0 ||
         matrixChanges.some((c) => !c.registered) ||
         securityFailures.length > 0 ||
         stale.length > 0 ||
@@ -220,6 +225,7 @@ export function evaluate({ recorded, actual, keyOf, recordedMatrix, actualMatrix
         intended,
         privilegeGains,
         lostAccess,
+        unexpected,
         matrixChanges,
         securityChanges,
         securityFailures,

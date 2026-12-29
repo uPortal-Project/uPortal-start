@@ -2,8 +2,8 @@
     "$comment": [
         "Reviewed differences between uPortal 5.17 (tests/replay/fixtures/5.17) and the current build that are intended (docs/http-replay.md, 'Intended differences' and 'Rules').",
         "An entry matches an exchange by 'path' (glob, * matches anything), and optionally 'roles', 'method' and 'set' (crawl or suite), and one difference by 'field' (status, location, header:<name>, cookie:<name>, body, or a glob) and optionally its exact 'from' and 'to' values, regular expressions 'fromMatch' and 'toMatch' for them, or 'detail', a regular expression that every changed line of a JSON or HTML body must match.",
-        "An entry with 'security' instead matches a change in the security checks by its path (e.g. logins.admin.cas.password or csrf).",
-        "Every entry has a 'reason', a 'log' reference and 'visible' (does a user, admin or API client see the change). A visible entry, a lost-access entry and a CSRF entry name their section of uPortal's docs/UPGRADING-6.0.md in 'upgrading'. CSRF changes from protecting every unsafe /api request cite MOD-I130.",
+        "An entry with 'security' instead matches a change in the security checks by its path (e.g. logins.admin.cas.password).",
+        "Every entry has a 'reason', a 'log' reference and 'visible' (does a user, admin or API client see the change). A visible entry and a lost-access entry name their section of uPortal's docs/UPGRADING-6.0.md in 'upgrading'. Writes without a CSRF token have no entry: routes.json says what 6.0 answers ('expect').",
         "No entry can excuse a request that 5.17 refused and that is served now (rule 1).",
         "An entry that matches nothing fails the run, unless 'where' and 'whereReason' say where it applies."
     ],
@@ -144,51 +144,6 @@
             "log": "MOD-I173",
             "visible": true,
             "upgrading": "The /resources/* servlet is gone"
-        },
-        {
-            "id": "csrf-api-unsafe-requests",
-            "path": "/uPortal/api/*",
-            "methods": [
-                "POST",
-                "PUT",
-                "PATCH",
-                "DELETE"
-            ],
-            "status": 403,
-            "field": "*",
-            "reason": "Unsafe requests under /api need Spring Security's CSRF token. The probes send none, so each answers 403 with Tomcat's error page, also where the request would succeed with the token (lost access, rule 2).",
-            "log": "MOD-I130",
-            "visible": true,
-            "upgrading": "Unsafe requests to /api need the CSRF token"
-        },
-        {
-            "id": "csrf-api-probes",
-            "security": "csrf.* /uPortal/api/*",
-            "to": "403 forbidden",
-            "reason": "The CSRF table's view of the change above: every unsafe /api probe without a token answers 403.",
-            "log": "MOD-I130",
-            "visible": true,
-            "upgrading": "Unsafe requests to /api need the CSRF token"
-        },
-        {
-            "id": "csrf-update-permission-post-only",
-            "path": "/uPortal/api/updatePermission",
-            "method": "GET",
-            "status": 404,
-            "field": "*",
-            "reason": "/api/updatePermission accepts POST only. A GET answers 404, as other unmapped GETs under /api do.",
-            "log": "MOD-I130",
-            "visible": true,
-            "upgrading": "Unsafe requests to /api need the CSRF token"
-        },
-        {
-            "id": "csrf-update-permission-probes",
-            "security": "csrf.* GET /uPortal/api/updatePermission",
-            "to": "404 not-found",
-            "reason": "The CSRF table's view of the change above: a GET of /api/updatePermission answers 404.",
-            "log": "MOD-I130",
-            "visible": true,
-            "upgrading": "Unsafe requests to /api need the CSRF token"
         },
         {
             "id": "csrf-meta-tags",
@@ -2115,21 +2070,6 @@
             "detail": "^(- +(h1 \"An Error Has Occurred\"|title \"Error\"|div#(header|main|footer)\\[role=(header|main|footer)\\]|meta\\[http-equiv=Content-Type\\])|\\+ +(h1|title) \"HTTP Status 400 – Bad Request\")$",
             "reason": "Tomcat's error page for the status (firewall-semicolon-status), in place of the portal's own error page.",
             "log": "uPortal \"fix(security): answer 400 to an address the firewall refuses\"",
-            "visible": true,
-            "upgrading": "The REST API answers 4xx to a request it can't use"
-        },
-        {
-            "id": "marketplace-rating-not-allowed",
-            "path": "/uPortal/api/*marketplace/portal-greeting/*",
-            "roles": [
-                "guest"
-            ],
-            "method": "GET",
-            "set": "crawl",
-            "status": 404,
-            "field": "*",
-            "reason": "The two addresses give the ratings of a portlet that a guest may not see. The answer is an empty 404, as for a portlet that doesn't exist.",
-            "log": "uPortal \"fix(rest): answer 404 to ratings of an unknown portlet\"",
             "visible": true,
             "upgrading": "The REST API answers 4xx to a request it can't use"
         },

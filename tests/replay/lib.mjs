@@ -57,6 +57,14 @@ export class Session {
         }
     }
 
+    /**
+     * Sets how many times in a row the portal has redirected this session to the canonical URL.
+     * UrlCanonicalizingFilter keeps the number in a cookie, and answers with the page after 5.
+     */
+    setRedirectCount(count) {
+        this.store([`UrlCanonicalizingFilter.REDIRECT_COUNT=${count}; Path=/uPortal; Max-Age=${count > 0 ? 30 : 0}`], '/uPortal');
+    }
+
     /** Sends one request; returns { status, headers, setCookies, body (Buffer) } or { status: 0, error }. */
     async send(method, path, { body, headers = {} } = {}) {
         const url = new URL(path, `${this.origin}/`);
@@ -86,6 +94,31 @@ export class Session {
         }
         return { response, visited };
     }
+}
+
+// The addresses of the API that pages read, and the events of web flows that show a page
+const API_READS =
+    /^\/uPortal\/api\/(analytics\/level|cookiecheck|entity|entities|people|permissionAssignmentMap|permissionAssignments|permissions|portlet-list|portletList|portlets|v4-3\/dlm|v5-0|v5-1)([/.?]|$)/;
+const VIEW_EVENTS = [
+    'cancel',
+    'choosePrinicipals',
+    'createPermission',
+    'createPortlet',
+    'createUser',
+    'editUser',
+    'findUser',
+    'listActivities',
+    'next',
+    'select',
+    'showActivity',
+];
+
+/** Whether a request is a page view: what the replay records of the Playwright suite. */
+export function isPageView(method, path) {
+    if (!['GET', 'HEAD'].includes(method)) return false;
+    if (path.startsWith('/uPortal/api/') && !API_READS.test(path)) return false;
+    const events = new URL(path, 'http://portal').searchParams.getAll('pP__eventId');
+    return events.every((event) => VIEW_EVENTS.includes(event));
 }
 
 /** Logs a session in through uPortal's local login (/uPortal/Login?userName=&password=). */
