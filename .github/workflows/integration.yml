@@ -57,7 +57,7 @@ concurrency:
   # run. A running run is never cancelled; GitHub still replaces an older waiting run of the same
   # group with a newer one.
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 jobs:
   uportal:
@@ -65,7 +65,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
-      contents: read # to check out the plan files
+      contents: read # to check out the repository
       actions: read # to list and download earlier runs' uPortal builds (find-uportal-build.sh, MOD-I342)
     outputs:
       artifact: ${{ steps.reuse.outputs.artifact }}
@@ -76,7 +76,7 @@ jobs:
       # The planning of the database jobs (MOD-I303) runs first in this job, not in a job of its
       # own that the build would wait for: which set this event runs, and the G-migrate pairs. It
       # needs only the matrix files of this repository.
-      - name: Checkout the plan files
+      - name: Checkout the scripts and the matrix
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

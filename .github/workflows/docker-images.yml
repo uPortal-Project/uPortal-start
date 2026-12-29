@@ -60,7 +60,7 @@ concurrency:
   # run. A running run is never cancelled; GitHub still replaces an older waiting run of the same
   # group with a newer one.
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 jobs:
   uportal:
@@ -68,7 +68,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
-      contents: read # to check out the plan files
+      contents: read # to check out the repository
       actions: read # to list and download earlier runs' uPortal builds (find-uportal-build.sh, MOD-I342)
     outputs:
       artifact: ${{ steps.reuse.outputs.artifact }}
@@ -211,7 +211,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     permissions:
-      contents: read # to check out the plan files
+      contents: read # to check out the repository
     strategy:
       fail-fast: false
       matrix:
@@ -272,7 +272,9 @@ jobs:
         uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
         with:
           cache-provider: basic
-          cache-read-only: true
+          # The key has the architecture in it, and no other job with a cache runs on arm64. So this
+          # one saves the entry for arm64, on the default branch
+          cache-read-only: ${{ matrix.arch != 'arm64' || (github.event.repository != null && github.ref_name != github.event.repository.default_branch) || env.GRADLE_CACHE_JOB_FAILED == 'true' }}
       - name: Point Gradle at the JDK 21 for its daemon
         run: |
           gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
@@ -302,6 +304,11 @@ jobs:
         with:
           name: docker-images-${{ matrix.arch }}
           path: build/docker-images/
+      # A failed job doesn't save the Gradle cache (MOD-D53), as in the playwright-database job of
+      # integration.yml, which says why
+      - name: Keep a failed job's Gradle home out of the cache
+        if: ${{ !success() }}
+        run: echo "GRADLE_CACHE_JOB_FAILED=true" >> "$GITHUB_ENV"
 
   # A database loaded from a dump (etc/db/dump.sh) is the same as one that dataInit filled
   dumps:

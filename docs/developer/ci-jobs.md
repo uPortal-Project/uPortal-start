@@ -14,7 +14,7 @@ job](ci-logs.md) helps when one fails.
 | `Migration equivalence` (`migration-equivalence.yml`) | uPortal 6.0 reads back the data that 5.17 wrote ([migration equivalence](../migration-equivalence.md)), and an export keeps its data ([export and import](../export-import-round-trip.md)) | `master`, every night, by hand |
 | `HTTP replay` (`replay.yml`) | Whether each answer to a recorded request is that of 5.17, or a registered new one ([HTTP replay](../http-replay.md)) | `master`, by hand |
 | `Docker images` (`docker-images.yml`) | The images build on amd64 and arm64, a user can sign in, and an import and an export work. A scan checks the base layers. A database loaded [from a dump](../faster-setup.md) is the same as a new one, and [several instances](../several-instances.md) start and stop under load. | A change on `master` to a file that the images are built with, every night, by hand |
-| `Publish demo image` (`publish-demo-image.yml`) | The demo image builds and works on amd64 and arm64. Only the tag of a release sends it to Docker Hub ([the steps](publish-demo-image.md)). | The tag of a release, a change on `master` to a file of the image, by hand |
+| `Publish demo image` (`publish-demo-image.yml`) | The demo image builds and works on amd64 and arm64. Only the tag of a release sends it to Docker Hub ([the steps](publish-demo-image.md)). | The tag of a release, a change on `master` to a file that makes or checks the image, by hand |
 | `Workflow lint` (`workflow-lint.yml`) | zizmor and actionlint on the workflows, and the tests of `.github/scripts` | Pull requests and pushes to `master` that change `.github`, by hand |
 
 `master` stands for a push to `master`. Pushes to other branches don't start a workflow. GitHub runs the
@@ -25,8 +25,10 @@ database with the recorded schema, ID generators and row counts ([the harness](.
 and its `G-migrate` jobs create a 5.17.9 database on the older servers and copy it. Neither runs for a
 pull request. There, `CI` runs `dataInit` on HSQLDB.
 
-The Playwright suite is written for uPortal 6.0. The Playwright job of `CI` needs a uPortal 6.0 as
-`uPortalVersion` to pass.
+The Playwright suite is written for uPortal 6.0. While `uPortalVersion` in `gradle.properties.example` is
+older, `CI` skips its Playwright job, and the job `Check the released uPortal` prints a notice that says so
+(`run-e2e.sh`). The job starts by itself with the first 6.0 there. Until then, run `Integration` for the
+suite.
 
 `Integration` has these jobs. Those marked "(nightly)" run in the nightly set only.
 
@@ -158,6 +160,7 @@ a run of its own for that reason.
 ## Gradle's cache
 
 `setup-gradle` saves a cache only on the default branch, and other branches and pull requests read it.
-GitHub never replaces a cache entry, so one job for each operating system saves it. On Linux that is
-`Playwright: postgres-18` of `Integration`, and on Windows and macOS the build of `CI`. A failed job saves
+GitHub never replaces a cache entry, so one job for each operating system and architecture
+saves it. On Linux that is `Playwright: postgres-18` of `Integration`, on arm64 the arm64 job of `Docker
+images`, and on Windows and macOS the build of `CI`. A failed job saves
 nothing. Every other job has `cache-read-only: true`, and a new job needs that too.

@@ -49,7 +49,7 @@ concurrency:
   # run. A running run is never cancelled; GitHub still replaces an older waiting run of the same
   # group with a newer one.
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 jobs:
   uportal:
@@ -57,7 +57,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
-      contents: read # to check out the plan files
+      contents: read # to check out the repository
       actions: read # to list and download earlier runs' uPortal builds (find-uportal-build.sh, MOD-I342)
     outputs:
       artifact: ${{ steps.reuse.outputs.artifact }}

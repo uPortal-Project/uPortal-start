@@ -116,7 +116,8 @@ subject after you rename or move the repository.
 ## A release
 
 1. Wait until uPortal's release is on Maven Central. The build takes it from there.
-2. Set `uPortalVersion` in `gradle.properties.example` to it, such as `6.0.0`, and merge that.
+2. Set `uPortalVersion` in `gradle.properties.example` to it, such as `6.0.0`, and merge that. With the
+   first 6.0, `CI` starts to run its Playwright job.
 3. Start `Publish demo image` by hand on the default branch. That is a dry run. It has to pass.
 4. Push the tag `v6.0.0` for that commit. The tag has to be `v` and the `uPortalVersion`.
 5. `Publish on Docker Hub` waits for an approval. See the next list.
@@ -168,7 +169,8 @@ signature.
 
 ## Dry runs
 
-A dry run does everything except the push to Docker Hub and the signing. `rehearse` runs the steps of
+A run that somebody starts by hand, a push to `master` that changes one of the workflow's `paths`, and
+every run in a fork are dry runs. A dry run does everything except the push to Docker Hub and the signing. `rehearse` runs the steps of
 `publish` that check and push the image, with a registry of its own. It doesn't try the sign-in to Docker
 Hub, the approval and the signing. The first release is their first test, and so it is for
 `push-demo-image.sh`.

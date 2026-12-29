@@ -99,10 +99,30 @@ jobs:
         run: echo "GRADLE_CACHE_JOB_FAILED=true" >> "$GITHUB_ENV"
         shell: bash
 
+  # The Playwright suite needs uPortal 6.0. Its job starts by itself with the first 6.0 in
+  # gradle.properties.example
+  released-version:
+    name: "Check the released uPortal"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      e2e: ${{ steps.e2e.outputs.run }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare uPortalVersion with 6.0
+        id: e2e
+        run: .github/scripts/run-e2e.sh
+
   playwright:
     name: "Playwright E2E tests"
+    needs: released-version
+    # Runs also when the check fails. A skipped job counts as passed for a pull request
+    if: ${{ !cancelled() && needs.released-version.outputs.e2e != 'false' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

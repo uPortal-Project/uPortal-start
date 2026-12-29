@@ -24,7 +24,7 @@ on:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+'
     branches:
-      # A dry run, when a file of the image changes
+      # A dry run, when a file changes that makes or checks the image
       - master
     paths:
       - '.dockerignore'
@@ -32,9 +32,11 @@ on:
       - 'docker/Dockerfile-demo'
       - 'etc/docker/**'
       - 'etc/db/**'
+      - 'gradle/tasks/docker.gradle'
       - 'tests/docker/**'
       - '.github/scripts/demo-release.sh'
       - '.github/scripts/oci-index.sh'
+      - '.github/scripts/rehearse-demo-push.sh'
       - '.github/workflows/publish-demo-image.yml'
   workflow_dispatch:
 permissions: {}
