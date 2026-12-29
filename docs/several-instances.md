@@ -197,9 +197,10 @@ processors, and start more instances before a known peak, such as the first day 
 because the build would need a database and a complete start of the portal. The cache adds about
 200 MB to the image, and 58 MB to its download. It has to be made again for each JDK and each set of jars.
 
-To make one for your own image, use `-XX:AOTCacheOutput` on Java 25. The JVM ignores a cache from
-another JDK build or for other options, such as another `--add-opens`. It prints an error, and starts a
-little slower than without one. Don't use a CDS archive (`-XX:ArchiveClassesAtExit`) on Java 21. With one,
+To make one for your own image, start the portal with `-XX:AOTCacheOutput=<file>` on Java 25, sign in and
+stop it. Then start it with `-XX:AOTCache=<file>`. The JVM ignores a cache from another JDK build or for
+other options, such as another `--add-opens`. It prints an error, and starts a little slower than without
+one. Don't use a CDS archive (`-XX:ArchiveClassesAtExit`) on Java 21. With one,
 most starts of the portal crashed.
 
 ### The test

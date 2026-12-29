@@ -160,7 +160,7 @@ a run of its own for that reason.
 ## Gradle's cache
 
 `setup-gradle` saves a cache only on the default branch, and other branches and pull requests read it.
-GitHub never replaces a cache entry, so one job for each operating system and architecture
-saves it. On Linux that is `Playwright: postgres-18` of `Integration`, on arm64 the arm64 job of `Docker
-images`, and on Windows and macOS the build of `CI`. A failed job saves
-nothing. Every other job has `cache-read-only: true`, and a new job needs that too.
+GitHub never replaces a cache entry, so one job for each operating system and architecture saves it. On
+Linux that is `Playwright: postgres-18` of `Integration` for x64, and the arm64 job of `Docker images` for
+arm64. On Windows and macOS it is the build of `CI`. A failed job saves nothing. Every other job has
+`cache-read-only: true`, or `cache-disabled: true` where it builds uPortal. A new job needs one of them.

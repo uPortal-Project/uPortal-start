@@ -169,8 +169,8 @@ signature.
 
 ## Dry runs
 
-A run that somebody starts by hand, a push to `master` that changes one of the workflow's `paths`, and
-every run in a fork are dry runs. A dry run does everything except the push to Docker Hub and the signing. `rehearse` runs the steps of
-`publish` that check and push the image, with a registry of its own. It doesn't try the sign-in to Docker
-Hub, the approval and the signing. The first release is their first test, and so it is for
-`push-demo-image.sh`.
+A run that somebody starts by hand, a push to `master` that changes a file in the workflow's `paths`, and
+every run in a fork are dry runs. They do everything except the push to Docker Hub and the signing.
+`rehearse` runs the steps of `publish` that check and push the image, with a registry of its own. It
+doesn't try the sign-in to Docker Hub, the approval and the signing. The first release is their first
+test, and so it is for `push-demo-image.sh`.

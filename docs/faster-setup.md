@@ -122,12 +122,13 @@ so the stop always takes that long while a proxy uses it. A request that still r
 
 ## What doesn't help
 
-* **An import of one type in parallel, or in bigger batches.** All statements of `dataInit` take less
-  than 1 s. The fixed order also gives the same data the same ids on every server.
+* **Bigger batches in the import.** All statements of `dataInit` together take less than 1 s.
+* **An import of one type in parallel.** It could save little, because uPortal's import was 7 s of a
+  `dataInit` of 74 s. The fixed order also gives the same data the same ids on every server.
 * **The `dataInit` of the portlets in parallel.** The tasks deadlock on SQL Server (MOD-I107).
 * **Hibernate or other beans that start in the background.** The processors are busy already.
-* **Tomcat's `archiveIndexStrategy`, `-Xms` or `-XX:MetaspaceSize`.** A start or an
-  import took as long with them.
+* **Tomcat's `archiveIndexStrategy`, `-Xms` or `-XX:MetaspaceSize`.** The
+  difference was within the noise.
 
 ## The jars that Tomcat doesn't scan
 

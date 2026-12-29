@@ -1352,10 +1352,10 @@ jobs:
         uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
         with:
           cache-provider: basic
-          # One job per runner OS and set of build files saves the Gradle cache, because the first
-          # job of a key to finish saves it, and GitHub never replaces an entry (MOD-D53). On
-          # Linux that is the PostgreSQL 18 cell of this job, whose Gradle work is the broadest.
-          # The other Linux jobs of every workflow only read it, so they have
+          # One job per runner OS, architecture and set of build files saves the Gradle cache,
+          # because the first job of a key to finish saves it, and GitHub never replaces an entry
+          # (MOD-D53). On x64 Linux that is the PostgreSQL 18 cell of this job, whose Gradle work
+          # is the broadest. The other x64 Linux jobs of every workflow only read it, so they have
           # `cache-read-only: true`. Like the action's default, this saves only on the default
           # branch. Also read-only for the post step once a step of this job failed (see the
           # job's last step).

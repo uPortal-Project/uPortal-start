@@ -58,7 +58,7 @@ jobs:
         with:
           cache-provider: basic
           # The Windows and macOS cells save the Gradle cache of their system, and the job
-          # playwright-database of integration.yml saves that of Linux and says why. Like the
+          # playwright-database of integration.yml saves that of x64 Linux and says why. Like the
           # action's default, this saves only on the default branch. Also read-only for the post
           # step once a step of this job failed (see the job's last step).
           cache-read-only: ${{ (github.event.repository != null && github.ref_name != github.event.repository.default_branch) || runner.os == 'Linux' || env.GRADLE_CACHE_JOB_FAILED == 'true' }}
