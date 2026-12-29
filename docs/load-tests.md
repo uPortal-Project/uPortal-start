@@ -41,6 +41,12 @@ mkdir -p build/load && k6 run tests/load/portal.js
 k6 run -e SCALE=4 -e DURATION=10m tests/load/portal.js
 ```
 
+Use PostgreSQL for a long load test. The embedded HSQLDB stores each portal event in a 32 KB block of the
+file `uPortal.lobs`. A guest page makes about 15 events, so it adds about 0.5 MB: 136,305 events of 9,068
+pages took 4,466,442,240 bytes. The portal deletes events about an hour after it has aggregated them. New
+events then use their blocks again, but the file doesn't shrink. On PostgreSQL an event takes about 500
+bytes.
+
 `.github/workflows/integration.yml` runs it nightly (job `load`) on PostgreSQL 18 against uPortal
 built from source. k6 comes from Grafana's signed apt repository.
 
