@@ -42,8 +42,8 @@ class SchemaSnapshot {
         'check constraints', 'indexes', 'index options', 'text columns', 'sequences', 'row counts', 'generator table rows',
     ]
 
-    /** Sections that some baselines were recorded without. A database with nothing to say leaves them out. */
-    static final List<String> LATER_SECTIONS = ['index options', 'text columns']
+    /** Sections that only SQL Server and Oracle have. The snapshot of another database leaves them out. */
+    static final List<String> VENDOR_SECTIONS = ['index options', 'text columns']
 
     /** Sections whose lines are "<table> <name> <definition>". */
     static final List<String> NAMED_SECTIONS = [
@@ -517,7 +517,7 @@ class SchemaSnapshot {
         Map<String, List<String>> view = normalizedView ? normalized : raw
         SECTIONS.each { String section ->
             if (section == 'table options' && family != Family.MYSQL && family != Family.MARIADB) return
-            if (LATER_SECTIONS.contains(section) && view[section].isEmpty()) return
+            if (VENDOR_SECTIONS.contains(section) && view[section].isEmpty()) return
             out << "[${section}]".toString()
             out.addAll(view[section])
         }
