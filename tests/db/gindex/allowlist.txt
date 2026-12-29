@@ -56,6 +56,14 @@ seq-scan up_portlet_layout_aggr@849a4829 vendor=postgres -- 6.0: R7, the groups 
 seq-scan up_person_dir@d9d98f59 vendor=postgres -- counts the local accounts with a name in any case, by LOWER(USER_NAME) = ?, when an administrator saves a new account; rare, and the table has one row per local account
 seq-scan up_person_dir@dfe68b9e vendor=mariadb -- as up_person_dir@d9d98f59 on PostgreSQL
 
+# Deleting a user (User Administration), which the delete-user specs do. Rare, the tables have a
+# few rows per user with a layout or preferences of their own, and 5.17.9 has the same keys.
+seq-scan up_user_layout@1c1af12e vendor=mariadb -- R14, DELETE ... WHERE USER_ID = ? when a user is deleted; the primary key is (LAYOUT_ID, USER_ID), and 6.0 gets no index for this rare action
+seq-scan up_ss_user_pref*@4e97b0e3 vendor=mariadb -- the stylesheet preferences of a user who is deleted, by USER_ID; the unique key leads with the profile, and 6.0 gets no index for this rare action
+
+# The nightly set late in the day (UTC): the generator makes the sessions of the current day up to now
+seq-scan up_event_session@d31e1621 vendor=postgres -- the count before the event-session purge, by LAST_ACCESSED, as up_event_session@7724b7fc; idx_up_event_session_date exists, and at 1/20 the table passes 10,000 rows only late in the day
+
 # --- Foreign keys without an index --------------------------------------------------------
 
 # 6.0 adds these: the parent rows are deleted in normal operation, or the column is a join key

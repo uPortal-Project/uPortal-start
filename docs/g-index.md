@@ -169,7 +169,7 @@ These are open:
 | R9 | Drop every index of `UP_RAW_EVENTS` but the one on `TIMESTAMP` | The workload doesn't read them, and each event is inserted and updated once |
 | R11 | Drop the `*_INTRVL` indexes, most of those on the date and time dimensions, and those of `UP_ANALYTICS_EVENTS` | The workload doesn't read them. The reports of the Statistics portlet have to be in it first. |
 | R13 | Group search by name: index `upper(GROUP_NAME)` on PostgreSQL, and compare without `UPPER` on MariaDB | The search reads all groups |
-| R14 | Index `UP_USER_LAYOUT` by `USER_ID` | The primary key starts with the layout |
+| R14 | Index `UP_USER_LAYOUT` by `USER_ID` | The primary key starts with the layout. Deleting a user reads the whole table. That is rare, so 6.0 doesn't get this index. |
 | R15 | On PostgreSQL, index `USER_NAME` with `text_pattern_ops` | The unique index can't serve a `LIKE 'prefix%'` |
 
 R1 to R5, R8 without the `GRP` indexes, and R9 were measured together on PostgreSQL 18, with 100,018
