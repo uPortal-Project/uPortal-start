@@ -6,7 +6,7 @@
 #
 #   tests/db/fetch-ci-snapshot.sh <owner/repo> <run id> <baseline> [<vendor>...]
 #
-# e.g. tests/db/fetch-ci-snapshot.sh apereo/uPortal-start 1234567890 5.17 postgres-18
+# e.g. tests/db/fetch-ci-snapshot.sh apereo/uPortal-start 1234567890 6.1 postgres-18
 # Without vendors it takes every snapshot in the run. When two jobs of the run snapshot the same
 # vendor (the harness and the Playwright job), it says whether the two are identical. Existing
 # baseline files are never overwritten. Needs curl, jq, tar and base64; GITHUB_TOKEN, when set, is

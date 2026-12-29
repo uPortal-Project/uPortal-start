@@ -157,8 +157,8 @@ Each file has one complete fact per line, sorted, in `[section]` blocks. Lines s
 | `GENERATORS` | `generators.txt` | An ID is backed by a different object, increment or value |
 
 On SQL Server the schema files also say whether an index is clustered and what its filter is, and on
-Oracle whether the length of a text column counts characters or bytes. Some baselines were recorded
-without these two sections, and a comparison with them leaves the sections out.
+Oracle whether the length of a text column counts characters or bytes. The snapshots
+of the other databases don't have these two sections.
 
 Zero drift means all four match the baseline. Column order is not compared, because Hibernate 6.2+
 orders columns differently in new tables and the order does not matter to an existing database.
@@ -493,9 +493,8 @@ There are no `6.0` baselines for the older servers, because uPortal 6.0 doesn't 
 ## 5.17 reference results
 
 Recorded with the released uPortal 5.17.9 (Hibernate 4.2.21) and the quickstart data of 6.0, in run
-52425107712 of 2026-12-29 (its workflow is gone). A second fresh
-5.17.9 on each of the seven databases was the same. HSQLDB is 2.7.4, the version that uPortal-start
-bundles.
+52425107712 of 2026-12-29 (its workflow is gone). A second 5.17.9, initialized outside CI on each of the
+seven databases, was the same. HSQLDB is 2.7.4, the version that uPortal-start bundles.
 
 The baselines before these were recorded from uPortal's `master` as 5.17.10-SNAPSHOT, which already had
 Hibernate 4.3.11 and was never released (MOD-I72, MOD-I919). A database of 5.17.9 differs from them:
@@ -507,6 +506,14 @@ Hibernate 4.3.11 and was never released (MOD-I72, MOD-I919). A database of 5.17.
 * On MySQL and MariaDB, 11 booleans are `tinyint(1)` instead of `bit(1)`. The snapshot shows it for
   `mariadb-11.4` only. MySQL Connector/J, which `mysql-8.4` and `mariadb-10.6` use, reports both types as
   `BIT`.
+* `UP_PORTLET_PREF_SEQ` stood at 131 on PostgreSQL, one block above the 121 of that code, when the
+  quickstart data had 121 preferences. With Hibernate 4.2 a value of 131 stands for the ids 121 to 130,
+  and since 4.3 for 122 to 131. With the 113 preferences of today it is 121 in both.
+
+The files differ from the old ones in two more ways that have other causes. `sqlserver-2022` has the
+section `[index options]` and `oracle-23` has `[text columns]`, because the snapshot code that writes them
+is newer than the old files. And `UP_PORTLET_DEF_PARAM_SEQ` on Oracle went from 1201 to 1101, although the
+table has 20 more rows. That is the cache of the sequence, see "Sequence values".
 
 There are no `5.17` baselines for the newer servers, because the upgrade reads 5.17 from the older ones.
 
