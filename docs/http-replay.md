@@ -44,9 +44,9 @@ The requests come from two sources.
    * hidden resources (`WEB-INF`, `META-INF`) and static resources;
    * every bundled portlet that does not fetch content from the internet, in the `max` and
      `exclusive` window states, plus one that does not exist;
-   * the CSRF probes, which run last. These are state-changing endpoints called without a token,
-     from another origin, or with an unusual method. They use unknown ids and empty or invalid
-     bodies, so they don't change anything on 5.17.
+   * the CSRF probes, which run last. They check that 6.0 refuses unsafe requests that don't have
+     the session's token, and check the answers to unusual methods. They use unknown ids and empty or
+     invalid bodies, so they don't change any data.
 2. **The Playwright suite**. When the reference is recorded, the whole suite runs against 5.17 with a
    network trace (`tests/replay/suite-pw.config.mjs`). `tests/replay/harvest.mjs` then lists every
    request it made to the portal's host, with the role that was logged in at the time, the
@@ -54,9 +54,9 @@ The requests come from two sources.
    The GET and HEAD requests are replayed. The others are listed under `mutations` in
    `suite-requests.json` as the suite's state-changing endpoints; they are not replayed, because
    what they do depends on the state the suite built up. Login and logout requests and requests
-   with a CAS ticket in them are left out, because the security checks cover login. A GET of
-   `/api/updatePermission`, which takes POST only in 6.0, and GET requests that name something by a
-   generated id (`local.22`, `14.admin`, `/permissions/13/`, `pP_portletId=97`) are not replayed
+   with a CAS ticket in them are left out, because the security checks cover login. GET requests of
+   an address that takes POST only in 6.0 (`/api/updatePermission`), and those that name something by a
+   generated id (`local.22`, `14.admin`, `/permissions/13/`, `pP_portletId=97`), are not replayed
    either. The report counts them.
 
 ## What is compared
@@ -137,7 +137,7 @@ self-check must pass. When it fails, a value needs a mask.
 
 ## Security checks
 
-* **Security matrix** (`fixtures/5.17/security-matrix.md` and `.json`): for every crawled route and
+* **Security matrix** (`fixtures/5.17/security-matrix.json`): for every crawled route and
   every role, the status and its auth outcome (`allowed`, `redirect-to-login`, `redirect`,
   `unauthorized`, `forbidden`, `not-found`, `method-not-allowed`, `client-error`, `server-error`).
   The replay checks each cell. A changed cell is unexplained unless the registry lists the status

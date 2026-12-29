@@ -5,7 +5,7 @@
         "Path-matching variants (trailing slash, .json/.xml suffix, a dot in the last path variable) are listed on purpose: Spring 6 removes suffix pattern matching and trailing-slash matching.",
         "Portlet pages are generated from 'portlets' x 'portletStates'. Portlets that fetch content from the internet (RSS, LTI, web proxy) are left out, so the recording does not depend on other sites.",
         "Groups are named by their PAGS key (pags.Authenticated Users), never by a local.N key: local group ids are generated, and differ between machines (docs/http-replay.md).",
-        "Entries with 'probe': 'csrf' change state, or would if they were valid; they run last, are built to change nothing in 5.17 (unknown ids, empty bodies), and are what the CSRF section of the security report shows."
+        "Entries with 'probe': 'csrf' check that 6.0 refuses unsafe requests without the session's token. They run last, use unknown ids and empty bodies so that they change no data, and are what the CSRF section of the security report shows."
     ],
     "portletStates": ["max", "exclusive"],
     "portlets": [
