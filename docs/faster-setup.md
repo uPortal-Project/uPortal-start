@@ -106,7 +106,8 @@ so the stop always takes that long while a proxy uses it. A request that still r
 
 * A connection that is open and idle counts as running. Tomcat closes it 20 s after its last request.
   So a stop behind a load balancer, or with the portal open in a browser, can take the whole 20 s.
-  Without open connections it takes about 2 s.
+  Without open connections it takes about 2 s. A shorter `keepAliveTimeout` makes the stop shorter, but
+  behind a load balancer it makes requests fail.
 * A load balancer can send a server requests for a moment after SIGTERM. Tell it first:
   `docs/several-instances.md`, "Stopping an instance".
 * A user who isn't signed in on the other servers has to sign in again, unless the sessions are in
@@ -118,6 +119,15 @@ so the stop always takes that long while a proxy uses it. A request that still r
   before it waited. If another process has the port, `catalina.out` says so only then.
 * If you run Tomcat with `jsvc` on a port below 1024, take `bindOnInit="false"` out, because Tomcat then
   opens the port after `jsvc` has dropped its rights. The stop then takes new requests while it waits.
+
+## What doesn't help
+
+* **An import of one type in parallel, or in bigger batches.** All statements of `dataInit` take less
+  than 1 s. The fixed order also gives the same data the same ids on every server.
+* **The `dataInit` of the portlets in parallel.** The tasks deadlock on SQL Server (MOD-I107).
+* **Hibernate or other beans that start in the background.** The processors are busy already.
+* **Tomcat's `archiveIndexStrategy`, `-Xms` or `-XX:MetaspaceSize`.** A start or an
+  import took as long with them.
 
 ## The jars that Tomcat doesn't scan
 

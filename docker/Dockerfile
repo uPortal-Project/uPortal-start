@@ -57,6 +57,6 @@ EXPOSE 8080
 ENTRYPOINT ["tomcat/bin/catalina.sh", "run"]
 
 # The container is healthy if Tomcat can serve the health check page within 3 seconds.  The image has
-# neither wget nor curl
+# neither wget nor curl. It doesn't ask /health-check/ready, because uPortal 5.17 has no such page
 HEALTHCHECK --start-period=1m --interval=1m --timeout=3s \
     CMD ["bash", "-c", "exec 3<> /dev/tcp/127.0.0.1/8080 && printf 'GET /uPortal/health-check HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200 '"]

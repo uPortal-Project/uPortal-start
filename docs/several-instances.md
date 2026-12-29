@@ -43,6 +43,8 @@ org.apereo.portal.session.redis.port=6379
 | `/uPortal/health-check/live` | the platform: restart this instance or not |
 
 * **Don't restart on `ready`.** It fails while the database is away, and a restart doesn't repair that.
+  After a restart of the database, an instance was ready again after about 16 s. Users get errors in
+  that time.
 * **The first question for `ready` starts a warm-up.** Give it an account, because the first sign-in is
   the slowest request (`org.apereo.portal.warmup.userName` and `.password`).
 * **Tomcat opens its port when the portal has started.** Before that, a connection is refused. Allow 5
@@ -192,8 +194,13 @@ So an instance helps after half a minute to two minutes. Let the autoscaler reac
 processors, and start more instances before a known peak, such as the first day of a term.
 
 **Java 25 with an AOT cache** made a start 2 to 8 s shorter, about 8 %. The images come without it,
-because the build would need a database and a complete start of the portal. The cache adds 58 MB to
-the image, and it has to be made again for each JDK and each set of jars.
+because the build would need a database and a complete start of the portal. The cache adds about
+200 MB to the image, and 58 MB to its download. It has to be made again for each JDK and each set of jars.
+
+To make one for your own image, use `-XX:AOTCacheOutput` on Java 25. The JVM ignores a cache from
+another JDK build or for other options, such as another `--add-opens`. It prints an error, and starts a
+little slower than without one. Don't use a CDS archive (`-XX:ArchiveClassesAtExit`) on Java 21. With one,
+most starts of the portal crashed.
 
 ### The test
 
