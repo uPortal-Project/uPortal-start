@@ -42,7 +42,7 @@ class SchemaSnapshot {
         'check constraints', 'indexes', 'index options', 'text columns', 'sequences', 'row counts', 'generator table rows',
     ]
 
-    /** Sections that the 5.17 baselines were recorded without. A database with nothing to say leaves them out. */
+    /** Sections that some baselines were recorded without. A database with nothing to say leaves them out. */
     static final List<String> LATER_SECTIONS = ['index options', 'text columns']
 
     /** Sections whose lines are "<table> <name> <definition>". */

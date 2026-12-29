@@ -122,7 +122,7 @@ must_say "full=true"
 must_say "tests/db/gindex/gindex.sh"
 row "tests/db vendor file (start)"                         true  push "$TOPIC" "tests/db/vendors/postgres-18.properties" -
 must_say "full=false"
-row "schema snapshot (start)"                              true  push "$TOPIC" "tests/db/snapshots/5.17/postgres-18/indexes.txt" none
+row "schema snapshot (start)"                              true  push "$TOPIC" "tests/db/snapshots/6.0/postgres-18/indexes.txt" none
 must_say "full=true"
 row "G-index allowlist (start)"                            true  push "$TOPIC" "tests/db/gindex/allowlist.txt" none
 must_say "full=true"

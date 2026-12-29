@@ -1,8 +1,8 @@
 # uPortal schema snapshot with object names (names the database generates itself are shown as <db-generated>)
 # Lines starting with '#' are informational; snapshot comparison ignores them.
 # vendor: postgres-16
-# uPortalVersion: 5.17.10-SNAPSHOT
-# dialect (resolved by the deployed uPortal): org.hibernate.dialect.PostgreSQL81Dialect (chosen by Hibernate StandardDialectResolver)
+# uPortalVersion: 5.17.9
+# dialect (resolved by the deployed uPortal): unresolved (ClassNotFoundException: org.hibernate.engine.jdbc.dialect.spi.DatabaseMetaDataDialectResolutionInfoAdapter)
 # database: PostgreSQL 16.15
 # jdbc driver: PostgreSQL JDBC Driver 42.7.11
 # catalog: uportal  schema: public
@@ -977,7 +977,7 @@ up_person_attr_seq start=1 increment=10 min=1 max=9223372036854775807 cycle=fals
 up_person_dir_seq start=1 increment=5 min=1 max=9223372036854775807 cycle=false cache=1 value=21
 up_portal_cookies_seq start=1 increment=100 min=1 max=9223372036854775807 cycle=false cache=1 value=null
 up_portlet_cookies_seq start=1 increment=5 min=1 max=9223372036854775807 cycle=false cache=1 value=null
-up_portlet_def_param_seq start=1 increment=5 min=1 max=9223372036854775807 cycle=false cache=1 value=406
+up_portlet_def_param_seq start=1 increment=5 min=1 max=9223372036854775807 cycle=false cache=1 value=426
 up_portlet_def_seq start=1 increment=5 min=1 max=9223372036854775807 cycle=false cache=1 value=96
 up_portlet_ent_seq start=1 increment=10 min=1 max=9223372036854775807 cycle=false cache=1 value=null
 up_portlet_exec_aggr_seq start=1 increment=10000 min=1 max=9223372036854775807 cycle=false cache=1 value=null
@@ -985,7 +985,7 @@ up_portlet_layout_aggr_seq start=1 increment=1000 min=1 max=9223372036854775807 
 up_portlet_lifecycle_seq start=1 increment=5 min=1 max=9223372036854775807 cycle=false cache=1 value=96
 up_portlet_pref_seq start=1 increment=10 min=1 max=9223372036854775807 cycle=false cache=1 value=121
 up_portlet_prefs_seq start=1 increment=10 min=1 max=9223372036854775807 cycle=false cache=1 value=101
-up_portlet_type_seq start=1 increment=1 min=1 max=9223372036854775807 cycle=false cache=1 value=9
+up_portlet_type_seq start=1 increment=1 min=1 max=9223372036854775807 cycle=false cache=1 value=10
 up_profile_selection_seq start=1 increment=1 min=1 max=9223372036854775807 cycle=false cache=1 value=null
 up_quarter_detail_seq start=1 increment=1 min=1 max=9223372036854775807 cycle=false cache=1 value=4
 up_raw_events_seq start=1 increment=1000 min=1 max=9223372036854775807 cycle=false cache=1 value=null
@@ -1026,7 +1026,7 @@ up_event_aggr_status 0
 up_event_session 0
 up_event_session_groups 0
 up_group 32
-up_group_membership 139
+up_group_membership 140
 up_jgroups_auth 0
 up_layout_param 11
 up_layout_struct 153
@@ -1040,14 +1040,14 @@ up_pags_test_group 4
 up_permission 186
 up_permission_activity 37
 up_permission_owner 8
-up_person_attr 52
-up_person_attr_values 53
-up_person_dir 18
+up_person_attr 56
+up_person_attr_values 57
+up_person_dir 19
 up_portal_cookies 0
 up_portlet_cookies 0
 up_portlet_def 93
 up_portlet_def_mdata 0
-up_portlet_def_param 403
+up_portlet_def_param 423
 up_portlet_ent 0
 up_portlet_ent__states 0
 up_portlet_exec_aggr 0
@@ -1055,11 +1055,11 @@ up_portlet_layout_aggr 0
 up_portlet_lifecycle 93
 up_portlet_list 0
 up_portlet_list_item 0
-up_portlet_pref 121
-up_portlet_pref_values 132
+up_portlet_pref 113
+up_portlet_pref_values 124
 up_portlet_prefs 93
 up_portlet_rating 0
-up_portlet_type 9
+up_portlet_type 10
 up_profile_selection 0
 up_quarter_detail 4
 up_raw_events 0
@@ -1082,14 +1082,14 @@ up_time_dimension 0
 up_unique_str 0
 up_unique_str_segment 0
 up_unique_str_segment__uids 0
-up_user 20
+up_user 21
 up_user_layout 14
 up_user_locale 0
 up_user_profile 15
 up_version 3
 [generator table rows]
-up_sequence sequence_name=UP_ENTITY_TYPE sequence_value=60
-up_sequence sequence_name=UP_GROUP sequence_value=60
-up_sequence sequence_name=UP_SS_THEME sequence_value=60
-up_sequence sequence_name=UP_USER sequence_value=60
-up_sequence sequence_name=UP_USER_PROFILE sequence_value=60
+up_sequence sequence_name=UP_ENTITY_TYPE sequence_value=110
+up_sequence sequence_name=UP_GROUP sequence_value=110
+up_sequence sequence_name=UP_SS_THEME sequence_value=110
+up_sequence sequence_name=UP_USER sequence_value=110
+up_sequence sequence_name=UP_USER_PROFILE sequence_value=110

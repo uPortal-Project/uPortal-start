@@ -81,10 +81,8 @@ file, because MySQL and MariaDB need a server option (`lower_case_table_names=1`
 container cannot be given. On GitHub Actions the harness also shows a failed vendor's drift report
 and failed specs as annotations on the run.
 
-`.github/workflows/db-harness.yml` checks the released `uPortalVersion` on master, on the servers
-the 5.17 baselines were first recorded on (PostgreSQL 16, MySQL 8.4, MariaDB 10.6 and 11.4, SQL
-Server 2022, Oracle Free 23.26 and HSQLDB). PostgreSQL, SQL Server and Oracle run there as GitHub
-Actions service containers (`--external`).
+No workflow compares the released 5.17.9 with the `5.17` baselines. The G-migrate jobs create and use a
+5.17.9 database on the older servers.
 
 With `--full-suite` the snapshot is taken right after uPortal's `dataInit`, as with the other
 options, so it covers uPortal's schema only. The portlets' own `dataInit` tasks (Announcements,
@@ -159,8 +157,8 @@ Each file has one complete fact per line, sorted, in `[section]` blocks. Lines s
 | `GENERATORS` | `generators.txt` | An ID is backed by a different object, increment or value |
 
 On SQL Server the schema files also say whether an index is clustered and what its filter is, and on
-Oracle whether the length of a text column counts characters or bytes. The 5.17 baselines were recorded
-without these two sections, so a comparison with them leaves the sections out.
+Oracle whether the length of a text column counts characters or bytes. Some baselines were recorded
+without these two sections, and a comparison with them leaves the sections out.
 
 Zero drift means all four match the baseline. Column order is not compared, because Hibernate 6.2+
 orders columns differently in new tables and the order does not matter to an existing database.
@@ -172,7 +170,7 @@ compares the data itself: 5.17 and the build under test export the same database
 ### Sequence values
 
 Sequence values are compared exactly, because a changed value has caught a real change in how
-IDs are allocated: the `UP_SEQUENCE` counters of 5.17.9 and 5.17.10-SNAPSHOT differ (MOD-I72, see
+IDs are allocated: the `UP_SEQUENCE` counters of two builds of 5.17 differed (MOD-I72, see
 "5.17 reference results").
 
 Oracle is the exception. The snapshot reads `LAST_NUMBER`, the high-water mark of the sequence's
@@ -265,8 +263,7 @@ Without `--baseline` (or `-PdbBaseline` for the Gradle tasks), the harness compa
 `tests/db/snapshots/<major.minor.patch of uPortalVersion>` when that directory exists. Otherwise a
 released uPortal 5, such as `5.17.9`, is compared with `5.17`, and any other version with `6.0`.
 That includes `5.17.10-SNAPSHOT`, the version that uPortal's 6.0 code has before its release. The
-`HARNESS_BASELINE` environment variable sets the default for `--baseline`; `db-harness.yml` fills
-it from its `baseline` input, which is empty unless a manual run sets it.
+`HARNESS_BASELINE` environment variable sets the default for `--baseline`.
 
 ### Recording a baseline in CI
 
@@ -276,8 +273,7 @@ on GitHub Actions instead of locally. On GitHub Actions the harness attaches the
 records (`--record`) or doesn't find a baseline to compare with, and annotations can be read
 wherever the GitHub API can, even where artifacts cannot be downloaded:
 
-1. Point the run at the uPortal to record: `uPortalVersion` in `gradle.properties.example` for
-   `db-harness.yml`, or the uPortal branch for `integration.yml`.
+1. Point the run of `integration.yml` at the uPortal branch to record.
 2. Run the harness for the vendor with `--record --baseline <directory>` (or simply without a
    baseline for it), on a push or a manual run.
 3. `tests/db/fetch-ci-snapshot.sh <owner/repo> <run id> <directory> [<vendor>...]` reads the
@@ -290,10 +286,10 @@ wherever the GitHub API can, even where artifacts cannot be downloaded:
 
 Never re-record a baseline; a new uPortal version or an intentional schema change gets a new
 directory, and a new database server a new vendor directory. `dbRecord` refuses to overwrite a
-recorded baseline unless `-PdbRecordReplace` is given. The one exception so far is a database
-server that uPortal-start itself bundles, when the upgrade changes nothing but names: `hsqldb` was
-re-recorded when uPortal-start moved from HSQLDB 2.5.1 to 2.7.4 (MOD-I83, see "5.17 reference
-results").
+recorded baseline unless `-PdbRecordReplace` is given. There were two exceptions. `hsqldb` was recorded
+again when uPortal-start moved from HSQLDB 2.5.1 to 2.7.4, which changed only the names of indexes
+(MOD-I83). All `5.17` baselines were replaced because they were not those of a release (see "5.17
+reference results").
 
 ## After a change to persistence
 
@@ -478,8 +474,9 @@ port and in its own directory. An adopter serves an existing 2.5.1 database the 
 ## 6.0 reference results
 
 Recorded from uPortal 6.0 (Hibernate 7.4) with the quickstart data. uPortal's
-`docs/UPGRADING-6.0.md` lists how the schema differs from 5.17. The harness shows each
-difference with `--baseline 5.17`. uPortal has one dialect per database
+`docs/UPGRADING-6.0.md` lists how the schema differs from 5.17. On `hsqldb` and `oracle-23`, the
+harness shows each difference with `--baseline 5.17`. The other servers of 6.0 have no `5.17` baseline.
+uPortal has one dialect per database
 (`org.apereo.portal.utils.hibernate7.dialects`), and `PortalDialectResolver` picks it:
 
 | Vendor | Dialect | Generated IDs are backed by |
@@ -495,43 +492,40 @@ There are no `6.0` baselines for the older servers, because uPortal 6.0 doesn't 
 
 ## 5.17 reference results
 
-Recorded with uPortal 5.17.10-SNAPSHOT (Hibernate 4.3.11) and the quickstart data, then
-reproduced with zero drift by a second fresh run on every vendor.
+Recorded with the released uPortal 5.17.9 (Hibernate 4.2.21) and the quickstart data of 6.0, in run
+52425107712 of 2026-12-29 (a workflow that is gone, on `ci/upstream-rules-2-harness`). A second fresh
+5.17.9 on each of the seven databases was the same. HSQLDB is 2.7.4, the version that uPortal-start
+bundles.
 
-The baselines of the 6.0 runtime servers PostgreSQL 18.6, MySQL 9.7.2, MariaDB 12.3.3 and SQL
-Server 2025 were recorded in CI from the same code. Apart from their version headers they
-equal those of PostgreSQL 16, MySQL 8.4, MariaDB 11.4 and SQL Server 2022 line for line: 5.17
-creates the same schema, names and generators on the newer servers, with the same dialects.
+The baselines before these were recorded from uPortal's `master` as 5.17.10-SNAPSHOT, which already had
+Hibernate 4.3.11 and was never released (MOD-I72, MOD-I919). A database of 5.17.9 differs from them:
 
-The `hsqldb` baseline was first recorded on HSQLDB 2.5.1 and re-recorded on 2.7.4, the version
-uPortal-start now bundles. Compared with the 2.5.1 recording, `STRUCTURE`, `DATA` and `GENERATORS`
-do not drift, and `NAMES` shows 111 renames, all of them indexes that back a constraint: 2.5.1
-named them itself (`SYS_IDX_*`, shown as `<db-generated>`), while 2.7.4 gives them the name of
-their constraint (67 foreign keys, 42 Hibernate `UK_*` unique keys, `UPET_NAME_UNQ` and
-`UPU_USER_NAME`).
+* The five `UP_SEQUENCE` counters stand at 110 instead of 60. 5.17.9 stores the end of a block of ids
+  (`POOLED`), and that code the start (`POOLED_LO`). Both hand out the same ids.
+* MySQL and MariaDB have 34 more indexes. Hibernate 4.2 creates an index with each foreign key, even
+  where a primary key, a unique key or another index starts with the column.
+* On MySQL and MariaDB, 11 booleans are `tinyint(1)` instead of `bit(1)`. The snapshot shows it for
+  `mariadb-11.4` only. MySQL Connector/J, which `mysql-8.4` and `mariadb-10.6` use, reports both types as
+  `BIT`.
+
+There are no `5.17` baselines for the newer servers, because the upgrade reads 5.17 from the older ones.
 
 uPortal never sets `hibernate.dialect`. It picks its dialect from the JDBC metadata, first with
 `PortalDialectResolver` and then with Hibernate's `StandardDialectResolver`. The
 `hibernate.dialect` in the vendor files is used only by the bundled portlets. The dialect
-depends on the server version that the driver reports, and so on the driver:
+depends on the server version that the driver reports, and so on the driver. The `# dialect` line of
+these snapshots says "unresolved", because the task that writes it can't ask Hibernate 4.2. `dataInit`
+logged these:
 
 | Vendor | JDBC driver | Dialect uPortal uses | Generated IDs (49 + 2 UUID) are backed by |
 | --- | --- | --- | --- |
 | `hsqldb` 2.7.4 | hsqldb 2.7.4 | `HSQLDialect` (standard) | 49 sequences |
-| `postgres-16`, `postgres-18` | pgjdbc 42.7.11 | `PostgreSQL81Dialect` (standard, since Hibernate 4.3 only knows PostgreSQL 8 and 9 and resolves 10+ to 8.1) | 49 sequences |
-| `mysql-8.4`, `mysql-9.7` | MySQL Connector/J 8.4.0 | `MySQL5Dialect` (standard; `PortalDialectResolver` only handles MySQL 5) | 49 one-row tables `up_*_seq (next_val)` |
+| `postgres-16` | pgjdbc 42.7.11 | `PostgreSQL82Dialect` (standard) | 49 sequences |
+| `mysql-8.4` | MySQL Connector/J 8.4.0 | `MySQL5Dialect` (standard; `PortalDialectResolver` only handles MySQL 5) | 49 one-row tables `up_*_seq (next_val)` |
 | `mariadb-10.6` | MySQL Connector/J 8.4.0 | `MySQL5InnoDBCompressedDialect` (`PortalDialectResolver`, because MariaDB 10 reports its version as `5.5.5-10.6`); every entity and legacy table is `ROW_FORMAT=COMPRESSED` | 49 one-row tables |
-| `mariadb-11.4`, `mariadb-12.3` | MariaDB Connector/J 3.5.6, `useMysqlMetadata=true` | `MySQL5Dialect` (standard) | 49 one-row tables |
-| `sqlserver-2022`, `sqlserver-2025` | mssql-jdbc 13.4.0 | `SQLServer2005Dialect` (`PortalDialectResolver`) | 49 one-row tables `UP_*_SEQ (next_val)` |
+| `mariadb-11.4` | MariaDB Connector/J 3.5.6, `useMysqlMetadata=true` | `MySQL5Dialect` (standard) | 49 one-row tables |
+| `sqlserver-2022` | mssql-jdbc 13.4.0 | `SQLServer2005Dialect` (`PortalDialectResolver`) | 49 one-row tables `UP_*_SEQ (next_val)` |
 | `oracle-23` (Free 23.26) | ojdbc11 23.9 | `Oracle12ForceClobDialect` (`PortalDialectResolver`); `varchar` columns longer than 4000 become `CLOB` | 49 sequences |
-
-Released uPortal 5.17.9 (Hibernate 4.2.21) compared with this baseline on PostgreSQL shows
-`STRUCTURE`, `NAMES`: no drift, and `DATA`, `GENERATORS`: drift. Every table, column, constraint
-and constraint name is the same. Only generator values differ: the `UP_SEQUENCE` counters stand at
-110 instead of 60 (the counter store moved from `POOLED` to `POOLED_LO` with Hibernate 4.3), and
-`UP_PORTLET_PREF_SEQ` at 131 instead of 121. 5.17.9 also picks `PostgreSQL82Dialect` where
-5.17.10-SNAPSHOT picks `PostgreSQL81Dialect`. Until uPortal-start's `uPortalVersion` moves to a release with
-Hibernate 4.3, the CI workflow, which builds `gradle.properties.example`, reports this drift.
 
 On every vendor the sequence definition takes precedence over the `@TableGenerator` that 49
 entities also declare: no `hibernate_sequences` table exists anywhere, so those `@TableGenerator`s are dead.
@@ -546,11 +540,11 @@ Setup requirements the harness found, which existing adopters must already meet:
   the base data fails ("Table 'uportal.up_group' doesn't exist"). Table names are then stored in
   lower case.
 * MariaDB Connector/J needs `useMysqlMetadata=true`. Without it the driver reports the product
-  `MariaDB`, Hibernate 4.3 cannot pick a dialect ("Unable to determine Dialect to use
+  `MariaDB`, Hibernate cannot pick a dialect ("Unable to determine Dialect to use
   [name=MariaDB, majorVersion=11]"), and `dataInit` fails.
 
 PostgreSQL large objects (MOD-I24): `UP_RAW_EVENTS.EVENT_DATA` and `UP_ANALYTICS_EVENTS.EVENT_DATA`
-are `@Lob String` fields mapped to `text` columns, and Hibernate 4.3 writes their values as large
+are `@Lob String` fields mapped to `text` columns, and Hibernate 4 writes their values as large
 objects whose OIDs it stores in the `text` column. Right after `dataInit` both are empty
 (`lob-report.txt`). After one portal start plus the API specs (`--portal`), `UP_RAW_EVENTS` held
 720 such OIDs (670 in a second run), no `oid` or `lo` column referenced them, and `vacuumlo -n`
