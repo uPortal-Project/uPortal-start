@@ -9,7 +9,6 @@ job](ci-logs.md) helps when one fails.
 | Workflow | What it checks | Starts |
 | --- | --- | --- |
 | `CI` (`CI.yml`) | The build with all overlays and the tests of `buildSrc`, then the install of Tomcat, its start and stop, `dataInit` and a new skin, on Linux and Windows. The Playwright suite against the released uPortal in `gradle.properties.example`. The lint of the tests, the commit messages and the prose of some docs. | Pull requests, `master`, by hand |
-| `DB upgrade harness` (`db-harness.yml`) | The schema, the ID generators and the row counts that the released uPortal creates on HSQLDB and six database servers ([the harness](../db-upgrade-harness.md)) | Pull requests, `master`, by hand |
 | `Integration` (`integration.yml`) | uPortal built from source, with the jobs in the next table | Every night, by hand |
 | `G-index` (`g-index.yml`) | The statements and indexes of a portal with the data of a large campus ([G-index](../g-index.md)) | Every night, by hand |
 | `Migration equivalence` (`migration-equivalence.yml`) | uPortal 6.0 reads back the data that 5.17 wrote ([migration equivalence](../migration-equivalence.md)), and an export keeps its data ([export and import](../export-import-round-trip.md)) | Every night, by hand |
@@ -20,6 +19,11 @@ job](ci-logs.md) helps when one fails.
 
 Some branch names start more of them, see [Rules by branch name](#rules-by-branch-name). GitHub runs the
 nightly schedule, and offers a run by hand, only for a workflow file that is on the default branch.
+
+No workflow of its own checks the databases. The `DB harness` jobs of `Integration` compare a new 6.0
+database with the recorded schema, ID generators and row counts ([the harness](../db-upgrade-harness.md)),
+and its `G-migrate` jobs create a 5.17.9 database on the older servers and copy it. Neither runs for a
+pull request. There, `CI` runs `dataInit` on HSQLDB.
 
 The Playwright suite is written for uPortal 6.0. The Playwright job of `CI` needs a uPortal 6.0 as
 `uPortalVersion` to pass.
@@ -146,7 +150,7 @@ has the names, and uPortal has a copy of the file.
 
 | Kind | Name | What a push starts |
 | --- | --- | --- |
-| Integration branch | `feat/uportal-6`, where changes come together before they go to `master` | Every workflow but `DB upgrade harness` |
+| Integration branch | `feat/uportal-6`, where changes come together before they go to `master` | Every workflow |
 | Staging branch | `staging/landing-<n>`, where a set of changes is tested before it goes to the integration branch | The same |
 | Topic branch | `<type>/<topic>` with a type such as `feat`, `fix`, `docs` or `test` | `CI` on Linux only, and `Workflow lint` |
 
