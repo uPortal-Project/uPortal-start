@@ -493,7 +493,7 @@ There are no `6.0` baselines for the older servers, because uPortal 6.0 doesn't 
 ## 5.17 reference results
 
 Recorded with the released uPortal 5.17.9 (Hibernate 4.2.21) and the quickstart data of 6.0, in run
-52425107712 of 2026-12-29 (a workflow that is gone, on `ci/upstream-rules-2-harness`). A second fresh
+52425107712 of 2026-12-29 (its workflow is gone). A second fresh
 5.17.9 on each of the seven databases was the same. HSQLDB is 2.7.4, the version that uPortal-start
 bundles.
 
