@@ -31,7 +31,7 @@ seq-scan up_event_session@7724b7fc vendor=postgres -- as up_event_session@da46a7
 # Found by the nightly set (MariaDB 12.3 at 1/20 with the whole Playwright suite)
 seq-scan up_group@ad0b3bcf vendor=mariadb -- 6.0: R13, group search by UPPER(GROUP_NAME) = UPPER(?) (groups manager); MariaDB's case-insensitive collation makes UPPER unnecessary there, a code change
 seq-scan up_group@8d7abba3 vendor=mariadb -- 6.0: R13, group search by UPPER(GROUP_NAME) LIKE UPPER(?) (groups manager)
-seq-scan up_user_layout@3c7b211d vendor=mariadb -- 6.0: R14, a user's layouts by USER_ID; the primary key is (LAYOUT_ID, USER_ID)
+seq-scan up_user_layout@3c7b211d vendor=mariadb -- R14, the layouts of the system user by USER_ID, read when a user saves a layout for the first time; the primary key is (LAYOUT_ID, USER_ID), and 6.0 gets no index for it
 seq-scan up_person_*@e0c59343 vendor=mariadb -- as up_person_attr_values@5762a361 on PostgreSQL: a people-search variant, leading-wildcard LIKE (R6)
 seq-scan up_person_*@1f975f5f vendor=mariadb -- as up_person_*@e0c59343, with another number of attribute conditions
 seq-scan up_user@c5a1238d vendor=mariadb -- SELECT COUNT(USER_ID) FROM UP_USER counts every user by design (portal statistics); one index pass per call, rare
@@ -59,7 +59,7 @@ seq-scan up_person_dir@dfe68b9e vendor=mariadb -- as up_person_dir@d9d98f59 on P
 # Deleting a user (User Administration), which the delete-user specs do. Rare, the tables have a
 # few rows per user with a layout or preferences of their own, and 5.17.9 has the same keys.
 seq-scan up_user_layout@1c1af12e vendor=mariadb -- R14, DELETE ... WHERE USER_ID = ? when a user is deleted; the primary key is (LAYOUT_ID, USER_ID), and 6.0 gets no index for this rare action
-seq-scan up_ss_user_pref*@4e97b0e3 vendor=mariadb -- the stylesheet preferences of a user who is deleted, by USER_ID; the unique key leads with the profile, and 6.0 gets no index for this rare action
+seq-scan up_ss_user_pref*@4e97b0e3 vendor=mariadb -- the stylesheet preferences of a user who is deleted, by USER_ID, with the child tables that the same statement joins (UP_SS_USER_PREF_*); the unique key leads with the profile, and 6.0 gets no index for this rare action
 
 # The nightly set late in the day (UTC): the generator makes the sessions of the current day up to now
 seq-scan up_event_session@d31e1621 vendor=postgres -- the count before the event-session purge, by LAST_ACCESSED, as up_event_session@7724b7fc; idx_up_event_session_date exists, and at 1/20 the table passes 10,000 rows only late in the day
