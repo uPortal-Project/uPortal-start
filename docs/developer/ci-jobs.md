@@ -20,6 +20,18 @@ job](ci-logs.md) helps when one fails.
 `master` stands for a push to `master`. Pushes to other branches don't start a workflow. GitHub runs the
 nightly schedule, and offers a run by hand, only for a workflow file that is on the default branch.
 
+## Merging uPortal 6.0
+
+* **Merge uPortal before uPortal-start.** The workflows on uPortal-start's `master` build uPortal's `master`.
+  Before the merge there, that is uPortal 5.17, and the jobs for 6.0 fail.
+* **The pull request of uPortal-start shows only `CI`, without its Playwright job, and `Workflow lint`.**
+  `Integration`, `G-index`, `Migration equivalence`, `HTTP replay` and `Docker images` don't run for a pull
+  request. GitHub can't start them by hand either before their files are on `master`. A fork that has
+  them on its default branch can run them on the branch of the pull request.
+* **After both merges,** look at the first runs on `master`, and start the nightly sets by hand once.
+
+## The Playwright suite and Integration
+
 No workflow of its own checks the databases. The `DB harness` jobs of `Integration` compare a new 6.0
 database with the recorded schema, ID generators and row counts ([the harness](../db-upgrade-harness.md)),
 and its `G-migrate` jobs create a 5.17.9 database on the older servers and copy it. Neither runs for a
