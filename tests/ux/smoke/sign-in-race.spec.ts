@@ -212,15 +212,18 @@ test.describe("A request with the session id from before a sign-in", () => {
     const tab = await context.newPage();
     await context.addCookies([{ ...session, value: oldId }]);
     const url = `${config.url}f/welcome/normal/render.uP?a=1`;
-    const early = await tab.goto(url);
+    // With a fragment: a refresh without an address would only go to it in
+    // Chromium, and not load the page
+    const early = await tab.goto(`${url}#x`);
+    const earlyPage = await early?.text();
     await context.addCookies([session]);
 
     expect(early?.status()).toBe(200);
-    expect(await early?.text()).toContain('http-equiv="refresh"');
+    expect(earlyPage).toContain('http-equiv="refresh"');
     await expect(tab.locator("div.user-name")).toHaveText(
       `You are signed in as ${config.users.student.displayName}`,
     );
-    expect(new URL(tab.url()).pathname).toBe(new URL(url).pathname);
+    expect(tab.url()).toBe(url);
   });
 
   test("leaves a signed-out user signed out", async ({ page, context }) => {
