@@ -158,6 +158,21 @@ DbConnector setupConnector() {
     return new DbConnector(configurations.dbHarnessDriver.files, h.driverClass, h.setupUrl, h.setupUser, h.setupPassword)
 }
 
+/*
+ * Why the container that tests/db/lib.sh starts for the vendor can't answer any more, or null. A
+ * database that runs elsewhere, or without Docker, has no container of that name.
+ */
+String stoppedContainer(String vendor) {
+    String name = "uportal-dbh-${vendor}"
+    try {
+        Process inspect = ['docker', 'inspect', '-f', '{{.State.Status}}, exit code {{.State.ExitCode}}', name].execute()
+        String state = inspect.inputStream.text.trim()
+        return inspect.waitFor() == 0 && state.startsWith('exited') ? "the container ${name} has ${state}" : null
+    } catch (IOException ignored) {
+        return null
+    }
+}
+
 task dbWait {
     group 'Database harness'
     description 'Waits until the -PdbVendor database server accepts JDBC connections (-PdbWaitSeconds, default 300)'
@@ -166,7 +181,7 @@ task dbWait {
         int seconds = (findProperty('dbWaitSeconds') ?: '300') as int
         // A vendor with setup statements has no application database yet; wait for the server
         DbConnector connector = requireHarness().setupSql ? setupConnector() : harnessConnector()
-        connector.waitUntilAvailable(seconds) { logger.lifecycle(it) }
+        connector.waitUntilAvailable(seconds, { logger.lifecycle(it) }, { stoppedContainer(dbVendor) })
     }
 }
 

@@ -46,7 +46,7 @@ hsql_database_dir() {  # the HSQLDB directory of the current vendor (see use_ven
 }
 
 start_database() {  # start_database <vendor>: a fresh, empty database
-    local vendor="$1" image port env args hostport container
+    local vendor="$1" image port env args hostport container start
     image=$(prop "$vendor" container.image)
     use_vendor "$vendor"
     if [ -z "$image" ]; then
@@ -60,21 +60,50 @@ start_database() {  # start_database <vendor>: a fresh, empty database
     args=$(prop "$vendor" container.args)
     hostport=$(prop "$vendor" host.port)
     container=$(container_name "$vendor")
-    docker rm -f "$container" > /dev/null 2>&1 || true
     local envargs=() kv
     for kv in $env; do envargs+=(-e "$kv"); done
-    # shellcheck disable=SC2086
-    docker run -d --name "$container" -p "$hostport:$port" "${envargs[@]}" "$image" $args > /dev/null || return 1
-    echo "Started $image as $container on port $hostport"
+    # SQL Server 2025 crashes in some starts, before it opens a database. The same container
+    # mostly crashes again when it is started again, and a new one mostly starts (docs/db-upgrade-harness.md)
+    for start in 1 2 3; do
+        docker rm -f "$container" > /dev/null 2>&1 || true
+        # shellcheck disable=SC2086
+        docker run -d --name "$container" -p "$hostport:$port" "${envargs[@]}" "$image" $args > /dev/null || return 1
+        if keeps_running "$container"; then
+            echo "Started $image as $container on port $hostport"
+            return 0
+        fi
+        echo "WARNING: $container stopped right after start $start of 3"
+        container_report "$vendor"
+        github_annotation warning "$vendor: the database stopped right after its start" \
+            "Start $start of 3 of $container. The log of this step has its last state and output."
+    done
+    echo "$container stopped after each of 3 starts" >&2
+    return 1
 }
 
-container_report() {  # container_report <vendor>: state and last log lines of its container
-    local container
+keeps_running() {  # keeps_running <container>: whether it still runs after CONTAINER_WATCH_SECONDS (10)
+    local second
+    for ((second = 0; second < ${CONTAINER_WATCH_SECONDS:-10}; second++)); do
+        sleep 1
+        [ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = true ] || return 1
+    done
+}
+
+container_report() {  # container_report <vendor>: state, and first and last log lines, of its container
+    local container log
     [ -n "$(prop "$1" container.image)" ] || return 0
     container=$(container_name "$1")
     docker inspect -f "$container: {{.State.Status}}, exit code {{.State.ExitCode}}, OOM killed {{.State.OOMKilled}}" \
         "$container" 2>/dev/null || { echo "$container: no such container"; return 0; }
-    docker logs --tail 15 "$container" 2>&1 | cut -c1-200
+    # A crash gives its reason first, and what follows can be long
+    log=$(docker logs "$container" 2>&1 | cut -c1-200)
+    if [ "$(wc -l <<< "$log")" -le 35 ]; then
+        echo "$log"
+    else
+        head -n 20 <<< "$log"
+        echo "[...]"
+        tail -n 15 <<< "$log"
+    fi
 }
 
 stop_database() {  # stop_database <vendor>

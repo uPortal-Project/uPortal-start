@@ -181,6 +181,8 @@ run_vendor() {
         run_portal "$vendor" "$out" "$container" "$reachable" || status=1
     fi
 
+    # Before the container goes: did the database die?
+    if [ "$started" = true ] && [ $status -ne 0 ]; then container_report "$vendor"; fi
     if [ "$started" = true ] && [ "$KEEP" = false ]; then
         timed "stop the $vendor database" stop_database "$vendor"
     fi

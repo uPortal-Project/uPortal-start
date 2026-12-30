@@ -86,6 +86,7 @@ same() {  # same <what> <report> <diff arguments>
 }
 
 step "start the database" start.log start_database "$VENDOR"
+grep -E '^(WARNING|::warning)' "$OUT/start.log" || true
 step "create the database" create.log uportal tomcatInstall :overlays:uPortal:tomcatDeploy dbWait dbSetup \
     :overlays:uPortal:dataInit
 step "generate $PEOPLE people and $GROUPS_WANTED groups" generate.log \

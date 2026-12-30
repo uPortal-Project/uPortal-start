@@ -41,7 +41,10 @@ fill() {  # fill <name>:  a new database, filled by dump.sh, and its snapshot
     local start
     # A running HSQLDB wouldn't notice that its files are gone
     stop_database "$VENDOR" > /dev/null 2>&1
-    start_database "$VENDOR" > "$OUT/$1.log" 2>&1 || fail "the database doesn't start, see $OUT/$1.log"
+    start_database "$VENDOR" > "$OUT/$1.log" 2>&1 ||
+        { cat "$OUT/$1.log"; fail "the database doesn't start, see $OUT/$1.log"; }
+    # A second start of the container passes, and still has to be seen
+    grep -E '^(WARNING|::warning)' "$OUT/$1.log" || true
     start=$SECONDS
     etc/db/dump.sh init "$DATABASE" "${CONTAINER[@]+"${CONTAINER[@]}"}" -- -PdbVendor="$VENDOR" dbWait dbSetup \
         >> "$OUT/$1.log" 2>&1 || { tail -n 30 "$OUT/$1.log"; fail "dump.sh failed, see $OUT/$1.log"; }

@@ -44,8 +44,11 @@ class DbConnector {
     /**
      * Keeps retrying until the database accepts a connection; container databases (Oracle in
      * particular) can take minutes to finish initializing after their port is open.
+     *
+     * @param stopped asked after each failed attempt; a text says why no attempt can succeed any
+     *     more, and ends the wait
      */
-    void waitUntilAvailable(int timeoutSeconds, Closure<Void> log) {
+    void waitUntilAvailable(int timeoutSeconds, Closure<Void> log, Closure<String> stopped = { null }) {
         long deadline = System.currentTimeMillis() + timeoutSeconds * 1000L
         SQLException last = null
         int attempts = 0
@@ -58,6 +61,10 @@ class DbConnector {
                 return
             } catch (SQLException e) {
                 last = e
+                String reason = stopped()
+                if (reason) {
+                    throw new SQLException("Database at ${url} can't accept a connection: ${reason}", e)
+                }
                 if (attempts == 1 || attempts % 10 == 0) {
                     log("Waiting for ${url}: ${e.message?.readLines()?.first()}")
                 }
