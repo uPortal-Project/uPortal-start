@@ -371,8 +371,10 @@ test.describe("Portlet Administration page", () => {
       const content = portletContent(page, "portlet-admin");
       await content.getByLabel("Portlet", { exact: true }).check();
       await content.getByRole("button", { name: "Continue" }).click();
+      // Not by its label: the type chosen before has the same one, and it stays
+      // on the page until the next step loads
       await content
-        .getByLabel("Portlet", { exact: true })
+        .getByRole("combobox", { name: "Portlet", exact: true })
         .selectOption("/uPortal Snooper");
       await content.getByRole("button", { name: "Continue" }).click();
       await content.getByLabel("Portlet Title").fill(title);
@@ -386,6 +388,8 @@ test.describe("Portlet Administration page", () => {
         content.getByRole("button", { name: "Remove Library", exact: true }),
       ).toBeVisible();
       await content.getByRole("button", { name: "Save", exact: true }).click();
+      // The form has a Save button too: wait until it is back
+      await expect(content.getByLabel("Portlet Title")).toHaveValue(title);
       await content.getByRole("button", { name: "Save", exact: true }).click();
       await expect(content).toContainText("successfully registered");
       expect(await exportedPortlet(admin, fname)).toContain(
