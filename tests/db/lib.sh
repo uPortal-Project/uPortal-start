@@ -77,15 +77,19 @@ start_database() {  # start_database <vendor>: a fresh, empty database
         github_annotation warning "$vendor: the database stopped right after its start" \
             "Start $start of 3 of $container. The log of this step has its last state and output."
     done
+    docker rm -f "$container" > /dev/null 2>&1 || true
     echo "$container stopped after each of 3 starts" >&2
     return 1
 }
 
 keeps_running() {  # keeps_running <container>: whether it still runs after CONTAINER_WATCH_SECONDS (10)
-    local second
+    local second running
     for ((second = 0; second < ${CONTAINER_WATCH_SECONDS:-10}; second++)); do
         sleep 1
-        [ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = true ] || return 1
+        # Asked again when docker gives no answer
+        running=$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null) ||
+            running=$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)
+        [ "$running" = true ] || return 1
     done
 }
 

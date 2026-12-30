@@ -1,4 +1,5 @@
 import java.sql.Connection
+import java.util.concurrent.TimeUnit
 import org.apereo.portal.start.db.DatabaseContents
 import org.apereo.portal.start.db.DbConnector
 import org.apereo.portal.start.db.GeneratorInventory
@@ -16,7 +17,8 @@ import org.apereo.portal.start.db.SourceSeed
  *     ${server.home}/portal/global.properties, so dataInit and Tomcat use that database;
  *   - the db* tasks below can wait for, snapshot and verify that database.
  * -PdbHost, -PdbPort, -PdbUrl, -PdbUser and -PdbPassword override the vendor defaults
- * (or set ORG_GRADLE_PROJECT_dbPassword etc. in the environment).
+ * (or set ORG_GRADLE_PROJECT_dbPassword etc. in the environment). -PdbExternal=true says that the
+ * database at the default address isn't in the container that tests/db/lib.sh starts.
  */
 
 /*
@@ -159,15 +161,23 @@ DbConnector setupConnector() {
 }
 
 /*
- * Why the container that tests/db/lib.sh starts for the vendor can't answer any more, or null. A
- * database that runs elsewhere, or without Docker, has no container of that name.
+ * Why the container that tests/db/lib.sh starts for the vendor can't answer any more, or null when
+ * it still can or when that isn't known. A database given by -PdbHost, -PdbPort, -PdbUrl or
+ * -PdbExternal isn't in that container, and an old one can still be there.
  */
-String stoppedContainer(String vendor) {
-    String name = "uportal-dbh-${vendor}"
+String stoppedContainer() {
+    if (['dbHost', 'dbPort', 'dbUrl', 'dbExternal'].any { findProperty(it) }) {
+        return null
+    }
+    String name = "uportal-dbh-${dbVendor}"
     try {
         Process inspect = ['docker', 'inspect', '-f', '{{.State.Status}}, exit code {{.State.ExitCode}}', name].execute()
+        if (!inspect.waitFor(5, TimeUnit.SECONDS)) {
+            inspect.destroyForcibly()
+            return null
+        }
         String state = inspect.inputStream.text.trim()
-        return inspect.waitFor() == 0 && state.startsWith('exited') ? "the container ${name} has ${state}" : null
+        return inspect.exitValue() == 0 && state.startsWith('exited') ? "the container ${name} has ${state}" : null
     } catch (IOException ignored) {
         return null
     }
@@ -181,7 +191,7 @@ task dbWait {
         int seconds = (findProperty('dbWaitSeconds') ?: '300') as int
         // A vendor with setup statements has no application database yet; wait for the server
         DbConnector connector = requireHarness().setupSql ? setupConnector() : harnessConnector()
-        connector.waitUntilAvailable(seconds, { logger.lifecycle(it) }, { stoppedContainer(dbVendor) })
+        connector.waitUntilAvailable(seconds, { logger.lifecycle(it) }, { stoppedContainer() })
     }
 }
 
@@ -198,7 +208,7 @@ task dbSetup {
         }
         int seconds = (findProperty('dbWaitSeconds') ?: '300') as int
         DbConnector admin = setupConnector()
-        admin.waitUntilAvailable(seconds) { logger.lifecycle(it) }
+        admin.waitUntilAvailable(seconds, { logger.lifecycle(it) }, { stoppedContainer() })
         Connection c = admin.connect()
         try {
             h.setupSql.each { String sql ->
@@ -208,7 +218,7 @@ task dbSetup {
         } finally {
             c.close()
         }
-        harnessConnector().waitUntilAvailable(seconds) { logger.lifecycle(it) }
+        harnessConnector().waitUntilAvailable(seconds, { logger.lifecycle(it) }, { stoppedContainer() })
     }
 }
 

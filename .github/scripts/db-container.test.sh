@@ -16,10 +16,13 @@ mkdir "$WORK/bin"
 cat > "$WORK/bin/docker" <<'EOF'
 #!/usr/bin/env bash
 starts=$(wc -l < "$FAKE/starts")
-end=$(sed -n "${starts}p" "$FAKE/ends")
+end=$(sed -n "$((starts > 0 ? starts : 1))p" "$FAKE/ends")
 case "$1" in
     run) echo "$*" >> "$FAKE/starts"; [ "$(sed -n "$((starts + 1))p" "$FAKE/ends")" != refused ] ;;
+    rm) echo rm >> "$FAKE/removed" ;;
     inspect)
+        # No answer the first time, when the row says so
+        if [ -e "$FAKE/silent" ]; then rm "$FAKE/silent"; exit 1; fi
         case "$3" in
             '{{.State.Running}}') if [ "$end" = runs ]; then echo true; else echo false; fi ;;
             *) if [ "$end" = runs ]; then echo "db: running, exit code 0"; else echo "db: exited, exit code 1"; fi ;;
@@ -60,6 +63,19 @@ row "docker refuses the start" "refused runs" 1 1 "" "WARNING"
 { echo "the reason"; seq -f 'line %g' 2 99; echo "the end"; } > "$WORK/log"
 row "a long log keeps its first lines" "crashes runs" 0 2 "the reason" "line 50"
 row "a long log keeps its last lines" "crashes runs" 0 2 "the end" "line 21"
+
+echo "Failed to load LSA" > "$WORK/log"
+touch "$WORK/silent"
+row "docker gives no answer once" "runs" 0 1 "Started mcr" "WARNING"
+: > "$WORK/removed"
+row "three crashes leave no container" "crashes crashes crashes" 1 3 "stopped after each of 3 starts" "Started mcr"
+cases=$((cases + 1))
+if [ "$(wc -l < "$WORK/removed")" = 4 ]; then
+    echo "ok   the last container is removed too"
+else
+    failures=$((failures + 1))
+    echo "FAIL the last container is removed too"
+fi
 
 echo "$cases cases, $failures failed"
 [ "$failures" -eq 0 ]

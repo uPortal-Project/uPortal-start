@@ -150,8 +150,10 @@ run_vendor() {
     local status=0
     local baseline=()
     if [ -n "$BASELINE" ]; then baseline=(-PdbBaseline="$BASELINE"); fi
+    local external=()
+    if [ "$EXTERNAL" = true ]; then external=(-PdbExternal=true); fi
     phase_begin "Gradle: deploy, dataInit, snapshot, $([ "$RECORD" = true ] && echo record || echo verify)"
-    gradle -PdbVendor="$vendor" "${baseline[@]+"${baseline[@]}"}" "${tasks[@]}" 2>&1 | tee "$out/harness.log"
+    gradle -PdbVendor="$vendor" "${external[@]+"${external[@]}"}" "${baseline[@]+"${baseline[@]}"}" "${tasks[@]}" 2>&1 | tee "$out/harness.log"
     status=${PIPESTATUS[0]}
     phase_end "$status"
     if [ "$RECORD" = true ] || grep -qs 'no baseline: ' "$out/drift-report.txt"; then

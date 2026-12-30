@@ -66,11 +66,16 @@ its own ports there. Options:
 | `--full-suite` | Like `--portal`, but deploy every overlay, create the portlets' tables after the snapshot, and run the whole Playwright suite (also needs `npx playwright install chromium`) |
 
 Each container is named `uportal-dbh-<vendor>` and maps the vendor's `host.port` (15xxx).
-When a container stops within 10 seconds of its start, the scripts print its log and start a new
-one, up to 3 times in all. SQL Server 2025 needs this. It crashed in 9 of 233 starts with version
-17.0.5005.3 and in 15 of 140 with 17.0.5075.4, before it opened a database. The reason in its log is
-a fatal error in `lsass.exe`, or `Failed to load LSA`. After 19 of these crashes, a new container
-started 17 times, and the old one only 4 times. SQL Server 2022 didn't crash in 69 starts.
+When a container stops within 10 seconds of its start, `start_database` in `tests/db/lib.sh` prints
+its log and starts a new one, up to 3 times in all. `gindex.sh` starts its PostgreSQL and MariaDB
+without this.
+
+SQL Server 2025 needs it. In some starts it crashes before it opens a database, more often on a
+busy machine: version 17.0.5075.4 crashed in 1 of 150 starts with idle CPUs and in 9 of 150 with busy
+ones. In an earlier test it crashed in 15 of 140 starts, and 17.0.5005.3 in 9 of 233. SQL Server 2022
+didn't crash in 219. The reason in the log is a fatal error in `lsass.exe`, or `Failed to load LSA`.
+After 19 of these crashes, a new container started 17 times, and the old one only 4 times.
+
 The `hsqldb` vendor uses the bundled HSQLDB on `hsqlPort` and **deletes `.gradle/hsqldb` first**,
 like any `dataInit` would wipe it (`hsqldb-2.5.1` does the same with its own port and directory,
 from its `gradle.args`). Everything a run produces is in `build/db-harness/<vendor>/`, including
@@ -113,7 +118,7 @@ docker run -d --name pg -p 15418:5432 -e POSTGRES_DB=uportal -e POSTGRES_USER=up
 
 | Task | What it does |
 | --- | --- |
-| `dbWait` | Retries a JDBC connection until the database accepts it (`-PdbWaitSeconds`, default 300). It fails at once when the container `uportal-dbh-<vendor>` has stopped |
+| `dbWait` | Retries a JDBC connection until the database accepts it (`-PdbWaitSeconds`, default 300). It fails at once when the container `uportal-dbh-<vendor>` has stopped, unless `-PdbHost`, `-PdbPort`, `-PdbUrl` or `-PdbExternal=true` says that the database is elsewhere |
 | `dbSetup` | Runs the vendor's `setup.sql.N` statements, such as `CREATE DATABASE` on SQL Server |
 | `dbSnapshot` | Writes `schema.txt`, `schema-normalized.txt` and `generators.txt` |
 | `dbVerify` | Compares them with the baseline and fails on any drift |

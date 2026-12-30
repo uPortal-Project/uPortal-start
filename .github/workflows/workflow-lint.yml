@@ -5,9 +5,13 @@ on:
       - master
     paths:
       - '.github/**'
+      # db-container.test.sh tests it
+      - 'tests/db/lib.sh'
   pull_request:
     paths:
       - '.github/**'
+      # db-container.test.sh tests it
+      - 'tests/db/lib.sh'
   workflow_dispatch:
 permissions:
   contents: read
