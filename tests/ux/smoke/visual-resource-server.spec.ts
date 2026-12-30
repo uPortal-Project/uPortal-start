@@ -51,11 +51,19 @@ const CANCELLED_BY_BROWSER = new Set([
   "NS_BINDING_ABORTED",
 ]);
 
-function attachListeners(page: Page): {
+interface Listeners {
   consoleErrors: string[];
   netIssues: NetIssue[];
   legacyHits: string[];
-} {
+}
+
+/*
+ * Leaves the page that is open before it listens. A page that is left cancels
+ * its running requests, and a script of it can log that as an error, which
+ * would count against the page under test.
+ */
+async function attachListeners(page: Page): Promise<Listeners> {
+  await page.goto("about:blank");
   const consoleErrors: string[] = [];
   const netIssues: NetIssue[] = [];
   const legacyHits: string[] = [];
@@ -111,7 +119,7 @@ async function smokePage(
   screenshot: string,
   waitForPage?: (page: Page) => Promise<void>
 ): Promise<void> {
-  const listeners = attachListeners(page);
+  const listeners = await attachListeners(page);
 
   await page.goto(url, { waitUntil: "load" });
   // Wait for the portal page body to be present so we know the skin
@@ -157,7 +165,7 @@ test.describe("Visual resource-server smoke", () => {
   // anything, CKEditor.replace() throws or window.CKEDITOR is undefined.
   test("CKEditor 4 webjar instantiates in SimpleContentPortlet config", async ({ page }) => {
     await loginViaUrl(page, config.users.admin);
-    const listeners = attachListeners(page);
+    const listeners = await attachListeners(page);
     await page.goto(config.url + "p/please-register/normal/render.uP?pCm=config", {
       waitUntil: "load",
     });
@@ -183,7 +191,7 @@ test.describe("Visual resource-server smoke", () => {
   // {{...}} placeholders leak through OR the JS throws a console error.
   test("news portlet renders without Handlebars", async ({ page }) => {
     await loginViaUrl(page, config.users.student);
-    const listeners = attachListeners(page);
+    const listeners = await attachListeners(page);
     await page.goto(config.url + "p/chronicle-wired/max/render.uP", {
       waitUntil: "load",
     });
