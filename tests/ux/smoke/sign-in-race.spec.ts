@@ -47,6 +47,7 @@ async function lateRequest(
   options: { pageLoad?: boolean; extraCookie?: string } = {},
 ): Promise<{
   status: number;
+  body: string;
   setCookie: string | undefined;
   location: string | undefined;
 }> {
@@ -64,6 +65,7 @@ async function lateRequest(
   });
   return {
     status: response.status(),
+    body: await response.text(),
     setCookie: response.headers()["set-cookie"],
     location: response.headers()["location"],
   };
@@ -167,14 +169,58 @@ test.describe("A request with the session id from before a sign-in", () => {
     const setCookie = late.setCookie ?? "";
     expect(setCookie).not.toContain(`${config.sessionCookie}=`);
 
-    // The redirect happens once: a page load that comes back with the old id
-    // and the marker gets 409, so it can't loop
-    const again = await lateRequest(context, oldId, path, {
-      pageLoad: true,
-      extraCookie: `${RETRY_COOKIE}=1`,
-    });
-    expect(again.status).toBe(409);
-    expect(again.setCookie).toBeUndefined();
+    // A page load that comes back with the old id gets a page that loads itself
+    // again, twice, and then 409, so it can't loop
+    const comeBack = async (tries: number) =>
+      lateRequest(context, oldId, path, {
+        pageLoad: true,
+        extraCookie: `${RETRY_COOKIE}=${tries}`,
+      });
+    for (const tries of [1, 2]) {
+      const again = await comeBack(tries);
+      expect(again.status).toBe(200);
+      expect(again.body).toContain('http-equiv="refresh"');
+      expect(again.body).not.toContain(config.users.student.displayName);
+      expect(again.setCookie).toContain(`${RETRY_COOKIE}=${tries + 1};`);
+      expect(again.setCookie).not.toContain(`${config.sessionCookie}=`);
+    }
+    const last = await comeBack(3);
+    expect(last.status).toBe(409);
+    expect(last.setCookie).toBeUndefined();
+  });
+
+  test("a page that loads too early loads itself again", async ({
+    page,
+    context,
+  }) => {
+    // The cookie of the sign-in arrives after the page load has been sent back,
+    // as when two tabs go through /Login at the same time after a sign-out
+    await page.goto(`${config.url}f/welcome/normal/render.uP`);
+    await openLoginForm(page);
+    const { value: oldId } = await sessionCookie(context);
+    await submitLoginForm(
+      page,
+      config.users.student.username,
+      config.users.student.password,
+    );
+    const signedIn = page.locator("div.user-name");
+    await expect(signedIn).toHaveText(
+      `You are signed in as ${config.users.student.displayName}`,
+    );
+    const session = await sessionCookie(context);
+
+    const tab = await context.newPage();
+    await context.addCookies([{ ...session, value: oldId }]);
+    const url = `${config.url}f/welcome/normal/render.uP?a=1`;
+    const early = await tab.goto(url);
+    await context.addCookies([session]);
+
+    expect(early?.status()).toBe(200);
+    expect(await early?.text()).toContain('http-equiv="refresh"');
+    await expect(tab.locator("div.user-name")).toHaveText(
+      `You are signed in as ${config.users.student.displayName}`,
+    );
+    expect(new URL(tab.url()).pathname).toBe(new URL(url).pathname);
   });
 
   test("leaves a signed-out user signed out", async ({ page, context }) => {

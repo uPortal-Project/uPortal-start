@@ -14,6 +14,10 @@ import { raceRounds, raceTwoSessions, Session } from "../utils/two-sessions";
  * sends the request to the portal home, so the page load ends on the guest page
  * (MOD-I553; docs/browser-tests.md).
  *
+ * Both tabs then go through /Login as guests. If one of them loads the portal home
+ * with the session that the other's /Login has just replaced, it gets a page
+ * that loads itself again (MOD-I922).
+ *
  * If part of the page is already sent, a redirect is no longer possible, so the
  * page finishes without the portlets that had not rendered (MOD-I772). Firefox
  * reports a page that breaks off as NS_ERROR_NET_PARTIAL_TRANSFER.
