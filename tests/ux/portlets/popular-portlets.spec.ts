@@ -180,9 +180,13 @@ function linkTo(table: Locator, title: string): Locator {
 test.describe("Popular Portlets", () => {
   test.describe.configure({ mode: "serial" });
 
+  /** The day on which the portlets were added. */
+  let seededDay = "";
+
   test.beforeAll(async ({ browser }) => {
     // Waiting for the aggregation takes up to about two minutes
     test.setTimeout(360_000);
+    seededDay = new Date().toDateString();
     await asUser(browser, config.users.staff, async (page) => {
       for (const portlet of SEEDED) {
         await addToLayout(page, portlet.fname, STAFF_TAB);
@@ -444,6 +448,27 @@ test.describe("Popular Portlets", () => {
   });
 
   test("counts the chosen number of previous days", async ({ page }) => {
+    // One day counts from 24 hours ago, and the statistics of a day count as of
+    // its start. So after midnight it leaves out what was added the day before
+    if (new Date().toDateString() !== seededDay) {
+      test.setTimeout(360_000);
+      for (const portlet of SEEDED) {
+        await addToLayout(page, portlet.fname, STAFF_TAB);
+      }
+      await expect(async () => {
+        const response = await page.request.get<{
+          portlets: { fname: string }[];
+        }>(`${config.url}api/v6-0/popular-portlets?days=1`);
+        const { portlets } = await response.json();
+        expect(portlets.map((portlet) => portlet.fname)).toEqual(
+          expect.arrayContaining(SEEDED.map((portlet) => portlet.fname))
+        );
+      }, "the aggregation counted today's additions").toPass({
+        timeout: 300_000,
+        intervals: [10_000],
+      });
+    }
+
     const table = await openPopularPortlets(page);
     await pageSize(page).selectOption("50");
     const thirtyDays = await listedCounts(table);
