@@ -35,14 +35,15 @@ entry(
 // personAttributesContext.xml reads accounts too, and there are none here
 for (const ou of ["people", "groups", "accounts"])
   entry(`ou=${ou},${BASE}`, "objectClass: organizationalUnit", `ou: ${ou}`);
-// Not the rootdn, which has no limits
-entry(
-  `cn=reader,${BASE}`,
-  "objectClass: organizationalRole",
-  "objectClass: simpleSecurityObject",
-  "cn: reader",
-  "userPassword: portal",
-);
+// Not the rootdn, which has no limits. start.sh gives limited 1000 entries for each search
+for (const account of ["reader", "limited"])
+  entry(
+    `cn=${account},${BASE}`,
+    "objectClass: organizationalRole",
+    "objectClass: simpleSecurityObject",
+    `cn: ${account}`,
+    "userPassword: portal",
+  );
 for (const i of range(PEOPLE))
   entry(
     person(i),

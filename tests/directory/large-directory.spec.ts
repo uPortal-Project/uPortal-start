@@ -15,6 +15,7 @@
 import { test, expect, APIRequestContext } from "@playwright/test";
 import { config } from "../general-config";
 import { GroupsAdministrationPage } from "../ux/admin/pages/groups-administration.page";
+import { DirectoryPage } from "../ux/portlets/directory.page";
 import { LAYOUT_JSON } from "../ux/utils/layout-api";
 import {
   deletePortlet,
@@ -169,6 +170,17 @@ test("a search among 50,000 people finds one, some or as many as the portal show
   );
   // Everybody. PersonLookup.maxResults is 25
   expect(await searchPeople(request, { givenName: "Pat" })).toHaveLength(25);
+});
+
+test("the Directory portlet says if more people match", async ({ page }) => {
+  await loginViaUrl(page, config.users.admin);
+  const directory = await DirectoryPage.open(page);
+  await directory.search("Person4999*");
+  await expect(directory.people).toHaveCount(11);
+  await expect(directory.more).toHaveCount(0);
+  await directory.search("Pat");
+  await expect(directory.people).toHaveCount(25);
+  await expect(directory.more).toBeVisible();
 });
 
 test("an administrator finds the group of 40,000 and opens its page, without the list of members", async ({

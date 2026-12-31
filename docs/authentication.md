@@ -209,7 +209,8 @@ group page says "No Members" unless `ldap.smartLdap.displayPersonMembers` is `tr
 
 `tests/directory/person-attributes.spec.ts` checks what the portal knows about people from an LDAP
 directory: their attributes at sign-in, a lookup of somebody else and a search. One source reads people
-with a `uid`, and one reads accounts as Active Directory has them. The core set runs it with
+with a `uid`, and one reads accounts as Active Directory has them. Both are written
+as for uPortal 5.17, which still works in 6.0. The core set runs it with
 `openldap/start.sh`, and the nightly job with `control.mjs`, which stops slapd for the last test. To run it
 yourself, with `control.mjs` running as above:
 

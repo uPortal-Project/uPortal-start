@@ -36,10 +36,11 @@ dependencies {
     if (!jakarta) {
         // uPortal 5's Pluto names the CC/PP API, which has no Jakarta release.  uPortal 6 dropped it
         shared "javax.ccpp:ccpp:${ccppVersion}"
+        // uPortal 6 has its own interface for the attributes of people
+        shared "org.apereo.service.persondir:person-directory-api:${personDirectoryVersion}"
     }
     // Without their dependencies: the three jars depend only on each other, and uPortal's on JSpecify
     sharedPlutoJars.each { shared(it) { transitive = false } }
-    shared "org.apereo.service.persondir:person-directory-api:${personDirectoryVersion}"
     // uPortal's own build, which names jakarta.servlet, or Apache's for a uPortal on javax.servlet
     shared portalPortletApi
     /*

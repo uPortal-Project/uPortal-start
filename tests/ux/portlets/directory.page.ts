@@ -27,6 +27,13 @@ export class DirectoryPage {
     return this.content.getByText("Max Search Results: 25");
   }
 
+  /** Says that not everybody who matches is shown. */
+  get more(): Locator {
+    return this.content
+      .getByRole("status")
+      .filter({ hasText: "More people match than are shown" });
+  }
+
   /** The names of the people found. */
   get people(): Locator {
     return this.content

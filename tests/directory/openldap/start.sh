@@ -41,6 +41,7 @@ maxsize 1073741824
 index objectClass,uid,member eq
 # As docs/UPGRADING-6.0.md of uPortal says. The rootdn has no limits.
 limits dn.exact="cn=reader,dc=example,dc=edu" size=unlimited size.prtotal=unlimited
+limits dn.exact="cn=limited,dc=example,dc=edu" size=1000 size.prtotal=1000
 overlay memberof
 memberof-group-oc groupOfNames
 memberof-member-ad member

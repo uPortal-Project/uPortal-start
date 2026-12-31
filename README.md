@@ -361,6 +361,14 @@ or against your institution's CAS server, with `casServerUrl=https://cas.example
 `gradle.properties` as well.  See [docs/authentication.md](docs/authentication.md) for what each
 mode configures, how to register the portal with your CAS, and the tests for both modes.
 
+### How To Give Users Their Attributes From LDAP or a Database
+
+Add a source in `overlays/uPortal/src/main/resources/properties/contextOverrides/`, as uPortal's pages about
+[LDAP](https://github.com/uPortal-Project/uPortal/blob/master/docs/implement/user-attributes/ldap.md) and
+[databases](https://github.com/uPortal-Project/uPortal/blob/master/docs/implement/user-attributes/jdbc.md)
+show. If you have one from uPortal 5.17, see [Move your user attribute sources to
+6.0](https://github.com/uPortal-Project/uPortal/blob/master/docs/MOVE-ATTRIBUTE-SOURCES.md).
+
 ### How To Create a Custom Skin
 
 uPortal-start provides a Gradle task that can get you started on the right foot when you're ready to
