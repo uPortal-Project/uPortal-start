@@ -11,6 +11,10 @@ const desktop = { viewport: { width: 1280, height: 720 } };
 const config: PlaywrightTestConfig = {
   ...base,
   testDir: "ux",
+  // The stored HTML that a spec compares doesn't depend on the browser, so all
+  // projects use the snapshot of the default configuration
+  snapshotPathTemplate:
+    "{snapshotDir}/{testFileDir}/{testFileName}-snapshots/{arg}-{platform}{ext}",
   projects: [
     {
       name: "firefox",
