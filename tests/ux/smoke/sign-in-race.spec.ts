@@ -208,6 +208,10 @@ test.describe("A request with the session id from before a sign-in", () => {
       `You are signed in as ${config.users.student.displayName}`,
     );
     const session = await sessionCookie(context);
+    // A request that this page sends later would have the old id too. A portlet's
+    // own servlet, such as NotificationPortlet's, answers that with a new session
+    // cookie, in place of the one from the sign-in
+    await page.goto("about:blank");
 
     const tab = await context.newPage();
     await context.addCookies([{ ...session, value: oldId }]);
