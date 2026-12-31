@@ -1,5 +1,5 @@
 // Runs slapd for the nightly tests: smartldap-groups.spec.ts, smartldap-admin.spec.ts,
-// smartldap-restart.spec.ts and secure-ldap.spec.ts:
+// smartldap-restart.spec.ts, person-attributes.spec.ts and secure-ldap.spec.ts:
 //
 //   node tests/directory/openldap/control.mjs <work directory> [ldap port] [control port] [password] [proxy port]
 //

@@ -20,7 +20,11 @@ ldapPassword="${LDAP_PASSWORD:-portal}"
 # person and 7200 for the layout.
 refresh="${LDAP_REFRESH:-30}"
 
-cp "$here/directoryContext.xml" "$webapp/properties/contextOverrides/"
+# LDAP_ATTRIBUTES=1 takes the sources of person-attributes.spec.ts in place of the usual one
+rm -f "$webapp"/properties/contextOverrides/{directory,personAttributes}Context.xml
+context=directoryContext.xml
+[ -z "${LDAP_ATTRIBUTES:-}" ] || context=personAttributesContext.xml
+cp "$here/$context" "$webapp/properties/contextOverrides/"
 
 # For secure-ldap.spec.ts. LDAP_TRUST is a PKCS12 file with the CAs that Tomcat's Java trusts, in place
 # of its own. LDAP_STARTTLS=1 encrypts an ldap:// address with StartTLS.

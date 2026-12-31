@@ -198,13 +198,29 @@ tests yourself:
           tests/directory/smartldap-groups.spec.ts
 ```
 
-With `memberOf` in place of `members`, the same tests check the other way. On Ubuntu, AppArmor lets slapd
+They need `members`. With `memberOf`, a person's groups come with their attributes, so the tabs are gone while
+the directory is away. On Ubuntu, AppArmor lets slapd
 use only the system's directories. If it can't start, run
 `sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.slapd` first, as the job does.
 
 With the same setup, `tests/directory/smartldap-admin.spec.ts` uses a SmartLDAP group in the admin pages. An
 administrator finds it by its `cn` or DN, can't change it, and gives it a portlet and a permission. The
 group page says "No Members" unless `ldap.smartLdap.displayPersonMembers` is `true`.
+
+`tests/directory/person-attributes.spec.ts` checks what the portal knows about people from an LDAP
+directory: their attributes at sign-in, a lookup of somebody else and a search. One source reads people
+with a `uid`, and one reads accounts as Active Directory has them. The core set runs it with
+`openldap/start.sh`, and the nightly job with `control.mjs`, which stops slapd for the last test. To run it
+yourself, with `control.mjs` running as above:
+
+```console
+    $ LDAP_URL=ldap://localhost:1391 LDAP_USER="cn=portal,dc=example,dc=edu" LDAP_REFRESH=5 \
+          LDAP_ATTRIBUTES=1 tests/directory/configure.sh .gradle/tomcat members
+    $ ./gradlew tomcatStop tomcatStart
+    $ LDAP_ATTRIBUTES=1 SLAPD_CONTROL_URL=http://localhost:1392/ \
+          npx playwright test --config=tests/uportal-pw.config.ts \
+          tests/directory/person-attributes.spec.ts
+```
 
 A portal that starts while the directory is away doesn't know the SmartLDAP groups yet.
 `tests/directory/smartldap-restart.spec.ts` checks that an administrator can save a portlet then, and that
@@ -219,7 +235,7 @@ when it loads so many people at once. To run it yourself:
     $ node tests/directory/openldap/large-ldif.mjs > /tmp/large.ldif
     $ LDAP_LDIF=/tmp/large.ldif tests/directory/openldap/start.sh /tmp/slapd-large 1490
     $ LDAP_URL=ldap://localhost:1490 LDAP_USER="cn=reader,dc=example,dc=edu" LDAP_REFRESH=900 \
-          tests/directory/configure.sh .gradle/tomcat members
+          LDAP_ATTRIBUTES=1 tests/directory/configure.sh .gradle/tomcat members
     $ ./gradlew tomcatStop tomcatStart
     $ LARGE_DIRECTORY=1 npx playwright test --config=tests/uportal-pw.config.ts \
           tests/directory/large-directory.spec.ts
@@ -244,7 +260,7 @@ has read it for 15 minutes.
 
 The same job checks encrypted connections with `tests/directory/secure-ldap.spec.ts`, once with an
 `ldaps://` address and once with StartTLS. slapd refuses each password on a connection that isn't encrypted.
-With a certificate that the portal trusts, a person signs in. If the certificate is from an unknown CA, for
+With a certificate that the portal trusts, a person signs in and has their attributes. If the certificate is from an unknown CA, for
 another host or expired, the portal refuses the connection and `portal.log` has the reason. To run it
 yourself, with `control.mjs` running as above:
 

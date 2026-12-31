@@ -348,12 +348,13 @@ jobs:
 
   # SmartLDAP groups from a real OpenLDAP (slapd with the memberof overlay), with the portal's own
   # LDAP sign-in (tests/directory/smartldap-groups.spec.ts), run once for each way SmartLDAP reads a
-  # person's groups (personGroupsFrom memberOf and members). No CAS, so this stays in the core set.
+  # person's groups (personGroupsFrom memberOf and members). Then person-attributes.spec.ts, with two
+  # LDAP sources of attributes. No CAS, so this stays in the core set.
   smartldap:
     name: "SmartLDAP groups: hsqldb"
     needs: uportal
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       SMARTLDAP_DIRECTORY: "1"
       # slapd's rootdn is under the suffix (configure.sh binds this)
@@ -414,9 +415,9 @@ jobs:
       # Cached by Playwright version; each install has a time limit and one more try
       - name: Install Playwright browsers
         uses: ./.github/actions/playwright-browsers # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
-      # Once for each way SmartLDAP reads a person's groups. configure.sh runs while Tomcat is down,
-      # so the mode it writes takes effect at the next start.
-      - name: Run the SmartLDAP group specs in both modes
+      # Once for each way SmartLDAP reads a person's groups, and then the attributes. configure.sh runs
+      # while Tomcat is down, so what it writes takes effect at the next start.
+      - name: Run the SmartLDAP group specs in both modes, and the attribute specs
         run: |
           set -euo pipefail
           wait_for_portal() {
@@ -444,6 +445,14 @@ jobs:
             ./gradlew -i tomcatStop
             echo "::endgroup::"
           done
+          export LDAP_ATTRIBUTES=1
+          tests/directory/configure.sh .gradle/tomcat members
+          offset=$(wc -c < .gradle/tomcat/logs/portal/portal.log)
+          ./gradlew -i tomcatStart
+          (wait_for_portal "$offset")
+          PLAYWRIGHT_HTML_OUTPUT_DIR="$PWD/playwright-report/attributes" npx playwright test \
+            --config=tests/uportal-pw.config.ts --workers=1 --output="$PWD/test-results/attributes" \
+            tests/directory/person-attributes.spec.ts
       - name: Logs of OpenLDAP
         if: always()
         run: cat "$RUNNER_TEMP/slapd/slapd.err" || true
@@ -467,6 +476,7 @@ jobs:
   #   smartldap-groups.spec.ts   its basic tests, and those that change the directory meanwhile
   #   smartldap-admin.spec.ts    the groups in the admin pages
   #   smartldap-restart.spec.ts  a portal that starts while slapd is down
+  #   person-attributes.spec.ts  attributes and searches, and a sign-in while slapd is down
   #   secure-ldap.spec.ts        ldaps and StartTLS
   #   large-directory.spec.ts    50,000 people, in another slapd
   smartldap-dynamic:
@@ -474,7 +484,7 @@ jobs:
     needs: uportal
     if: ${{ needs.uportal.outputs.set == 'nightly' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     env:
       SMARTLDAP_DIRECTORY: "1"
       SLAPD_CONTROL_URL: http://localhost:1392/
@@ -573,6 +583,19 @@ jobs:
           PLAYWRIGHT_HTML_OUTPUT_DIR="$PWD/playwright-report/restart" SMARTLDAP_RESTART=after \
             npx playwright test --config=tests/uportal-pw.config.ts --workers=1 \
             --output="$PWD/test-results/restart" tests/directory/smartldap-restart.spec.ts
+      - name: Run the specs of the people's attributes
+        run: |
+          set -euo pipefail
+          ./gradlew -i tomcatStop
+          curl -sf -X POST "${SLAPD_CONTROL_URL}start"
+          export LDAP_ATTRIBUTES=1
+          tests/directory/configure.sh .gradle/tomcat members
+          offset=$(wc -c < .gradle/tomcat/logs/portal/portal.log)
+          ./gradlew -i tomcatStart
+          .github/scripts/wait-for-portlets.sh .gradle/tomcat "$offset"
+          PLAYWRIGHT_HTML_OUTPUT_DIR="$PWD/playwright-report/attributes" npx playwright test \
+            --config=tests/uportal-pw.config.ts --workers=1 --output="$PWD/test-results/attributes" \
+            tests/directory/person-attributes.spec.ts
       # slapd makes the certificates before Tomcat starts, because Java reads trust.p12 only once
       - name: Run the specs with ldaps and with StartTLS
         env:
@@ -606,7 +629,7 @@ jobs:
           ./gradlew -i tomcatStop
           node tests/directory/openldap/large-ldif.mjs > "$RUNNER_TEMP/large.ldif"
           LDAP_LDIF="$RUNNER_TEMP/large.ldif" tests/directory/openldap/start.sh "$RUNNER_TEMP/slapd-large" 1490
-          LDAP_REFRESH=900 tests/directory/configure.sh .gradle/tomcat members
+          LDAP_REFRESH=900 LDAP_ATTRIBUTES=1 tests/directory/configure.sh .gradle/tomcat members
           offset=$(wc -c < .gradle/tomcat/logs/portal/portal.log 2>/dev/null || echo 0)
           ./gradlew -i tomcatStart
           .github/scripts/wait-for-portlets.sh .gradle/tomcat "$offset"

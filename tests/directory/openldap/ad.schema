@@ -1,0 +1,16 @@
+# What an Active Directory account has and OpenLDAP doesn't, for person-attributes.spec.ts. The names and
+# numbers are Microsoft's. OpenLDAP's own msuser.schema has them without a way to compare the values,
+# so a search for a sAMAccountName finds nobody there.
+attributetype ( 1.2.840.113556.1.4.221 NAME 'sAMAccountName'
+	EQUALITY caseIgnoreMatch SUBSTR caseIgnoreSubstringsMatch
+	SYNTAX 1.3.6.1.4.1.1466.115.121.1.15 SINGLE-VALUE )
+attributetype ( 1.2.840.113556.1.4.656 NAME 'userPrincipalName'
+	EQUALITY caseIgnoreMatch SUBSTR caseIgnoreSubstringsMatch
+	SYNTAX 1.3.6.1.4.1.1466.115.121.1.15 SINGLE-VALUE )
+attributetype ( 1.2.840.113556.1.2.141 NAME 'department'
+	EQUALITY caseIgnoreMatch SUBSTR caseIgnoreSubstringsMatch
+	SYNTAX 1.3.6.1.4.1.1466.115.121.1.15 SINGLE-VALUE )
+objectclass ( 1.2.840.113556.1.5.9 NAME 'user' SUP organizationalPerson STRUCTURAL
+	MAY ( sAMAccountName $ userPrincipalName $ givenName $ displayName $ mail $ department ) )
+objectclass ( 1.2.840.113556.1.5.15 NAME 'contact' SUP organizationalPerson STRUCTURAL
+	MAY ( sAMAccountName $ givenName $ displayName $ mail ) )

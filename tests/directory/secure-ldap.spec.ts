@@ -19,11 +19,12 @@ import { importXml } from "../ux/utils/local-account-utils";
 import { loginViaApi } from "../ux/utils/ux-general-utils";
 import { readFixtures } from "./openldap/fixtures.mjs";
 import { logSince, logSize } from "./openldap/portal-log.mjs";
+import { attributes } from "./people";
 
 /*
  * An encrypted connection to an LDAP directory, with ldaps:// or StartTLS. slapd refuses each
  * password on a connection that isn't encrypted. With a certificate that the portal trusts, a person
- * signs in and has the tab of their SmartLDAP group. With a wrong one the portal sends nothing, and
+ * signs in and has their attributes and the tab of their SmartLDAP group. With a wrong one the portal sends nothing, and
  * its log says what is wrong with it.
  *
  * Needs SECURE_LDAP=1, openldap/control.mjs (SLAPD_CONTROL_URL) and a portal that configure.sh set up
@@ -75,7 +76,7 @@ async function userAfterSignIn(request: APIRequestContext): Promise<string> {
   return user;
 }
 
-test("a person signs in and has the tab of their group with a trusted certificate", async ({
+test("a person signs in and has their attributes and tab with a trusted certificate", async ({
   playwright,
 }) => {
   // The portal asks a directory that it couldn't reach again after 10 seconds
@@ -83,6 +84,10 @@ test("a person signs in and has the tab of their group with a trusted certificat
     const request = await playwright.request.newContext();
     try {
       expect(await userAfterSignIn(request)).toBe(PERSON);
+      expect(await attributes(request)).toMatchObject({
+        name: "Fran Faculty",
+        employeeType: ["faculty"],
+      });
       const tabs = await layoutTabs(request);
       expect(tabs.map((tab) => tab.name)).toContain("SmartChem");
     } finally {

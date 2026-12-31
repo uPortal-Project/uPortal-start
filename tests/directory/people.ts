@@ -8,7 +8,7 @@ import { layoutTabs } from "../ux/utils/layout-api";
 import { importXml } from "../ux/utils/local-account-utils";
 import { loginViaApi } from "../ux/utils/ux-general-utils";
 
-/* The people of the test directory and of its CAS server, for the specs. */
+/* The people of the test directories and of the CAS server, for the specs. */
 
 // Provided by Node at run time; declared here so tsc does not need @types/node.
 declare const process: { env: Record<string, string | undefined> };
@@ -42,6 +42,23 @@ export async function attributes(request: APIRequestContext): Promise<Claims> {
   return Object.fromEntries(
     Object.entries(all).filter(([claim]) => CLAIMS.includes(claim)),
   );
+}
+
+/** The user names of the people with one of these values. A * stands for any text. */
+export async function searchPeople(
+  request: APIRequestContext,
+  query: Record<string, string>,
+): Promise<string[]> {
+  const parameters = new URLSearchParams(query);
+  for (const attribute of Object.keys(query)) {
+    parameters.append("searchTerms[]", attribute);
+  }
+  const response = await request.get<{ people: { name: string }[] }>(
+    `${config.url}api/people.json?${parameters.toString()}`,
+  );
+  expect(response.status()).toBe(200);
+  const { people } = await response.json();
+  return people.map(({ name }) => name);
 }
 
 /** At CAS, not with the portal's own login, which would leave CAS out. */

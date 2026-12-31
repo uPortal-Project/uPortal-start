@@ -32,7 +32,8 @@ entry(
   "o: Example",
   "dc: example",
 );
-for (const ou of ["people", "groups"])
+// personAttributesContext.xml reads accounts too, and there are none here
+for (const ou of ["people", "groups", "accounts"])
   entry(`ou=${ou},${BASE}`, "objectClass: organizationalUnit", `ou: ${ou}`);
 // Not the rootdn, which has no limits
 entry(

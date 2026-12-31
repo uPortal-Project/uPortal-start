@@ -28,12 +28,14 @@ import {
   selectEntityBySearch,
 } from "../ux/utils/ux-admin-utils";
 import { loginViaApi, loginViaUrl } from "../ux/utils/ux-general-utils";
+import { searchPeople } from "./people";
 
 /*
- * SmartLDAP with 50,000 people and 2,102 groups. openldap/large-ldif.mjs says who is in which group.
+ * SmartLDAP and the search for people with 50,000 people and 2,102 groups. openldap/large-ldif.mjs says who is in which group.
  * The portal reads the directory with an account that has the limits of docs/UPGRADING-6.0.md.
  *
- * Needs LARGE_DIRECTORY=1 and a portal that configure.sh pointed at that directory.
+ * Needs LARGE_DIRECTORY=1 and a portal that configure.sh pointed at that directory, with
+ * LDAP_ATTRIBUTES=1.
  * docs/authentication.md has the commands.
  */
 declare const process: { env: Record<string, string | undefined> };
@@ -151,6 +153,22 @@ test.describe("portlets for groups", () => {
     // About 3 s was seen with 30 at a time
     expect(Math.max(...times), "the longest sign-in").toBeLessThan(15_000);
   });
+});
+
+test("a search among 50,000 people finds one, some or as many as the portal shows", async ({
+  request,
+}) => {
+  await loginViaApi(request, config.users.admin);
+  expect(
+    await searchPeople(request, { mail: "person123@example.edu" }),
+  ).toEqual(["person123"]);
+  const some = await searchPeople(request, { sn: "Person4999*" });
+  expect(some).toHaveLength(11);
+  expect(some).toEqual(
+    expect.arrayContaining(["person4999", "person49990", "person49999"]),
+  );
+  // Everybody. PersonLookup.maxResults is 25
+  expect(await searchPeople(request, { givenName: "Pat" })).toHaveLength(25);
 });
 
 test("an administrator finds the group of 40,000 and opens its page, without the list of members", async ({

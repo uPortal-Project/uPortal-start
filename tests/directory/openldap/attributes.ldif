@@ -1,0 +1,68 @@
+# The people of person-attributes.spec.ts, loaded with base.ldif.
+#
+# Several values, letters outside ASCII, and employeeNumber, which only the portal's account may read
+dn: uid=ldaprosa,ou=people,dc=example,dc=edu
+objectClass: inetOrgPerson
+uid: ldaprosa
+cn: Rosa Nunez
+givenName: Rosa
+sn:: TsO6w7Fleg==
+displayName:: Um9zYSBOw7rDsWV6IOWtpueUnw==
+mail: rosa@example.edu
+employeeType: staff
+employeeType: member
+telephoneNumber: +1 555 0101
+telephoneNumber: +1 555 0102
+employeeNumber: B-42
+description: Not in the mapping of the portal
+userPassword: ldaprosa
+
+# sn: O'Neil (Lab) \ North
+dn: uid=ldapneil,ou=people,dc=example,dc=edu
+objectClass: inetOrgPerson
+uid: ldapneil
+cn: Nia O'Neil
+givenName: Nia
+sn: O'Neil (Lab) \ North
+displayName: Nia O'Neil (Lab)
+mail: nia@example.edu
+employeeType: staff
+userPassword: ldapneil
+
+# The spec imports a local account of the same name
+dn: uid=ldapboth,ou=people,dc=example,dc=edu
+objectClass: inetOrgPerson
+uid: ldapboth
+cn: Bea Both
+givenName: Beatrice
+sn: Both
+displayName: Beatrice Both
+mail: bea@example.edu
+employeeType: staff
+telephoneNumber: +1 555 0103
+userPassword: ldapboth
+
+# As Active Directory has its accounts: named by cn, with sAMAccountName as the user name
+dn: ou=accounts,dc=example,dc=edu
+objectClass: organizationalUnit
+ou: accounts
+
+dn: cn=Ada Lovell,ou=accounts,dc=example,dc=edu
+objectClass: user
+cn: Ada Lovell
+sAMAccountName: ALovell
+userPrincipalName: ada.lovell@ad.example.edu
+givenName: Ada
+sn: Lovell
+displayName: Lovell, Ada
+mail: ada.lovell@example.edu
+department: Mathematics
+
+# No user, so the source's queryTemplate leaves it out
+dn: cn=Ada Contact,ou=accounts,dc=example,dc=edu
+objectClass: contact
+cn: Ada Contact
+sAMAccountName: AContact
+givenName: Ada
+sn: Contact
+displayName: Contact, Ada

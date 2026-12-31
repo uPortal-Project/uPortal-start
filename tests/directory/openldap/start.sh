@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Starts a real OpenLDAP (slapd) for smartldap-groups.spec.ts, with the memberof overlay so that a
-# person's memberOf is computed by the server, not written into the LDIF.
+# Starts a real OpenLDAP (slapd) for smartldap-groups.spec.ts and person-attributes.spec.ts, with the
+# memberof overlay so that a person's memberOf is computed by the server, not written into the LDIF.
 #   start.sh <work directory> [port] [password]
-# Needs slapd and ldap-utils (apt-get install slapd ldap-utils). Loads base.ldif offline, then
-# groups.ldif online so the overlay fills memberOf. Prints the slapd PID. Fails loudly if it can't
+# Needs slapd and ldap-utils (apt-get install slapd ldap-utils). Loads base.ldif and attributes.ldif
+# offline, then groups.ldif online so the overlay fills memberOf. Prints the slapd PID. Fails loudly if it can't
 # start. Stop it with: kill "$(cat <work directory>/slapd.pid)".
 # With LDAP_LDIF it loads that file offline instead, such as the one from large-ldif.mjs. The overlay
 # then fills no memberOf, so the portal needs personGroupsFrom=members.
@@ -25,6 +25,7 @@ include $schemadir/core.schema
 include $schemadir/cosine.schema
 include $schemadir/inetorgperson.schema
 include $schemadir/nis.schema
+include $here/ad.schema
 pidfile $work/slapd.pid
 argsfile $work/slapd.args
 include $work/tls.conf
@@ -43,10 +44,14 @@ limits dn.exact="cn=reader,dc=example,dc=edu" size=unlimited size.prtotal=unlimi
 overlay memberof
 memberof-group-oc groupOfNames
 memberof-member-ad member
+# The rootdn may read it all the same, so this value shows that the portal signed in to slapd
+access to attrs=employeeNumber by * none
 access to * by * read
 CONF
 
-slapadd -q -f "$work/slapd.conf" -l "${LDAP_LDIF:-$here/base.ldif}" >/dev/null 2>"$work/slapadd.err" || {
+ldif="${LDAP_LDIF:-$work/people.ldif}"
+[ -n "${LDAP_LDIF:-}" ] || { cat "$here/base.ldif"; echo; cat "$here/attributes.ldif"; } > "$ldif"
+slapadd -q -f "$work/slapd.conf" -l "$ldif" >/dev/null 2>"$work/slapadd.err" || {
     echo "slapadd failed:" >&2; cat "$work/slapadd.err" >&2; exit 1; }
 
 /usr/sbin/slapd -f "$work/slapd.conf" -h "ldap://127.0.0.1:$port/" 2>"$work/slapd.err" || {
