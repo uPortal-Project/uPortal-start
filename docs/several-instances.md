@@ -71,10 +71,11 @@ time.
   new one, and an instance that starts later can bring it in beside the old ones. After a change of
   the secret, run `kubectl rollout restart deployment/uportal`.
 * **ECS:** a service replaces its tasks step by step by default. Suspend its auto scaling, set the desired
-  count to 0, and wait until no task runs. Then set the new task definition and the count.
+  count to 0, and wait until no task runs. Then set the new task definition and the count in one update
+  of the service, and resume the auto scaling.
 * **Compose:** remove the old containers with
   `docker compose -f docs/scaling/compose.yaml rm --stop --force uportal` before you start the new
-  image. The option `--no-recreate` below keeps old containers, so on its own it isn't enough for an update.
+  image. The option `--no-recreate` below keeps old containers, so don't use it alone for an update.
 
 ## Writable paths
 
