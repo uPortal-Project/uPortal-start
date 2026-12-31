@@ -50,6 +50,25 @@ GitHUb Pages.
 As far as possible, **the examples in this `README` are presented in the order in which you will
 want to perform them** when you set up a local uPortal dev environment.
 
+## Upgrading from uPortal 5
+
+uPortal 6 runs on Java 21 and Tomcat 11, and it needs a new database.  Follow
+[Upgrading to uPortal 6.0][].  Check these three points first.  The first one fails without an error.
+
+  - **You fill Tomcat's `shared/lib` yourself**, such as in your own container image.  Add
+    `javax.annotation:javax.annotation-api` 1.3.2.  Tomcat 11 has only `jakarta.annotation`, and without
+    this jar Spring ignores `@Resource` and `@PostConstruct` in portlets.  `./gradlew tomcatConfig` adds
+    the jar and stops if it is missing, but nothing checks an image of your own.  The guide lists the
+    other jars under [Which Tomcat for which uPortal][].
+  - **You build uPortal yourself.**  The major version in `uPortalVersion` decides between Tomcat 9 with
+    `javax` and Tomcat 11 with `jakarta`.  A build of uPortal 5 gets Tomcat 9 whatever follows the 5,
+    such as 5.17.10-SNAPSHOT or 5.17.10-name, and you don't have to set anything for it.
+  - **You have your own portlets.**  `./gradlew deployPortletApp -Dwarpath=/path/to/MyPortlet.war`
+    converts the WAR to `jakarta.servlet`, and so does the build for a portlet in `overlays/`.  But
+    Servlet 6 removed `encodeUrl`, `encodeRedirectUrl`, `setStatus(int, String)`, `getRealPath` on the
+    request and `isRequestedSessionIdFromUrl`.  A portlet that calls one fails with a
+    `NoSuchMethodError` at run time.  The guide has the replacements.
+
 ## Using uPortal-start
 
 uPortal-start provides a build system and several CLI tools through Gradle, and it even comes with a
@@ -496,6 +515,8 @@ SOFFIT=required npx playwright test --config=tests/uportal-pw.config.ts tests/so
 [Eclipse Temurin 21]: https://adoptium.net/temurin/releases/?version=21
 [Azul Zulu 21]: https://www.azul.com/downloads/?version=java-21-lts&package=jdk
 [Git Client]: https://git-scm.com/downloads
+[Upgrading to uPortal 6.0]: https://github.com/uPortal-Project/uPortal/blob/master/docs/UPGRADING-6.0.md
+[Which Tomcat for which uPortal]: https://github.com/uPortal-Project/uPortal/blob/master/docs/UPGRADING-6.0.md#which-tomcat-for-which-uportal
 [Apache Tomcat Servlet Container]: https://tomcat.apache.org/
 [Maven Central]: https://search.maven.org/
 [HSQLDB]: http://hsqldb.org/
