@@ -36,8 +36,6 @@ resource-server | tomcat-embed-*.jar | embedded Tomcat 9 in WEB-INF/lib-provided
 
 # uPortal's own WAR is jakarta and isn't transformed.  The build only warns about what still has a
 # javax name in it (javaxNames), and these are the libraries that do, in classes uPortal doesn't use.
-uPortal | *cernunnos-*.jar | its web tasks and phrases (org.danann.cernunnos.runtime.web), which the import and export scripts don't use
-uPortal | jdom-*.jar | JDOMException looks for a ServletException by name, and goes on without it
 uPortal | ldaptive-*.jar | its search servlets (org.ldaptive.servlets), which web.xml doesn't have
 uPortal | log4j-api-*.jar | Constants looks for the Servlet API by name, javax and jakarta
 uPortal | micrometer-core-*.jar | its HTTP and Jetty binders, which uPortal doesn't register

@@ -159,8 +159,8 @@ plan job of `migration-equivalence.yml` runs it.
 ## Oracle: no 5.17 export
 
 On Oracle there is no 5.17 export of the layout profiles to compare with (MOD-I200). Oracle returns
-its `NUMBER` columns as `BigDecimal`, and only 6.0's `export-profile.crn` converts them to the `long`
-or `int` that the Java methods take. When the source is Oracle, `equivalence.sh` skips 5.17's
+its `NUMBER` columns as `BigDecimal`, and only 6.0 converts them to the `long` or `int`
+that the Java methods take. When the source is Oracle, `equivalence.sh` skips 5.17's
 export. The export of the build under test, masked like the reference, is then compared with the
 reference. It must differ by exactly `vendors/oracle.diff` and `copy-6.0.diff`.
 
