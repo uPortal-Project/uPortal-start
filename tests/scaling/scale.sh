@@ -13,11 +13,15 @@
 # (load.mjs) browse while the test
 #
 #   1. goes from 1 instance to 3,
-#   2. goes from 3 instances to 1,
-#   3. replaces that instance with a new one, as an update does.
+#   2. goes from 3 instances to 1.
 #
-# It passes when no request failed, every user stayed signed in, and the instances formed one
-# cluster. Sessions are in Valkey. It also counts the connections to PostgreSQL every two seconds
+# Then the users leave, and it
+#
+#   3. updates 2 instances: all of them stop, and then the new ones start.
+#
+# It passes when no request of the users failed, every user stayed signed in, the instances formed one
+# cluster, no new instance ran beside an old one, and the portal answers after the update. Sessions
+# are in Valkey. It also counts the connections to PostgreSQL every two seconds
 # (connections.txt).
 #
 # Options:
@@ -191,14 +195,34 @@ scale() {  # scale <number>:  and wait until the instances are ready, or gone
     log "$1 instance(s) after $((SECONDS - start)) s"
 }
 
-update() {  # replaces every instance
-    local start=$SECONDS before
-    before=$(kubectl get pods -l app=uportal -o name)
-    log "a new version"
+instances() {  # instances <column>...:  one line for each instance
+    kubectl get pods -l app=uportal --no-headers -o "custom-columns=$1"
+}
+
+update() {  # replaces every instance:  all stop, and then the new ones start
+    local start=$SECONDS before now old new stopped=
+    before=$(instances NAME:.metadata.name)
+    log "an update"
     kubectl rollout restart deployment/uportal > /dev/null
-    kubectl rollout status deployment/uportal --timeout=400s > /dev/null || fail "the new instance isn't ready"
-    kubectl wait --for=delete "$before" --timeout=100s > /dev/null || fail "$before doesn't end"
-    log "replaced after $((SECONDS - start)) s"
+    # Until all old ones are gone and a new one is there
+    while :; do
+        [ $((SECONDS - start)) -lt 200 ] || fail "the old instances don't stop, or no new one starts"
+        now=$(instances NAME:.metadata.name,PHASE:.status.phase)
+        # A stopped instance can stay in the list for a moment, as Succeeded or Failed
+        old=$(grep -F "$before" <<< "$now" | grep -c ' Running$' || true)
+        new=$(grep -vF "$before" <<< "$now" | grep -c . || true)
+        [ "$old" -eq 0 ] || [ "$new" -eq 0 ] || fail "$new new instance(s) beside $old old one(s)"
+        if [ "$old" -eq 0 ] && [ -z "$stopped" ]; then
+            stopped=yes
+            log "all old instances stopped after $((SECONDS - start)) s"
+        fi
+        [ "$new" -eq 0 ] || break
+        sleep 0.5
+    done
+    kubectl rollout status deployment/uportal --timeout=400s > /dev/null || fail "the new instances aren't ready"
+    wait_for 60 "The way through Traefik" curl -fs "$URL/health-check/ready"
+    curl -fsL -o /dev/null "$URL/" || fail "the portal doesn't answer after the update"
+    log "the portal answers again after $((SECONDS - start)) s"
 }
 
 count_connections() {
@@ -252,9 +276,6 @@ scale 1
 check_cluster 1
 log "$(most_connections) database connections at most with 3 instances"
 sleep 20
-update
-check_cluster 1
-sleep 20
 kill -TERM "$LOAD"
 status=0
 wait "$LOAD" || status=$?
@@ -262,4 +283,8 @@ LOAD=
 log "$(tail -n 1 "$OUT/load.log")"
 node tests/scaling/report.mjs "$OUT" | tee -a "$OUT/results.txt"
 [ "$status" -eq 0 ] || fail "requests failed, see $OUT/failures.txt:  $(head -n 3 "$OUT/failures.txt" | tr '\n' ';')"
-log "OK: no request failed"
+scale 2
+check_cluster 2
+update
+check_cluster 2
+log "OK: no request failed, and the update stopped all instances first"

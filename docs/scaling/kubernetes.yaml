@@ -19,10 +19,9 @@ spec:
   selector:
     matchLabels: {app: uportal}
   strategy:
-    rollingUpdate:
-      # A new version starts before an old instance goes
-      maxUnavailable: 0
-      maxSurge: 1
+    # All instances stop before the first new one starts.  Instances with different builds don't run
+    # side by side
+    type: Recreate
   template:
     metadata:
       labels: {app: uportal}
@@ -153,7 +152,7 @@ spec:
   selector:
     matchLabels: {app: uportal}
 ---
-# Needs the metrics server.  The database has to allow the connections of maxReplicas + 1 instances
+# Needs the metrics server.  The database has to allow the connections of maxReplicas instances
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:

@@ -60,6 +60,17 @@ org.apereo.portal.session.redis.port=6379
 The examples do the first two steps in a hook. Without them, the load balancer sends requests to a port
 that is closed: in the test below 42 of 3,616 requests failed.
 
+## Updating
+
+Stop all instances before you start one with the new build. Instances with different builds must not run
+together. Users have no portal from the stop until the first new instance is ready, so choose a quiet
+time.
+
+* **Kubernetes:** `strategy: Recreate` in the file does this whenever the description of the
+  instances changes, such as the image or the memory.
+* **ECS and Compose:** stop all instances yourself, and wait until they are gone. Then start the new
+  ones.
+
 ## Writable paths
 
 The image runs as user 1000, and also with a read-only root file system if these paths are writable:
@@ -154,8 +165,7 @@ It needs Docker Compose 2.30 for the hook before the stop, and Traefik 3.6 with 
 Each instance has its own pools. Before you raise the number of instances, make sure that the database
 allows their connections:
 
-> `max_connections` ≥ (most instances + the extra one of an update) × (connections of one instance at its
-> peak) × 1.5
+> `max_connections` ≥ (most instances) × (connections of one instance at its peak) × 1.5
 
 **These numbers are from before a change that lowers them.** A page of uPortal 6.0 now gives its
 connection back between reads, and the measurements here weren't repeated with it.
@@ -174,8 +184,8 @@ connection back between reads, and the measurements here weren't repeated with i
   instances, such as `tomcat.jdbc.pool.PortalDb.maxActive=60` in
   `global.properties`. Before that change, 60 was enough for the 16 people
   above, and 50 wasn't.
-* With 6 instances at 60 connections and one more for updates, `PortalDb` alone can take 420. A pooler
-  such as PgBouncer helps from there on. It wasn't tested.
+* With 6 instances at 60 connections, `PortalDb` alone can take 360. A pooler such as
+  PgBouncer helps from there on. It wasn't tested.
 * Let the autoscaler stop at the number that the database allows. Beyond that, another instance makes
   the portal slower.
 
@@ -206,8 +216,9 @@ most starts of the portal crashed.
 ### The test
 
 `tests/scaling/scale.sh` runs the file for Kubernetes on a k3s in Docker, with sessions in Valkey. 12
-people sign in, browse and sign out while it goes from 1 instance to 3, back to 1, and then
-replaces that one.
+people sign in, browse and sign out while it goes from 1 instance to 3 and back to 1. No request may
+fail. Then they leave, and the test updates 2 instances: both have to stop before a new one starts, and
+the portal has to answer again.
 
 | Run | Requests | Failed | First sign-in on the new instances |
 | --- | ---: | ---: | --- |
@@ -216,7 +227,8 @@ replaces that one.
 | Without the warm-up | 4,976 | 0 | 8.2 s, 8.7 s |
 | Without the hook before the stop | 3,616 | 42 | 1.0 s, 0.8 s |
 
-The last run in the table was before the test replaced an instance too.
+The table is from before the test did the update this way. In all of its runs but the last, the test also
+replaced one instance while people browsed.
 
 The test sets the number of instances itself. The autoscaler's rules were checked by Kubernetes for
 their form only.
