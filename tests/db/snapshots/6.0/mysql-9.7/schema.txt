@@ -19,6 +19,8 @@ up_aggr_tab_mapping
 up_aggr_tab_mapping_seq
 up_analytics_events
 up_analytics_events_seq
+up_cache_batch
+up_cache_server
 up_concurrent_user_aggr
 up_concurrent_user_aggr_seq
 up_date_dimension
@@ -153,6 +155,8 @@ up_aggr_tab_mapping engine=InnoDB row_format=Dynamic collation=utf8mb4_0900_ai_c
 up_aggr_tab_mapping_seq engine=InnoDB row_format=Dynamic collation=utf8mb4_0900_ai_ci create_options=-
 up_analytics_events engine=InnoDB row_format=Dynamic collation=utf8mb4_0900_ai_ci create_options=-
 up_analytics_events_seq engine=InnoDB row_format=Dynamic collation=utf8mb4_0900_ai_ci create_options=-
+up_cache_batch engine=InnoDB row_format=Dynamic collation=utf8mb4_0900_ai_ci create_options=-
+up_cache_server engine=InnoDB row_format=Dynamic collation=utf8mb4_0900_ai_ci create_options=-
 up_concurrent_user_aggr engine=InnoDB row_format=Dynamic collation=utf8mb4_0900_ai_ci create_options=-
 up_concurrent_user_aggr_seq engine=InnoDB row_format=Dynamic collation=utf8mb4_0900_ai_ci create_options=-
 up_date_dimension engine=InnoDB row_format=Dynamic collation=utf8mb4_0900_ai_ci create_options=-
@@ -304,6 +308,13 @@ up_analytics_events.SESSION_ID VARCHAR(500) not null
 up_analytics_events.TIMESTAMP DATETIME(26) not null
 up_analytics_events.USER_NAME VARCHAR(100) not null
 up_analytics_events_seq.next_val BIGINT(19)
+up_cache_batch.BATCH INT(10) not null
+up_cache_batch.DATA BLOB(65535) not null
+up_cache_batch.PART INT(10) not null
+up_cache_batch.SERVER_ID VARCHAR(36) not null
+up_cache_server.HEARTBEAT INT(10) not null
+up_cache_server.LAST_BATCH INT(10) not null
+up_cache_server.SERVER_ID VARCHAR(36) not null
 up_concurrent_user_aggr.AGGR_GROUP_ID BIGINT(19) not null
 up_concurrent_user_aggr.AGGR_INTERVAL VARCHAR(255) not null
 up_concurrent_user_aggr.CONCURRENT_USERS INT(10) not null
@@ -815,6 +826,8 @@ up_aggr_group_mapping PRIMARY (ID)
 up_aggr_portlet_mapping PRIMARY (ID)
 up_aggr_tab_mapping PRIMARY (ID)
 up_analytics_events PRIMARY (EVENT_ID)
+up_cache_batch PRIMARY (SERVER_ID, BATCH, PART)
+up_cache_server PRIMARY (SERVER_ID)
 up_concurrent_user_aggr PRIMARY (ID)
 up_date_dimension PRIMARY (DATE_ID)
 up_dlm_evaluator PRIMARY (EVALUATOR_ID)
@@ -1023,6 +1036,8 @@ up_analytics_events IDX_UP_ANALYTICS_EVENTS_SESSION_ID (SESSION_ID)
 up_analytics_events IDX_UP_ANALYTICS_EVENTS_TIMESTAMP (TIMESTAMP)
 up_analytics_events IDX_UP_ANALYTICS_EVENTS_USER_NAME (USER_NAME)
 up_analytics_events PRIMARY unique (EVENT_ID)
+up_cache_batch PRIMARY unique (SERVER_ID, BATCH, PART)
+up_cache_server PRIMARY unique (SERVER_ID)
 up_concurrent_user_aggr FK_UP_CONCURRENT_USER_AGGR__TIME_DIMENSION_ID (TIME_DIMENSION_ID)
 up_concurrent_user_aggr IDX_UP_CONC_USER_AGGR_DTI (DATE_DIMENSION_ID, TIME_DIMENSION_ID, AGGR_INTERVAL)
 up_concurrent_user_aggr IDX_UP_CONC_USER_GRP (AGGR_GROUP_ID)
@@ -1237,6 +1252,8 @@ up_aggr_tab_mapping 0
 up_aggr_tab_mapping_seq 1
 up_analytics_events 0
 up_analytics_events_seq 1
+up_cache_batch 0
+up_cache_server 0
 up_concurrent_user_aggr 0
 up_concurrent_user_aggr_seq 1
 up_date_dimension 0

@@ -14,6 +14,8 @@ up_aggr_group_mapping
 up_aggr_portlet_mapping
 up_aggr_tab_mapping
 up_analytics_events
+up_cache_batch
+up_cache_server
 up_concurrent_user_aggr
 up_date_dimension
 up_dlm_evaluator
@@ -116,6 +118,13 @@ up_analytics_events.server_id varchar(200,0) not null
 up_analytics_events.session_id varchar(500,0) not null
 up_analytics_events.timestamp timestamp(29,6) not null
 up_analytics_events.user_name varchar(100,0) not null
+up_cache_batch.batch int4(10,0) not null
+up_cache_batch.data bytea(2147483647,0) not null
+up_cache_batch.part int4(10,0) not null
+up_cache_batch.server_id varchar(36,0) not null
+up_cache_server.heartbeat int4(10,0) not null
+up_cache_server.last_batch int4(10,0) not null
+up_cache_server.server_id varchar(36,0) not null
 up_concurrent_user_aggr.aggr_group_id int8(19,0) not null
 up_concurrent_user_aggr.aggr_interval varchar(255,0) not null
 up_concurrent_user_aggr.concurrent_users int4(10,0) not null
@@ -583,6 +592,8 @@ up_aggr_group_mapping up_aggr_group_mapping_pkey (id)
 up_aggr_portlet_mapping up_aggr_portlet_mapping_pkey (id)
 up_aggr_tab_mapping up_aggr_tab_mapping_pkey (id)
 up_analytics_events up_analytics_events_pkey (event_id)
+up_cache_batch up_cache_batch_pkey (server_id, batch, part)
+up_cache_server up_cache_server_pkey (server_id)
 up_concurrent_user_aggr up_concurrent_user_aggr_pkey (id)
 up_date_dimension up_date_dimension_pkey (date_id)
 up_dlm_evaluator up_dlm_evaluator_pkey (evaluator_id)
@@ -791,6 +802,8 @@ up_analytics_events idx_up_analytics_events_session_id (session_id)
 up_analytics_events idx_up_analytics_events_timestamp (timestamp)
 up_analytics_events idx_up_analytics_events_user_name (user_name)
 up_analytics_events up_analytics_events_pkey unique (event_id)
+up_cache_batch up_cache_batch_pkey unique (server_id, batch, part)
+up_cache_server up_cache_server_pkey unique (server_id)
 up_concurrent_user_aggr idx_up_conc_user_aggr_dti (date_dimension_id, time_dimension_id, aggr_interval)
 up_concurrent_user_aggr idx_up_conc_user_grp (aggr_group_id)
 up_concurrent_user_aggr idx_up_conc_user_intrvl (aggr_interval)
@@ -1022,6 +1035,8 @@ up_aggr_group_mapping 2
 up_aggr_portlet_mapping 0
 up_aggr_tab_mapping 0
 up_analytics_events 0
+up_cache_batch 0
+up_cache_server 0
 up_concurrent_user_aggr 0
 up_date_dimension 0
 up_dlm_evaluator 58
