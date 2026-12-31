@@ -157,6 +157,54 @@ test.describe("The window with a portlet's settings", () => {
     await expect(portlet).toBeVisible();
   });
 
+  test("runs the module scripts of a form in their order, each time", async ({
+    page,
+  }) => {
+    await loginViaUrl(page, config.users.admin);
+    const portlet = page.locator("section.up-portlet-wrapper.legal-footer");
+    const link = portlet.locator("a.configure");
+    const address = (await link.getAttribute("data-lightbox-url")) ?? "";
+    await page.route(
+      (url) => url.pathname === new URL(address, page.url()).pathname,
+      (route) =>
+        route.fulfill({
+          contentType: "text/html",
+          body: `<form><output></output></form>
+            <script type="module" src="${config.url}first.js"></script>
+            <script type="module" nonce="n1">
+              const script = document.querySelector("#config-lightbox script[nonce]");
+              const {dataset} = document.body;
+              dataset.runs = Number(dataset.runs ?? 0) + 1;
+              document.querySelector("#config-lightbox output").value =
+                [dataset.first, script.nonce, dataset.runs].join(" ");
+            </script>
+            <script>document.body.dataset.classic = "ran";</script>`,
+        }),
+    );
+    await page.route("**/first.js", async (route) => {
+      // Later than the second script, unless that one waits
+      await new Promise((resolve) => {
+        globalThis.setTimeout(resolve, 300);
+      });
+      await route.fulfill({
+        contentType: "text/javascript",
+        body: 'document.body.dataset.first = "first";',
+      });
+    });
+
+    const window = settingsWindow(page);
+    await link.focus();
+    for (const opening of [1, 2]) {
+      await page.keyboard.press("Enter");
+      await expect(window.locator("output")).toHaveText(`first n1 ${opening}`);
+      await expect.poll(async () => hasFocus(window)).toBe(true);
+      await page.keyboard.press("Escape");
+      await expect(window).toBeHidden();
+      await expect(link).toBeFocused();
+    }
+    await expect(page.locator("body")).not.toHaveAttribute("data-classic");
+  });
+
   test("gives the focus to the portlet when the link is gone", async ({
     page,
   }) => {
