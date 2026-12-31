@@ -143,4 +143,31 @@ public class PersonDirAuthenticationHandlerTest {
 
         assertFalse(auth);
     }
+
+    /** uPortal 6 made these hashes. */
+    @Test
+    public void testPasswordsOfUPortal6() throws Exception {
+        final String hash =
+                "{pbkdf2-sha256-600000}00112233445566778899aabbccddeeff7c0123695eb46911838d4c16fa259d7280c59060c6031130b8269b624faacd02";
+        assertTrue(authenticates("correct horse battery staple", hash));
+        assertFalse(authenticates("another", hash));
+        assertFalse(authenticates(null, hash));
+        assertTrue(
+                authenticates(
+                        "Zoe\u0308 \u674e\u5c0f\u9f8d \ud83d\ude00",
+                        "{pbkdf2-sha256-700000}4402c0f6538d1a4c8213401a9d0086c19cc5f4c9d6f569178055fb294b4f9400007f194fc1efb9c82718070963e336e3"));
+    }
+
+    private static boolean authenticates(String password, String hash) throws Exception {
+        final UserPasswordDao userPasswordDao = EasyMock.createMock(UserPasswordDao.class);
+        EasyMock.expect(userPasswordDao.getPasswordHash("admin")).andReturn(hash);
+        EasyMock.replay(userPasswordDao);
+        final PersonDirAuthenticationHandler authenticationHandler =
+                new PersonDirAuthenticationHandler();
+        authenticationHandler.setUserPasswordDao(userPasswordDao);
+        final UsernamePasswordCredentials credentials = new UsernamePasswordCredentials();
+        credentials.setUsername("admin");
+        credentials.setPassword(password);
+        return authenticationHandler.authenticateUsernamePasswordInternal(credentials);
+    }
 }

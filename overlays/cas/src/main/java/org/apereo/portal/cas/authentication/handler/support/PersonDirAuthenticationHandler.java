@@ -14,6 +14,15 @@
  */
 package org.apereo.portal.cas.authentication.handler.support;
 
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.text.Normalizer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
+import org.apache.commons.codec.DecoderException;
+import org.apache.commons.codec.binary.Hex;
 import org.jasig.cas.authentication.handler.AuthenticationException;
 import org.jasig.cas.authentication.handler.support.AbstractUsernamePasswordAuthenticationHandler;
 import org.jasig.cas.authentication.principal.UsernamePasswordCredentials;
@@ -28,6 +37,16 @@ public class PersonDirAuthenticationHandler extends AbstractUsernamePasswordAuth
     private static final String MD5_PREFIX = "(MD5)";
 
     private static final String SHA256_PREFIX = "(SHA256)";
+
+    /**
+     * What uPortal 6 stores: PBKDF2 with HMAC-SHA-256, as the number of iterations, a 16 byte salt
+     * and the 32 byte result.
+     */
+    private static final Pattern PBKDF2_HASH =
+            Pattern.compile("\\{pbkdf2-sha256-([1-9][0-9]{0,7})\\}([0-9a-f]{32})([0-9a-f]{64})");
+
+    /** The highest number that uPortal 6 can be set to. */
+    private static final int PBKDF2_MAX_ITERATIONS = 10000000;
 
     private UserPasswordDao userPasswordDao;
 
@@ -83,7 +102,12 @@ public class PersonDirAuthenticationHandler extends AbstractUsernamePasswordAuth
             return false;
         }
 
-        if (expectedFullHash.startsWith(MD5_PREFIX)) {
+        final Matcher pbkdf2 = PBKDF2_HASH.matcher(expectedFullHash);
+        if (pbkdf2.matches() && Integer.parseInt(pbkdf2.group(1)) <= PBKDF2_MAX_ITERATIONS) {
+
+            return cleartextPassword != null && checkPbkdf2(cleartextPassword, pbkdf2);
+
+        } else if (expectedFullHash.startsWith(MD5_PREFIX)) {
 
             String hashWithoutAlgorithmPrefix = expectedFullHash.substring(5);
             return md5Encryptor.checkPassword(cleartextPassword, hashWithoutAlgorithmPrefix);
@@ -99,6 +123,26 @@ public class PersonDirAuthenticationHandler extends AbstractUsernamePasswordAuth
                             + username
                             + "' is not a valid hash. It does not start with a supported algorithm prefix");
             return false;
+        }
+    }
+
+    private static boolean checkPbkdf2(String cleartext, Matcher stored) {
+        // jasypt normalizes the password for the other formats, and uPortal 6 does it for this one
+        final char[] password = Normalizer.normalize(cleartext, Normalizer.Form.NFC).toCharArray();
+        try {
+            final PBEKeySpec spec =
+                    new PBEKeySpec(
+                            password,
+                            Hex.decodeHex(stored.group(2).toCharArray()),
+                            Integer.parseInt(stored.group(1)),
+                            256);
+            final byte[] hash =
+                    SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                            .generateSecret(spec)
+                            .getEncoded();
+            return MessageDigest.isEqual(Hex.decodeHex(stored.group(3).toCharArray()), hash);
+        } catch (GeneralSecurityException | DecoderException e) {
+            throw new IllegalStateException("The password can't be checked", e);
         }
     }
 }
