@@ -207,7 +207,7 @@ update() {  # replaces every instance:  all stop, and then the new ones start
     # Until all old ones are gone and a new one is there
     while :; do
         [ $((SECONDS - start)) -lt 200 ] || fail "the old instances don't stop, or no new one starts"
-        now=$(instances NAME:.metadata.name,PHASE:.status.phase)
+        now=$(instances NAME:.metadata.name,PHASE:.status.phase) || fail "the list of the instances can't be read"
         # A stopped instance can stay in the list for a moment, as Succeeded or Failed
         old=$(grep -F "$before" <<< "$now" | grep -c ' Running$' || true)
         new=$(grep -vF "$before" <<< "$now" | grep -c . || true)

@@ -66,10 +66,15 @@ Stop all instances before you start one with the new build. Instances with diffe
 together. Users have no portal from the stop until the first new instance is ready, so choose a quiet
 time.
 
-* **Kubernetes:** `strategy: Recreate` in the file does this whenever the description of the
-  instances changes, such as the image or the memory.
-* **ECS and Compose:** stop all instances yourself, and wait until they are gone. Then start the new
-  ones.
+* **Kubernetes:** `strategy: Recreate` in the file does this when you change the image or another
+  setting of the instances. Give each build a tag of its own. Otherwise Kubernetes doesn't notice the
+  new one, and an instance that starts later can bring it in beside the old ones. After a change of
+  the secret, run `kubectl rollout restart deployment/uportal`.
+* **ECS:** a service replaces its tasks step by step by default. Suspend its auto scaling, set the desired
+  count to 0, and wait until no task runs. Then set the new task definition and the count.
+* **Compose:** remove the old containers with
+  `docker compose -f docs/scaling/compose.yaml rm --stop --force uportal` before you start the new
+  image. The option `--no-recreate` below keeps old containers, so on its own it isn't enough for an update.
 
 ## Writable paths
 
