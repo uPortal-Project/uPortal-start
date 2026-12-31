@@ -157,6 +157,8 @@ test.describe("The window with a portlet's settings", () => {
     await expect(portlet).toBeVisible();
   });
 
+  // The order holds after a script with src. In Firefox it isn't sure after one
+  // without src that imports a file (theme-and-skins.md in uPortal).
   test("runs the module scripts of a form in their order, each time", async ({
     page,
   }) => {
