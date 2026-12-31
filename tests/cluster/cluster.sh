@@ -50,6 +50,8 @@
 #                                   (GMS join_timeout=1, max_join_attempts=1)
 #                  merge-clear-off  the nodes keep their caches when JGroups merges them
 #                                   (clearCachesOnMerge=false)
+#   --transport T  how the nodes send each other their cache removals: jgroups (default) or database.
+#                With database there is no JGroups cluster, so cluster-join and split-heal don't run
 #   --join-starts N  only measure joins: start node A, then start and stop node B N times and
 #                count how often cluster-join passed (build/cluster/join-starts.txt)
 #   --lone-restarts N  only measure a lone node's restart after a crash: start node A alone,
@@ -72,6 +74,7 @@ cd "$(dirname "$0")/../.." || exit 1
 ROOT=$(pwd)
 
 FAULT=
+TRANSPORT=jgroups
 JOIN_STARTS=0
 LONE_RESTARTS=0
 PERMISSION_ROUNDS=
@@ -81,13 +84,14 @@ GRADLE_EXTRA=()
 while [ $# -gt 0 ]; do
     case "$1" in
         --fault) FAULT="$2"; shift ;;
+        --transport) TRANSPORT="$2"; shift ;;
         --join-starts) JOIN_STARTS="$2"; shift ;;
         --lone-restarts) LONE_RESTARTS="$2"; shift ;;
         --permission-rounds) PERMISSION_ROUNDS="$2"; shift ;;
         --keep) KEEP=true ;;
         --no-deploy) DEPLOY=false ;;
         --) shift; GRADLE_EXTRA=("$@"); break ;;
-        -h|--help) sed -n '2,67p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,69p' "$0"; exit 0 ;;
         *) echo "Unknown argument: $1" >&2; exit 2 ;;
     esac
     shift
@@ -108,6 +112,7 @@ if [ -n "$FAULT" ] && [ -z "${FAULT_CHECKS[$FAULT]+x}" ]; then
     echo "Unknown fault '$FAULT'; faults: ${!FAULT_CHECKS[*]}" >&2
     exit 2
 fi
+case "$TRANSPORT" in jgroups|database) ;; *) echo "Unknown transport '$TRANSPORT'" >&2; exit 2 ;; esac
 # A seeded fault does not need the rounds, and under replication-off each of them waits out its bound
 if [ -z "$PERMISSION_ROUNDS" ]; then
     if [ -n "$FAULT" ]; then PERMISSION_ROUNDS=0; else PERMISSION_ROUNDS=10; fi
@@ -215,6 +220,7 @@ append_properties() {  # append_properties <node> <server name>
         cat tests/cluster/cluster.properties
         echo "# Node name in UP_MUTEX.SERVER_ID and UP_RAW_EVENTS.SERVER_ID (tests/cluster/cluster.sh)"
         echo "org.apereo.portal.PortalInfoProvider.serverName=$2"
+        echo "org.apereo.portal.cache.cluster.transport=$TRANSPORT"
         case "$FAULT" in
             replication-off)
                 echo "# Seeded fault (tests/cluster/cluster.sh --fault replication-off)"
@@ -341,9 +347,18 @@ view_state() {  # whether each node has logged a cluster view of two members so 
     (IFS=','; echo "${out[*]}")
 }
 
+both_poll() {  # two servers whose row is there and that haven't ended (-1)
+    [ "$(sql "select count(*) from up_cache_server where heartbeat >= 0" 2> /dev/null)" = 2 ]
+}
+
 wait_for_cluster() {  # both nodes registered in JGroups' JDBC_PING table, and in one view
     local n
     show_nodes
+    if [ "$TRANSPORT" = database ]; then
+        poll 60 both_poll || { log "Not both nodes read the cache removals in the database"; return 1; }
+        log "Both nodes read the cache removals in the database"
+        return 0
+    fi
     for _ in $(seq 1 60); do
         n=$(sql "select count(*) from jgroupsping" 2> /dev/null)
         [ "${n:-0}" -ge 2 ] && break
@@ -1148,7 +1163,7 @@ if [ "$setup_ok" = true ]; then
     { start_node b && B_STARTED=$(date +%s); } || setup_ok=false
 fi
 if [ "$setup_ok" = true ]; then
-    check_cluster_join "$since"
+    [ "$TRANSPORT" = database ] || check_cluster_join "$since"
     wait_for_cluster || setup_ok=false
 fi
 
@@ -1157,7 +1172,7 @@ if [ "$setup_ok" = true ]; then
     check_layout_invalidation
     check_permission_invalidation
     check_permission_rounds
-    check_split_heal
+    [ "$TRANSPORT" = database ] || check_split_heal
     if check_jobs_once; then
         check_failover
     fi
