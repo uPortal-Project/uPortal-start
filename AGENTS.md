@@ -41,7 +41,7 @@ The Gradle daemon also runs on a **JDK 21** (`gradle/gradle-daemon-jvm.propertie
 cp gradle.properties.example gradle.properties
 ```
 
-All dependency versions live there — most importantly `uPortalVersion` (which uPortal artifact to pull), plus `tomcatVersion`, `fbmsVersion`, `formBuilderVersion`, etc. `uPortalVersion` also chooses the platform: a released 5.x runs on Tomcat 9 (`javaxTomcatVersion`) with the portlet WARs as they are, and any other version, 5.17.10-SNAPSHOT included, runs on Tomcat 11 (`tomcatVersion`) with the WARs transformed to `jakarta.servlet` (`docs/jakarta-war-transform.md`). To test a local build of uPortal or a portlet, set the matching `*Version` to its `-SNAPSHOT` and make sure that artifact is in `~/.m2` (see below). `buildSrc` also compiles against `uPortalVersion`, so that artifact must resolve before the build configures.
+All dependency versions live there — most importantly `uPortalVersion` (which uPortal artifact to pull), plus `tomcatVersion`, `fbmsVersion`, `formBuilderVersion`, etc. `uPortalVersion` also chooses the platform: uPortal 5 runs on Tomcat 9 (`javaxTomcatVersion`) with the portlet WARs as they are, and uPortal 6 and later run on Tomcat 11 (`tomcatVersion`) with the WARs transformed to `jakarta.servlet` (`docs/jakarta-war-transform.md`). To test a local build of uPortal or a portlet, set the matching `*Version` to its `-SNAPSHOT` and make sure that artifact is in `~/.m2` (see below). `buildSrc` also compiles against `uPortalVersion`, so that artifact must resolve before the build configures.
 
 ## Build and deploy
 

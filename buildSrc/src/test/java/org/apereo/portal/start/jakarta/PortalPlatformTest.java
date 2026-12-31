@@ -16,26 +16,24 @@ import org.junit.jupiter.api.io.TempDir;
 class PortalPlatformTest {
 
     @Test
-    void onlyAReleasedUPortal5RunsOnJavax() {
-        assertFalse(PortalPlatform.isJakarta("5.17.9", null));
-        assertFalse(PortalPlatform.isJakarta("5.8.1", null));
-        // What the 6.0 branch builds
-        assertTrue(PortalPlatform.isJakarta("5.17.10-SNAPSHOT", null));
+    void uPortal6AndLaterRunsOnJakarta() {
         assertTrue(PortalPlatform.isJakarta("6.0.0-SNAPSHOT", null));
         assertTrue(PortalPlatform.isJakarta("6.0.0", null));
+        assertTrue(PortalPlatform.isJakarta("6.0.0-uni1", null));
         assertTrue(PortalPlatform.isJakarta("15.1.0", null));
-        // A plain number is a release of uPortal 5, whatever it is
-        assertFalse(PortalPlatform.isJakarta("5.17.10", null));
     }
 
     @Test
-    void aSitesOwnBuildOfUPortal5RunsOnJavax() {
+    void uPortal5RunsOnJavax() {
+        assertFalse(PortalPlatform.isJakarta("5.17.9", null));
+        assertFalse(PortalPlatform.isJakarta("5.17.10", null));
+        assertFalse(PortalPlatform.isJakarta("5.18.0", null));
+        assertFalse(PortalPlatform.isJakarta("5.8.1", null));
+        // uPortal's master, and a site's own builds
+        assertFalse(PortalPlatform.isJakarta("5.17.10-SNAPSHOT", null));
         assertFalse(PortalPlatform.isJakarta("5.17.9-uni1", null));
-        assertFalse(PortalPlatform.isJakarta("5.17.9.uni1", null));
-        assertFalse(PortalPlatform.isJakarta("5.16.1-SNAPSHOT", null));
-        // Can't be told from the 6.0 branch's version:  -PjakartaTransform=false says so
-        assertTrue(PortalPlatform.isJakarta("5.17.10-uni1", null));
-        assertFalse(PortalPlatform.isJakarta("5.17.10-uni1", "false"));
+        assertFalse(PortalPlatform.isJakarta("5.17.10-uni1", null));
+        assertFalse(PortalPlatform.isJakarta("5.17.10.uni1", null));
     }
 
     @Test

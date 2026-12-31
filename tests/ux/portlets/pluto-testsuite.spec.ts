@@ -114,19 +114,19 @@ const EXCEPTIONS: Record<string, Exception> = {
       "MOD-I151: a removed request attribute stayed in getAttributeNames() " +
       "(PortletRequestContextImpl kept the name with a null value); seen only when the " +
       "check runs after the removal, and the order changes with each portal start",
-    fixedIn: "5.17.10",
+    fixedIn: "6.0.0",
   },
   "Preference In Action Test / checkGetNoValuePreference": {
     outcome: "FAILED",
     reason:
       "MOD-I152: getValues() returned {} instead of the default for a portlet.xml " +
       "preference without a value",
-    fixedIn: "5.17.10",
+    fixedIn: "6.0.0",
   },
   "Preference In Render Test / checkGetNoValuePreference": {
     outcome: "FAILED",
     reason: "MOD-I152 (see Preference In Action Test)",
-    fixedIn: "5.17.10",
+    fixedIn: "6.0.0",
   },
   "Preference In Action Test / checkPreferenceValidator": {
     outcome: "FAILED",
@@ -139,7 +139,7 @@ const EXCEPTIONS: Record<string, Exception> = {
     reason:
       "MOD-I150: PortletContext.getServerInfo() said 'Pluto/${pluto.version}' " +
       "(uPortal's copy of Pluto's driver configuration was never filtered)",
-    fixedIn: "5.17.10",
+    fixedIn: "6.0.0",
   },
   "Security Mapping Test / checkIsUserInUnmappedRole": {
     outcome: "UNDECIDED",
@@ -210,7 +210,7 @@ const REQUIRED_CHECKS: Record<string, string[]> = {
  * portlet WAR has no JAXB implementation of its own (MOD-I157): the event
  * phase never ran and the companion portlet received nothing.
  */
-const EVENTS_FIXED_IN = "5.17.10";
+const EVENTS_FIXED_IN = "6.0.0";
 
 function eventsDelivered(): boolean {
   return atLeast(testedVersion, EVENTS_FIXED_IN);
@@ -340,7 +340,7 @@ async function portalVersion(page: Page): Promise<string> {
 }
 
 /*
- * The numbers of a version: 5.17.10-SNAPSHOT gives [5, 17, 10].
+ * The numbers of a version: 6.0.0-SNAPSHOT gives [6, 0, 0].
  */
 function versionParts(version: string): number[] {
   const numbers = /^[\d.]*/.exec(version)?.[0] ?? "";
@@ -351,7 +351,7 @@ function versionParts(version: string): number[] {
 }
 
 /*
- * Whether version a (e.g. 5.17.10-SNAPSHOT) is at least b (e.g. 5.17.10).
+ * Whether version a (e.g. 6.0.0-SNAPSHOT) is at least b (e.g. 6.0.0).
  * A snapshot counts as its release: it already has the fixes.
  */
 function atLeast(a: string, b: string): boolean {

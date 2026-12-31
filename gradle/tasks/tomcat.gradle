@@ -19,8 +19,8 @@ configurations {
  * Pluto's container API, container driver API and tag library go to Tomcat's shared/lib, where
  * uPortal and every portlet webapp see them. uPortal builds them itself from the Apache Pluto
  * 2.1.0-M3 sources (uPortal-pluto), with uPortal's fixes: a portlet requested before it has
- * registered no longer stays out of service until Tomcat restarts (MOD-I350). A released uPortal
- * 5.17 doesn't publish them, so with one of those shared/lib keeps Apache's 2.1.0-M3 jars.
+ * registered no longer stays out of service until Tomcat restarts (MOD-I350). uPortal 5
+ * doesn't publish them, so with it shared/lib keeps Apache's 2.1.0-M3 jars.
  * -PsharedPluto=uPortal or -PsharedPluto=apache chooses explicitly.
  */
 List<String> sharedPlutoJars = [

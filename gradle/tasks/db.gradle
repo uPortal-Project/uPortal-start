@@ -23,7 +23,7 @@ import org.apereo.portal.start.db.SourceSeed
 
 /*
  * The baseline is tests/db/snapshots/<major.minor.patch of uPortalVersion> when one is recorded
- * there, else 5.17 for a released uPortal 5 and 6.0 for any other; -PdbBaseline overrides it.
+ * there, else 5.17 for uPortal 5 and 6.0 for any other; -PdbBaseline overrides it.
  */
 String defaultDbBaseline() {
     def version = (uPortalVersion =~ /^(\d+\.\d+\.\d+)/)

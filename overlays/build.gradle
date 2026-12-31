@@ -48,11 +48,11 @@ subprojects {
         shell "org.jasig.portal:uPortal-soffit-connector:${uPortalVersion}"
         shell "org.jasig.portal:uPortal-utils-jmx:${uPortalVersion}"
         if (!rootProject.ext.jakarta) {
-            // A released uPortal 5 has the older LDAP group store, and 6.0 doesn't
+            // uPortal 5 has the older LDAP group store, and 6.0 doesn't
             shell "org.jasig.portal:uPortal-groups-ldap:${uPortalVersion}"
         }
 
-        // The APIs that Tomcat gives the portal:  jakarta, or javax for a released uPortal 5
+        // The APIs that Tomcat gives the portal:  jakarta, or javax for uPortal 5
         shell rootProject.ext.portalPortletApi
         shell rootProject.ext.portalServletApi
 

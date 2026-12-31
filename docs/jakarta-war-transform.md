@@ -77,10 +77,10 @@ to `jakarta` in its source.
 `dataImport` and `dataExport`) use uPortal's own build of the portlet API and the `jakarta.servlet`
 API.
 
-`uPortalVersion` turns the transform on and off. uPortal 6 runs on `jakarta.servlet`. For a released
-uPortal 5, such as 5.17.9 or a site's own 5.17.9-uni1, the overlays don't have the task. `tomcatDeploy` then deploys the `javax`
-WARs, and `tomcatInstall` installs Tomcat 9 (`javaxTomcatVersion`) in place of Tomcat 11
-(`tomcatVersion`). With a suffix, a version counts as uPortal 5 up to 5.17.9. `-PjakartaTransform` and
+The major version in `uPortalVersion` turns the transform on and off. uPortal 6 and later run on
+`jakarta.servlet`. For uPortal 5, also a site's own build such as 5.17.10-uni1, the overlays don't have
+the task. `tomcatDeploy` then deploys the `javax` WARs, and `tomcatInstall` installs Tomcat 9
+(`javaxTomcatVersion`) in place of Tomcat 11 (`tomcatVersion`). `-PjakartaTransform` and
 `-PjakartaTransform=false` override the choice.
 
 `tomcatDeploy`, `tomcatConfig` and `deployPortletApp` stop when the installed Tomcat has the other

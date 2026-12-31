@@ -158,8 +158,8 @@ by uPortal-start.
 
 uPortal 6 runs on Tomcat 11, where the Servlet API is `jakarta.servlet`.  uPortal-start transforms
 the portlet WARs in `overlays/` from `javax` to `jakarta` when it builds them.  For a portlet WAR that
-you build yourself, see [Jakarta WAR transform](docs/jakarta-war-transform.md).  With a released
-uPortal 5 as `uPortalVersion`, uPortal-start installs Tomcat 9 and leaves the WARs as they are.
+you build yourself, see [Jakarta WAR transform](docs/jakarta-war-transform.md).  With uPortal 5
+as `uPortalVersion`, uPortal-start installs Tomcat 9 and leaves the WARs as they are.
 The build also replaces some old libraries in those WARs, see
 [Libraries in the overlays](docs/overlay-libraries.md).
 

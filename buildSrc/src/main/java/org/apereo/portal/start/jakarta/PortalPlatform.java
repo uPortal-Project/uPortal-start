@@ -8,12 +8,11 @@ import java.util.zip.ZipFile;
 
 /**
  * Which Servlet API the portal of a build runs on: {@code jakarta.servlet} on Tomcat 11, or {@code
- * javax.servlet} on Tomcat 9 for a released uPortal 5.
+ * javax.servlet} on Tomcat 9 for uPortal 5.
  */
 public final class PortalPlatform {
 
-    /** A version of uPortal 5: its minor and patch numbers, and what follows them. */
-    private static final Pattern UPORTAL_5 = Pattern.compile("5\\.(\\d+)(?:\\.(\\d+))?(.*)");
+    private static final Pattern MAJOR_VERSION = Pattern.compile("(\\d+)(?:\\D.*)?");
 
     private static final Pattern TOMCAT = Pattern.compile("(\\d+)\\.\\d+\\..*");
 
@@ -23,7 +22,8 @@ public final class PortalPlatform {
 
     /**
      * Whether the build deploys the portlet WARs transformed to {@code jakarta.servlet}, with
-     * uPortal's own portlet API, for a uPortal that runs on it.
+     * uPortal's own portlet API. The major version decides: uPortal 6 and later run on it, and
+     * uPortal 5 doesn't, whatever follows the number (5.17.10-SNAPSHOT, 5.17.10-uni1).
      *
      * @param uPortalVersion the uPortal that the build deploys
      * @param jakartaTransform the value of the Gradle property {@code jakartaTransform}, which
@@ -34,21 +34,8 @@ public final class PortalPlatform {
         if (jakartaTransform != null) {
             return !"false".equals(jakartaTransform.toString().trim());
         }
-        return !isUPortal5(uPortalVersion.trim());
-    }
-
-    /**
-     * A release of uPortal 5, such as 5.17.9, or a site's own build of one, such as 5.17.9-uni1. The
-     * 6.0 branch builds 5.17.10-SNAPSHOT, so a suffix counts only up to 5.17.9.
-     */
-    private static boolean isUPortal5(String version) {
-        final Matcher matcher = UPORTAL_5.matcher(version);
-        if (!matcher.matches()) {
-            return false;
-        }
-        final int minor = Integer.parseInt(matcher.group(1));
-        final int patch = matcher.group(2) == null ? 0 : Integer.parseInt(matcher.group(2));
-        return matcher.group(3).isEmpty() || minor < 17 || minor == 17 && patch <= 9;
+        final Matcher version = MAJOR_VERSION.matcher(uPortalVersion.trim());
+        return !version.matches() || Integer.parseInt(version.group(1)) >= 6;
     }
 
     /**
@@ -75,7 +62,7 @@ public final class PortalPlatform {
                                     + " tomcatVersion is "
                                     + version
                                     + ". Take tomcatVersion from gradle.properties.example."
-                            : "A released uPortal 5 needs Tomcat 9, which has javax.servlet, and"
+                            : "uPortal 5 needs Tomcat 9, which has javax.servlet, and"
                                     + " javaxTomcatVersion is "
                                     + version
                                     + ".");

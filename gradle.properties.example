@@ -30,7 +30,7 @@ ckeditor4Version=4.22.1
 
 # Dependencies driven by Tomcat version
 tomcatVersion=11.0.30
-# The Tomcat for a released uPortal 5.x, which runs on javax.servlet.  uPortalVersion decides which
+# The Tomcat for uPortal 5, which runs on javax.servlet.  uPortalVersion decides which
 # of the two is installed, and whether the portlet WARs are transformed to jakarta.servlet.
 javaxTomcatVersion=9.0.122
 # SHA-512 of the Tomcat download, as archive.apache.org publishes it.  tomcatInstall checks it.
@@ -51,7 +51,7 @@ jacksonAnnotationsVersion=2.22
 commonsFileuploadVersion=1.6.0
 commonsIoVersion=2.22.0
 commonsCollectionsVersion=3.2.2
-# Only for a released uPortal 5.x
+# Only for uPortal 5
 ccppVersion=1.0
 
 # Dependencies driven by uPortal

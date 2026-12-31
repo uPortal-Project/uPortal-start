@@ -11,8 +11,8 @@
 # Options:
 #   --record        record the snapshots as the new baseline instead of comparing with it
 #   --baseline X    compare with (or record into) tests/db/snapshots/X (default: the directory
-#                   named after uPortalVersion's major.minor.patch if it exists, else 5.17 for a
-#                   released uPortal 5 and 6.0 for any other);
+#                   named after uPortalVersion's major.minor.patch if it exists, else 5.17 for
+#                   uPortal 5 and 6.0 for any other);
 #                   --record needs it
 #   --external      the database is already running (e.g. a CI service container): no Docker
 #   --keep          leave the database container running afterwards

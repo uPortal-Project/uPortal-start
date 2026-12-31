@@ -269,10 +269,9 @@ same columns. The report then says which index of the baseline the new one repla
 ## Choosing the baseline
 
 Without `--baseline` (or `-PdbBaseline` for the Gradle tasks), the harness compares with
-`tests/db/snapshots/<major.minor.patch of uPortalVersion>` when that directory exists. Otherwise a
-released uPortal 5, such as `5.17.9`, is compared with `5.17`, and any other version with `6.0`.
-That includes `5.17.10-SNAPSHOT`, the version that uPortal's 6.0 code has before its release. The
-`HARNESS_BASELINE` environment variable sets the default for `--baseline`.
+`tests/db/snapshots/<major.minor.patch of uPortalVersion>` when that directory exists. Otherwise it
+compares uPortal 5 with `5.17`, and any other version with `6.0`. The `HARNESS_BASELINE` environment
+variable sets the default for `--baseline`.
 
 ### Recording a baseline in CI
 

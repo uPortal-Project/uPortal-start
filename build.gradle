@@ -40,8 +40,8 @@ ext {
     ]
     /*
      * Whether the portal runs on jakarta.servlet (docs/jakarta-war-transform.md):  a uPortal built on
-     * it, the portlet WARs transformed to it, and Tomcat 11.  uPortalVersion decides:  a released
-     * uPortal 5 runs on javax.servlet, with the WARs as they are and Tomcat 9.  So a checkout that
+     * it, the portlet WARs transformed to it, and Tomcat 11.  uPortalVersion decides:  uPortal 5
+     * runs on javax.servlet, with the WARs as they are and Tomcat 9.  So a checkout that
      * deploys 5.17 and then the current build (tests/db/equivalence.sh) changes both with the
      * version.  -PjakartaTransform or -PjakartaTransform=false overrides it.
      *
@@ -51,10 +51,10 @@ ext {
     portalTomcatVersion = PortalPlatform.tomcatVersion(jakarta, tomcatVersion, findProperty('javaxTomcatVersion') ?: '9.0.122')
     /*
      * The portlet and Pluto jars of shared/lib and the data tools:  'uPortal' or 'apache'
-     * (gradle/tasks/tomcat.gradle says why).  A released uPortal 5.17 doesn't publish its own.
+     * (gradle/tasks/tomcat.gradle says why).  uPortal 5 doesn't publish its own.
      */
     sharedPluto = findProperty('sharedPluto') ?:
-            (uPortalVersion.startsWith('5.17.') && !PortalPlatform.isJakarta(uPortalVersion, null) ? 'apache' : 'uPortal')
+            (PortalPlatform.isJakarta(uPortalVersion, null) ? 'uPortal' : 'apache')
     /*
      * The Servlet and portlet APIs for the class paths of the data tools.  Tomcat provides them to a
      * running portal.  Apache's portlet API names javax.servlet, and uPortal's own build of it names
