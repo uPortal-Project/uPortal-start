@@ -117,6 +117,7 @@ You need Docker, Node.js, curl, a JDK 21 for the portal and Gradle (see
 ```bash
 tests/cluster/cluster.sh                          # deploy, start both nodes, run every check
 tests/cluster/cluster.sh --fault replication-off  # a seeded fault must be caught
+tests/cluster/cluster.sh --transport database     # cache removals through the database
 tests/cluster/cluster.sh --keep                   # leave the nodes and the database running
 tests/cluster/cluster.sh --no-deploy              # reuse them (after --keep)
 tests/cluster/cluster.sh --join-starts 20         # start node B 20 times, count the joins
@@ -126,6 +127,9 @@ tests/cluster/cluster.sh --lone-restarts 10       # crash and restart node A alo
 
 `SPLIT_HEAL_STATEMENTS=1` in the environment also counts the statements that PostgreSQL runs in the
 30 seconds after `split-heal` has merged the nodes, when they fill their caches again.
+
+With `--transport database` the nodes send each other their cache removals through the database.
+There is no JGroups cluster then, so `cluster-join` and `split-heal` don't run.
 
 `--permission-rounds` sets the number of rounds of `permission-rounds`, 10 by default. With
 `--fault` the default is 0, which skips the check. `--join-starts` skips the checks. It starts node A, then starts and stops node B N times, and writes
