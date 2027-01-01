@@ -119,7 +119,7 @@ docker run -d --name pg -p 15418:5432 -e POSTGRES_DB=uportal -e POSTGRES_USER=up
 | Task | What it does |
 | --- | --- |
 | `dbWait` | Retries a JDBC connection until the database accepts it (`-PdbWaitSeconds`, default 300). It fails at once when the container `uportal-dbh-<vendor>` has stopped, unless `-PdbHost`, `-PdbPort`, `-PdbUrl` or `-PdbExternal=true` says that the database is elsewhere |
-| `dbSetup` | Runs the vendor's `setup.sql.N` statements, such as `CREATE DATABASE` on SQL Server |
+| `dbSetup` | Runs the vendor's `setup.sql.N` statements, such as `CREATE DATABASE` on SQL Server. On SQL Server 2025 they also switch `READ_COMMITTED_SNAPSHOT` on, which uPortal 6.0 expects |
 | `dbSnapshot` | Writes `schema.txt`, `schema-normalized.txt` and `generators.txt` |
 | `dbVerify` | Compares them with the baseline and fails on any drift |
 | `dbVerifyCopy` | Checks the schema and the generators of a database that `dbMigrate` filled |
