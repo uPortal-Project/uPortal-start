@@ -43,7 +43,7 @@ seq-scan up_person_*@4712cf2b vendor=postgres -- a people-search variant (severa
 seq-scan up_group@708395f6 vendor=postgres -- 6.0: R13, group search by UPPER(GROUP_NAME) = UPPER(?) (groups manager)
 seq-scan up_group@23b1b30c vendor=postgres -- 6.0: R13, group search by UPPER(GROUP_NAME) LIKE UPPER(?) (groups manager)
 seq-scan up_user@c5a1238d vendor=postgres -- SELECT COUNT(USER_ID) FROM UP_USER counts every user by design (portal statistics); rare
-seq-scan up_user@4610284d vendor=postgres -- 6.0: R15, user search USER_NAME LIKE ?; the unique index on USER_NAME cannot serve LIKE under a non-C collation, a text_pattern_ops index can (prefix patterns only)
+seq-scan up_user@de2d99a9 vendor=postgres -- 6.0: R15, user search (USER_NAME LIKE ?), about 5 ms for 90,000 users; the unique index on USER_NAME cannot serve LIKE under a non-C collation, a text_pattern_ops index can (prefix patterns only)
 seq-scan up_portlet_ent@f94710f4 vendor=postgres -- 6.0: R2, a definition's portlet entities by PORTLET_DEF_ID (portlet manager)
 seq-scan up_portlet_ent@44ee6a39 vendor=postgres -- 6.0: R2, as up_portlet_ent@f94710f4
 seq-scan up_portlet_ent@eb3fbf17 vendor=postgres -- 6.0: R2, the foreign-key check when a portlet definition is deleted
