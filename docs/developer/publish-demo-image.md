@@ -101,7 +101,7 @@ Back on GitHub:
    permissions: {}
    jobs:
      try:
-       runs-on: ubuntu-24.04
+       runs-on: ubuntu-26.04
        environment: docker-hub
        steps:
          - run: echo "The environment docker-hub is open to branches"

@@ -5,3 +5,9 @@ paths:
     ignore:
       - 'unexpected key "cache-mode" for "workflow" section'
       - 'unexpected key "queue" for "concurrency" section'
+
+# actionlint 1.7.12 doesn't know these two labels of GitHub's runners. Remove them when a release does.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04
+    - ubuntu-26.04-arm

@@ -53,7 +53,7 @@ concurrency:
 jobs:
   release:
     name: Check the tag
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read # to check out the repository
@@ -91,9 +91,9 @@ jobs:
       matrix:
         include:
           - arch: amd64
-            runner: ubuntu-24.04
+            runner: ubuntu-26.04
           - arch: arm64
-            runner: ubuntu-24.04-arm
+            runner: ubuntu-26.04-arm
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -157,7 +157,7 @@ jobs:
   assemble:
     name: Join the architectures
     needs: build
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
       contents: read # to check out the repository
@@ -200,7 +200,7 @@ jobs:
   rehearse:
     name: Rehearse the push
     needs: assemble
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
       contents: read # to check out the repository
@@ -231,7 +231,7 @@ jobs:
     if: >-
       ${{ github.repository == 'uPortal-Project/uPortal-start' && github.event_name == 'push' &&
       github.ref_type == 'tag' && needs.release.outputs.publish == 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     # One release at a time decides what is the latest
     concurrency:
@@ -328,7 +328,7 @@ jobs:
   attest:
     name: Attest the image
     needs: [build, assemble, publish]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       id-token: write # to sign with the identity of this workflow
