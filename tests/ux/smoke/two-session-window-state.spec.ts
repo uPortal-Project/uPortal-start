@@ -72,7 +72,8 @@ test.describe("Window state of one user's portlets in two browsers", () => {
     await raceTwoSessions(browser, {
       title: "two minimizes, then two restores",
       rounds: raceRounds(3),
-      roundSeconds: 20,
+      // A round loads many pages in both browsers, and WebKit can need over 20 s
+      roundSeconds: 40,
       prepare: async ({ page, index }) => {
         await loginViaUrl(page, user);
         await page.goto(WELCOME);
