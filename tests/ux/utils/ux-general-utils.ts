@@ -328,13 +328,19 @@ export async function trackPortalRequests(page: Page): Promise<void> {
  * requests are in flight. Call this before leaving a portal page (goto,
  * link click, form submit) when the next page renders a portlet that is
  * not in the user's layout; see trackPortalRequests() for why.
+ *
+ * This asks the page again and again instead of using waitForFunction(),
+ * which never returns in Firefox when the page has JavaScript turned off.
  */
 export async function waitForPortalRequestsToSettle(page: Page): Promise<void> {
-  await page.waitForFunction(
-    () =>
-      document.readyState === "complete" &&
-      (window.upPortalRequestsInFlight ?? 0) === 0
-  );
+  await expect(async () => {
+    const settled = await page.evaluate(
+      () =>
+        document.readyState === "complete" &&
+        (window.upPortalRequestsInFlight ?? 0) === 0
+    );
+    expect(settled).toBe(true);
+  }).toPass();
 }
 
 /*
