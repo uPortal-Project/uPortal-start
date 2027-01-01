@@ -69,7 +69,7 @@ portlets in use.
 
 | Check | Fails the audit | How |
 | --- | --- | --- |
-| `seq-scan` | yes | A `Seq Scan` in a plan the workload executed (`auto_explain` with `ANALYZE, BUFFERS`) on a table with at least `--min-rows` rows (1,000). The statement is planned again with sequential scans disabled. Without an index condition on the table in that plan, the finding reports "no usable index" with a suggested index from the scan's filter or join condition. With one, the scan counts only on a table ten times the threshold. |
+| `seq-scan` | yes | A `Seq Scan` in a plan the workload executed (`auto_explain` with `ANALYZE, BUFFERS`) on a table with at least `--min-rows` rows (1,000). The statement is planned again with sequential scans disabled. Without an index condition on the table in that plan, the finding reports "no usable index" with a suggested index from the scan's filter or join condition. With one, the scan counts only on a table ten times the threshold, and the summary lists the scans left out with the rows of their table. |
 | `fk-no-index` | yes | A foreign key whose columns are not the leading columns of an index |
 | `duplicate-index` | yes | Indexes with the same key columns (a plain index never makes a unique one redundant) |
 | `redundant-index` | yes | A plain index whose key columns are a left prefix of another index's |

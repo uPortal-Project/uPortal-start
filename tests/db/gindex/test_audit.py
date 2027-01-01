@@ -3,7 +3,7 @@
 import json
 import unittest
 
-from audit import explain_without_seqscan, statement_id
+from audit import describe_left_out, explain_without_seqscan, statement_id
 
 # The lazy load of a local account's attributes, as Hibernate 4 and Hibernate 5.2 generate it
 ATTRIBUTES_H4 = (
@@ -105,6 +105,14 @@ class IndexCheckTest(unittest.TestCase):
     def test_a_plan_that_cannot_be_read_is_unknown(self):
         self.assertIsNone(self.usable(FULL_INDEX_SCAN, None))
         self.assertIsNone(self.usable(LOOKUP, LOOKUP, query="insert into up_t values (1)"))
+
+
+class LeftOutTest(unittest.TestCase):
+    def test_the_largest_table_comes_first_with_its_rows(self):
+        self.assertEqual(
+            describe_left_out([{"subject": "up_a@1", "rows": 1200}, {"subject": "up_b@2", "rows": 9100}], 10000),
+            "Left out, because an index exists and the table has fewer than 10,000 rows: "
+            "`up_b@2` (9,100 rows), `up_a@1` (1,200 rows)")
 
 
 if __name__ == "__main__":

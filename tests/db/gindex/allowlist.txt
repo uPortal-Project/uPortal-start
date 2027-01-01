@@ -44,6 +44,14 @@ seq-scan up_group@708395f6 vendor=postgres -- 6.0: R13, group search by UPPER(GR
 seq-scan up_group@23b1b30c vendor=postgres -- 6.0: R13, group search by UPPER(GROUP_NAME) LIKE UPPER(?) (groups manager)
 seq-scan up_user@c5a1238d vendor=postgres -- SELECT COUNT(USER_ID) FROM UP_USER counts every user by design (portal statistics); rare
 seq-scan up_user@de2d99a9 vendor=postgres -- 6.0: R15, user search (USER_NAME LIKE ?), about 5 ms for 90,000 users; the unique index on USER_NAME cannot serve LIKE under a non-C collation, a text_pattern_ops index can (prefix patterns only)
+# The people in the open intervals of the statistics, which the aggregation job reads back once a
+# minute. The table grows with the logins of a run, so only runs with many logins have these. At
+# campus size (293,000 rows) PostgreSQL mostly uses the index for an hour or less. A day or month is
+# a fifth of the table or more. A scan takes 40 to 70 ms there, and the index at best 24 ms.
+seq-scan up_unique_str_segment__uids@0ae0dc76 vendor=postgres -- the people of one interval; the scan is cheap at campus size (see above)
+seq-scan up_unique_str_segment__uids@cd7aea0f vendor=postgres -- the people of some intervals; the scan is cheap at campus size (see above)
+seq-scan up_unique_str_segment__uids@2f484067 vendor=postgres -- the logins of an interval with their people; the scan is cheap at campus size (see above)
+seq-scan up_unique_str_segment__uids@dee1f6bf vendor=postgres -- the concurrent users of an interval with their people; the scan is cheap at campus size (see above)
 seq-scan up_portlet_ent@f94710f4 vendor=postgres -- 6.0: R2, a definition's portlet entities by PORTLET_DEF_ID (portlet manager)
 seq-scan up_portlet_ent@44ee6a39 vendor=postgres -- 6.0: R2, as up_portlet_ent@f94710f4
 seq-scan up_portlet_ent@eb3fbf17 vendor=postgres -- 6.0: R2, the foreign-key check when a portlet definition is deleted

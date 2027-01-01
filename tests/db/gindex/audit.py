@@ -354,13 +354,14 @@ def audit_postgres(db, args):
     if args.plans and not plans:
         # Without executed plans the seq-scan check would pass without looking at anything
         raise RuntimeError(f"no executed plans in {', '.join(args.plans)}: auto_explain did not log the workload")
-    scans = []
+    scans, left_out = [], []
     for f in seq_scans(plans, tables, args.min_rows):
         usable = explain_without_seqscan(db, f)
         f["index_exists"] = usable
         # The planner may rightly scan a small table although an index exists; that only
         # counts on a table ten times the threshold
         if usable and f["rows"] < 10 * args.min_rows:
+            left_out.append(f)
             continue
         scans.append(f)
         if f["columns"] and not usable:
@@ -395,6 +396,7 @@ def audit_postgres(db, args):
 
     stats = db.rows(PG_STATEMENT_COUNT)[0]
     stats["plans"] = len(plans)
+    stats["scans_left_out"] = [{k: f[k] for k in ("subject", "table", "rows")} for f in left_out]
     stats["tables"] = len(tables)
     stats["indexes"] = len(indexes)
     return findings, stats
@@ -619,6 +621,14 @@ def describe(f):
     return ""
 
 
+def describe_left_out(scans, limit):
+    """The scans that the audit leaves out because their table is small, with its rows, so that the
+    reader of a log sees how near the limit a table is."""
+    return (f"Left out, because an index exists and the table has fewer than {limit:,} rows: "
+            + ", ".join(f"`{f['subject']}` ({f['rows']:,} rows)"
+                        for f in sorted(scans, key=lambda f: (-f["rows"], f["subject"]))))
+
+
 def report(findings, stats, args, entries):
     failing = [f for f in findings if f["check"] in GATE_CHECKS and not f.get("allowed")]
     allowed = [f for f in findings if f.get("allowed")]
@@ -637,9 +647,12 @@ def report(findings, stats, args, entries):
         result = "FAIL" if fail or gone else "pass"
         lines.append(f"| {check} | {fail}{f' (+{gone} stale)' if gone else ''} | {ok} | {result} |")
     unused = [f for f in findings if f["check"] == "unused-index"]
+    left_out = [f for f in stats.get("scans_left_out", []) if fnmatch.fnmatchcase(f["table"], args.tables)]
     lines.append(f"| unused-index (report) | {len(unused)} | | {sum(1 for f in unused if not f['constraint'])} "
                  f"not backing a constraint |")
     lines.append("")
+    if left_out:
+        lines += [describe_left_out(left_out, 10 * args.min_rows), ""]
     if failing:
         lines += ["### Failing findings", "", "| Check | Subject | Detail | Suggested DDL |", "| --- | --- | --- | --- |"]
         for f in failing:
