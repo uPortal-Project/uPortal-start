@@ -142,10 +142,10 @@ for part in "$@"; do
         nightly) playwright nightly tests/redis/sessions-nightly.spec.ts ;;
         specs) workers=2 playwright specs "${specs[@]}" ;;
         restart)
-            REDIS_RESTART=before playwright restart-before tests/redis/restart.spec.ts
+            REDIS_RESTART=before playwright restart-before tests/redis/restart.spec.ts tests/redis/skin-restart.spec.ts
             ./gradlew -q tomcatStop
             start_portal
-            REDIS_RESTART=after playwright restart-after tests/redis/restart.spec.ts
+            REDIS_RESTART=after playwright restart-after tests/redis/restart.spec.ts tests/redis/skin-restart.spec.ts
             ;;
         outage) playwright outage tests/redis/outage.spec.ts ;;
         tls)

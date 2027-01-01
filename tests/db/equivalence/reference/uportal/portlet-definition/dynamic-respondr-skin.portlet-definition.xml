@@ -2,7 +2,7 @@
   <title>Dynamic Respondr Skin</title>
   <name>Dynamic Respondr Skin</name>
   <fname>dynamic-respondr-skin</fname>
-  <desc>Compiles Bootstrap LESS dynamically, allowing administrators to make some skin configuration choices in a UI.  Supports the optional 'dynamic' strategy for Respondr.</desc>
+  <desc>Colors and skin of every page, which administrators choose in a UI.  Supports the optional 'dynamic' strategy for Respondr.</desc>
   <type>Portlet</type>
   <timeout>30000</timeout>
   <portlet-descriptor>

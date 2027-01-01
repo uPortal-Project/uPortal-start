@@ -60,6 +60,6 @@
   <portlet-preference>
     <name>content</name>
     <readOnly>false</readOnly>
-    <value>\n        \n            &lt;script src="/resource-server/webjars/vue/dist/vue.min.js"&gt;&lt;/script&gt;\n            &lt;script src="/resource-server/webjars/uportal__waffle-menu/dist/waffle-menu.min.js" defer&gt;&lt;/script&gt;\n            &lt;waffle-menu\n                    url="/uPortal/api/v4-3/dlm/portletRegistry.json?category=Quicklinks"\n                    style="position: relative; top: 0.25rem;"&gt;\n            &lt;/waffle-menu&gt;\n        \n    </value>
+    <value>\n        \n            &lt;script src="/resource-server/webjars/vue/dist/vue.min.js"&gt;&lt;/script&gt;\n            &lt;script src="/resource-server/webjars/uportal__waffle-menu/dist/waffle-menu.min.js" defer&gt;&lt;/script&gt;\n            &lt;waffle-menu\n                    url="/uPortal/api/v4-3/dlm/portletRegistry.json?category=Quicklinks"\n                    button-color="var(--up-header-text-color, #fff)"\n                    style="position: relative; top: 0.25rem;"&gt;\n            &lt;/waffle-menu&gt;\n        \n    </value>
   </portlet-preference>
 </portlet-definition>

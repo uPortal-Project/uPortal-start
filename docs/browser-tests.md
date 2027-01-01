@@ -122,7 +122,6 @@ change.
 
 | Area | Defect | Spec |
 | --- | --- | --- |
-| Skins | With "Dynamic Skins" on, the page has no style sheet of the skin. The portlet Dynamic Respondr Skin compiles LESS, and `defaultSkin` has none (MOD-I619). Its form is on the page twice. | `dynamic-skin.spec.ts` |
 | Tenants | Removing a tenant leaves its fragments and groups behind, because the portal can't delete those types (MOD-I620). | `tenant-manager-changes.red.spec.ts` |
 | Permissions, Directory | A directory search with `*` finds nobody, although the label of the field offers it (MOD-I621). | `directory.spec.ts` |
 | Entity picker | The older `entity-selector` flow doesn't let a stored choice be taken out. The picker of the admin pages does (MOD-I622). | `entity-picker.spec.ts` |

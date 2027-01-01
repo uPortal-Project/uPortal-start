@@ -102,6 +102,12 @@ test.describe("The window with a portlet's settings", () => {
     const cancel = window.getByRole("button", { name: "Cancel" });
     await expect(cancel).toBeVisible();
     await expectUsable(page, "Manage This Skin", link);
+    // Tab may have stopped at a button, whose colors take a moment to change
+    await page.evaluate(async () => {
+      await Promise.all(
+        document.getAnimations().map(async ({ finished }) => finished),
+      );
+    });
     const results = await new AxeBuilder({ page })
       .include("#config-lightbox")
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
