@@ -85,7 +85,8 @@ takes `scale`, and `HTTP replay` takes `record`, which makes a new recording.
 ### On your own machine
 
 The slow jobs take hours of runner time. Run the part that your change touches first. This is the job
-`Playwright: hsqldb`, with a JDK 21 in `JAVA_HOME` and Node.js 24:
+`Playwright: hsqldb`, with a JDK 21 in `JAVA_HOME` and the
+Node.js of `.node-version` ([how to get it](../../README.md#prerequisites)):
 
 ```bash
 cp gradle.properties.example gradle.properties   # set uPortalVersion to your uPortal build

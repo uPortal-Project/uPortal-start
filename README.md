@@ -33,6 +33,17 @@ whichever JDK `JAVA_HOME` points to.  Gradle finds JDKs installed in the usual p
 or by IntelliJ IDEA;  for a JDK somewhere else, add
 `org.gradle.java.installations.paths=/path/to/jdk-21` to `~/.gradle/gradle.properties`.
 
+You need Node.js only if you run `node`, `npm` or `npx` yourself, such as for the browser tests.  The Gradle
+tasks download their own, in the version of `nodejsVersion` in `gradle.properties`.  For your shell and
+for CI, the file `.node-version` has the major version.  A version manager can read it:
+
+  - [fnm][] (recommended):  add `eval "$(fnm env --use-on-cd --shell bash)"` to your `.bashrc` and open a
+    new shell.  Its readme has the line for other shells.  Run `fnm install` in this directory once.  fnm
+    then switches to that version when you enter the directory.
+  - [mise][]:  it has to be activated in your shell, and it doesn't read `.node-version` until you run
+    `mise settings add idiomatic_version_file_enable_tools node` once.  Then run `mise install` in this
+    directory.
+
 :warning: _Always use Git_ to obtain a copy of uPortal-start.  (Please ignore the _Download ZIP_
 option provided by GitHub.)  The uPortal Developer Community makes improvements to uPortal-start
 every week:  new features, bug fixes, performance enhancements, additions to documentation, _&c._
@@ -523,6 +534,8 @@ SOFFIT=required npx playwright test --config=tests/uportal-pw.config.ts tests/so
 [Eclipse Temurin 21]: https://adoptium.net/temurin/releases/?version=21
 [Azul Zulu 21]: https://www.azul.com/downloads/?version=java-21-lts&package=jdk
 [Git Client]: https://git-scm.com/downloads
+[fnm]: https://github.com/Schniz/fnm
+[mise]: https://mise.jdx.dev/
 [Upgrading to uPortal 6.0]: https://github.com/uPortal-Project/uPortal/blob/master/docs/UPGRADING-6.0.md
 [Which Tomcat for which uPortal]: https://github.com/uPortal-Project/uPortal/blob/master/docs/UPGRADING-6.0.md#which-tomcat-for-which-uportal
 [Apache Tomcat Servlet Container]: https://tomcat.apache.org/
