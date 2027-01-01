@@ -9,6 +9,27 @@
     ],
     "differences": [
         {
+            "id": "theme-menus-and-dialogs",
+            "path": "/uPortal/*",
+            "method": "GET",
+            "field": "body",
+            "detail": "^(\\+ +(dialog#(ratePortletModal\\{node\\}|direct-url-modal|config-lightbox)\\.modal\\.up-dialog|a\\.directUrl\\.up-portlet-control\\[href=#\\]|a#portletOptions_[^.]+\\.btn\\.btn-link\\.dropdown-toggle\\[href=javascript:void\\(0\\);\\]\\[role=button\\])|- +(div#(ratePortletModal\\{node\\}\\.fade\\.modal\\[role=dialog\\]|(direct-url-modal|config-lightbox)\\.fade\\.modal)|a\\.directUrl\\.up-portlet-control)|[+-] +h4(#(config-lightbox|direct-url)-title)?\\.modal-title \\\".*\\\")$",
+            "reason": "The theme's dialogs are <dialog> elements with a title that names them, and its menus and dialogs work without Bootstrap's scripts (uPortal \"refactor(theme): open menus and dialogs without bootstrap's scripts\"). The toggle of the Options menu has the role of a button, and the link that opens the Direct URL dialog has an href, so that the keyboard reaches it.",
+            "log": "MOD-I1007",
+            "visible": true,
+            "upgrading": "Respondr's menus and dialogs don't use Bootstrap's scripts"
+        },
+        {
+            "id": "bootstrap-5-3-9-script",
+            "path": "/resource-server/webjars/bootstrap/dist/js/bootstrap.bundle.min.js",
+            "method": "GET",
+            "field": "body",
+            "to": { "kind": "text", "length": 80704, "sha": "4ad2ad30a7df1fa0" },
+            "reason": "The resource server has the scripts of Bootstrap 5.3.9. 5.17 had those of 5.3.8.",
+            "log": "uPortal-start \"build(resource-server): use the bootstrap scripts of 5.3.9\"",
+            "visible": false
+        },
+        {
             "id": "tomcat-error-page-no-version",
             "path": "*",
             "field": "body",
