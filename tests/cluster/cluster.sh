@@ -3,8 +3,9 @@
 # Two-node cluster test. See docs/cluster-tests.md.
 #
 # Runs two uPortal Tomcats from this checkout on one PostgreSQL 18 database, with uPortal's
-# default cluster configuration (cache removals sent over JGroups, JDBC_PING discovery in the
-# shared database, UP_MUTEX cluster locks for the clustered jobs), and checks:
+# default cluster configuration (cache removals sent through the database, UP_MUTEX cluster locks
+# for the clustered jobs), and checks the following. cluster-join and split-heal run only with
+# --transport jgroups:
 #
 #   cluster-join             node B joins node A's JGroups cluster when it starts: both nodes
 #                            install the same view of two members within 30 s of node B's
@@ -46,22 +47,23 @@
 #                                   (abandonedLockAge=PT0S), so another node can take it
 #                  event-flush-delayed  the nodes write their portal events only 120 s after
 #                                   they start (flushInitialDelay=PT120S)
-#                  join-gives-up    node B waits 1 ms for an answer to its JOIN and tries once
+#                  join-gives-up    (selects --transport jgroups) node B waits 1 ms for an answer to its JOIN and tries once
 #                                   (GMS join_timeout=1, max_join_attempts=1)
-#                  merge-clear-off  the nodes keep their caches when JGroups merges them
+#                  merge-clear-off  (selects --transport jgroups) the nodes keep their caches when JGroups merges them
 #                                   (clearCachesOnMerge=false)
-#   --transport T  how the nodes send each other their cache removals: jgroups (default) or database.
-#                With database there is no JGroups cluster, so cluster-join and split-heal don't run
-#   --join-starts N  only measure joins: start node A, then start and stop node B N times and
+#   --transport T  how the nodes send each other their cache removals: database or jgroups. Without
+#                it the nodes use uPortal's default, which has to be the database
+#   --join-starts N  only measure joins over JGroups: start node A, then start and stop node B N times and
 #                count how often cluster-join passed (build/cluster/join-starts.txt)
-#   --lone-restarts N  only measure a lone node's restart after a crash: start node A alone,
+#   --lone-restarts N  only measure a lone node's restart after a crash with JGroups: start node A alone,
 #                then N times kill -9 it and start it again, and time how long it waits on the
 #                coordinator row it left in JGROUPSPING (build/cluster/lone-restarts.txt)
 #   --permission-rounds N  run permission-rounds with N rounds of a grant and a revocation
 #                (default 10, and 0 with --fault; 0 skips the check); the outcome of each change
 #                is in build/cluster/permission-rounds.txt
 #   --keep       leave the nodes and the database running afterwards
-#   --no-deploy  reuse the database and the nodes deployed by an earlier --keep run
+#   --no-deploy  reuse the database and the nodes deployed by an earlier --keep run, which has to be
+#                one with the same transport
 #
 # Needs Docker, curl, Node.js, a JDK 21 in JAVA_HOME (the portal and Gradle), and iptables
 # as root or through sudo without a password (split-heal). Node A is this checkout's Tomcat
@@ -74,7 +76,7 @@ cd "$(dirname "$0")/../.." || exit 1
 ROOT=$(pwd)
 
 FAULT=
-TRANSPORT=jgroups
+TRANSPORT=
 JOIN_STARTS=0
 LONE_RESTARTS=0
 PERMISSION_ROUNDS=
@@ -91,7 +93,7 @@ while [ $# -gt 0 ]; do
         --keep) KEEP=true ;;
         --no-deploy) DEPLOY=false ;;
         --) shift; GRADLE_EXTRA=("$@"); break ;;
-        -h|--help) sed -n '2,69p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,71p' "$0"; exit 0 ;;
         *) echo "Unknown argument: $1" >&2; exit 2 ;;
     esac
     shift
@@ -112,7 +114,16 @@ if [ -n "$FAULT" ] && [ -z "${FAULT_CHECKS[$FAULT]+x}" ]; then
     echo "Unknown fault '$FAULT'; faults: ${!FAULT_CHECKS[*]}" >&2
     exit 2
 fi
-case "$TRANSPORT" in jgroups|database) ;; *) echo "Unknown transport '$TRANSPORT'" >&2; exit 2 ;; esac
+case "$TRANSPORT" in ''|jgroups|database) ;; *) echo "Unknown transport '$TRANSPORT'" >&2; exit 2 ;; esac
+if [ "$JOIN_STARTS" -gt 0 ] || [ "$LONE_RESTARTS" -gt 0 ] ||
+    [ "$FAULT" = join-gives-up ] || [ "$FAULT" = merge-clear-off ]; then
+    [ "$TRANSPORT" != database ] || { echo "This run needs --transport jgroups" >&2; exit 2; }
+    TRANSPORT=jgroups
+fi
+# Only a chosen transport is written to the nodes' settings, so that a run without one tests the
+# default of uPortal
+CHOSEN_TRANSPORT=$TRANSPORT
+TRANSPORT=${TRANSPORT:-database}
 # A seeded fault does not need the rounds, and under replication-off each of them waits out its bound
 if [ -z "$PERMISSION_ROUNDS" ]; then
     if [ -n "$FAULT" ]; then PERMISSION_ROUNDS=0; else PERMISSION_ROUNDS=10; fi
@@ -220,7 +231,7 @@ append_properties() {  # append_properties <node> <server name>
         cat tests/cluster/cluster.properties
         echo "# Node name in UP_MUTEX.SERVER_ID and UP_RAW_EVENTS.SERVER_ID (tests/cluster/cluster.sh)"
         echo "org.apereo.portal.PortalInfoProvider.serverName=$2"
-        echo "org.apereo.portal.cache.cluster.transport=$TRANSPORT"
+        [ -z "$CHOSEN_TRANSPORT" ] || echo "org.apereo.portal.cache.cluster.transport=$CHOSEN_TRANSPORT"
         case "$FAULT" in
             replication-off)
                 echo "# Seeded fault (tests/cluster/cluster.sh --fault replication-off)"
@@ -351,11 +362,15 @@ both_poll() {  # two servers whose row is there and that haven't ended (-1)
     [ "$(sql "select count(*) from up_cache_server where heartbeat >= 0" 2> /dev/null)" = 2 ]
 }
 
-wait_for_cluster() {  # both nodes registered in JGroups' JDBC_PING table, and in one view
+wait_for_cluster() {  # both nodes read the database, or are in one JGroups view
     local n
     show_nodes
     if [ "$TRANSPORT" = database ]; then
-        poll 60 both_poll || { log "Not both nodes read the cache removals in the database"; return 1; }
+        if ! poll 60 both_poll; then
+            log "Not both nodes read the cache removals in the database"
+            [ "$FAULT" = replication-off ]  # the nodes don't send each other any
+            return
+        fi
         log "Both nodes read the cache removals in the database"
         return 0
     fi
@@ -466,7 +481,7 @@ check_portlet_invalidation() {
         elapsed=$(( $(now_ms) - started ))
         record invalidation-portlet PASS "node B showed the new title ${elapsed} ms after the import on node A"
     else
-        record invalidation-portlet FAIL "node B still showed '$(portlet_title_on b "$b")' 30 s after node A imported '$changed' (database: '$(sql "select portlet_title from up_portlet_def where portlet_fname = '$PORTLET_FNAME'")')$(late_by 270 title_is b "$b" "$changed"); $(view_state)"
+        record invalidation-portlet FAIL "node B still showed '$(portlet_title_on b "$b")' 30 s after node A imported '$changed' (database: '$(sql "select portlet_title from up_portlet_def where portlet_fname = '$PORTLET_FNAME'")')$(late_by 270 title_is b "$b" "$changed")$([ "$TRANSPORT" = database ] || echo "; $(view_state)")"
     fi
     curl -sS -b "$a" -H "$(csrf_header a "$a")" -o /dev/null -F "file=@$OUT/portlet-original.xml;type=text/xml" "$(node_url a)/api/import"
 }
@@ -1179,7 +1194,7 @@ if [ "$setup_ok" = true ]; then
     check_events_aggregated
     check_no_overlap
 fi
-jgroups_report
+[ "$TRANSPORT" = database ] || jgroups_report
 collect_logs
 cleanup
 

@@ -21,10 +21,11 @@ they are, and the next `tomcatDeploy` or `portalInit` removes the instrumentatio
 
 A request's statements are the ones its Tomcat thread (`http-nio-*`) and the portlet threads it
 starts (`uP-PortletExec-*`) log while it runs. Background jobs (event flushing, aggregation and
-the other scheduled tasks on `uP-TaskExec-*`, `uP-TaskSched-*` and `uP-LockExec-*`) and JGroups
-are not counted. The connection pool's check of a connection isn't either: the pool runs it on
-any thread that borrows a connection, when the last check is some time ago. Plain JDBC (the
-layout, group and permission stores) is counted as well as Hibernate's statements.
+the other scheduled tasks on `uP-TaskExec-*`, `uP-TaskSched-*` and `uP-LockExec-*`) and the cache
+removals between servers (`uP-CacheInvalidation*`) are not counted. The connection pool's check of a
+connection isn't either: the pool runs it on any thread that borrows a connection, when the last check
+is some time ago. Plain JDBC (the layout, group and permission stores) is counted as well as
+Hibernate's statements.
 
 Each request is made three times in a row: `first` is the count of the first time and `warm` the
 count of the third, once the caches are filled. The requests always run in the same order after a

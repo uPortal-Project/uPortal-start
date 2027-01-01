@@ -10,8 +10,9 @@ change to uPortal's caches, its cluster locks, its scheduled jobs or its Hiberna
 The nodes use uPortal's default cluster configuration, unchanged:
 
 * **Cache removals:** for about 110 caches in uPortal's `cache-regions.properties`, a node sends
-  its removals to the other node, which drops the same entries. They go over JGroups (`properties/jgroups.xml`: TCP, `JDBC_PING` discovery through
-  the `JGROUPSPING` table in the shared database, AES encryption, an `AUTH` token).
+  its removals to the other node, which drops the same entries. They go through the tables
+  `UP_CACHE_SERVER` and `UP_CACHE_BATCH` of the shared database. With `--transport jgroups` they go
+  over JGroups (`properties/jgroups.xml`).
   Hibernate's two update timestamps regions are the only ones that copy their values.
 * **Cluster locks:** each clustered job (raw-event aggregation, event and session purges,
   dimension population, portlet-rating aggregation, portlet-cookie purge) runs inside
@@ -27,22 +28,22 @@ it in `.gradle/tomcat-b` on port 8180 (shutdown port 8105), without CAS. The tes
 `UP_MUTEX.SERVER_ID` and `UP_RAW_EVENTS.SERVER_ID`. `tests/cluster/cluster.properties`, appended
 to both nodes' `uPortal.properties`, shortens the clustered jobs' periods to about 7 s and the
 aggregation delay to 5 s, so the test does not wait minutes for each run. The lock-abandonment age
-stays at the default 60 s. The harness also logs `ClusterLockServiceImpl` at `TRACE` and each
-JGroups view on both nodes, and starts the checks once both nodes have logged a view of two
-members. JGroups writes through java.util.logging, and the harness reads its lines from
+stays at the default 60 s. The harness also logs `ClusterLockServiceImpl` at `TRACE`, and starts the
+checks once both nodes have their row in `UP_CACHE_SERVER`. Over JGroups, it logs each view and waits
+until both nodes have logged one of two members. JGroups writes through java.util.logging, and the harness reads its lines from
 Tomcat's `catalina.*` logs and the portal log.
 
 ## The checks
 
 | Check | What it does | Bound |
 | --- | --- | --- |
-| `cluster-join` | Node B joins node A's JGroups cluster when it starts. `tests/cluster/cluster-join.mjs` reads both nodes' Tomcat logs and finds when the two installed the same view of two members, counted from node B's first JGroups line | 30 s |
+| `cluster-join` (JGroups only) | Node B joins node A's JGroups cluster when it starts. `tests/cluster/cluster-join.mjs` reads both nodes' Tomcat logs and finds when the two installed the same view of two members, counted from node B's first JGroups line | 30 s |
 | `invalidation-portlet` | Node B reads a portlet definition (`/api/portlet/what-is-uportal.json`), node A imports it with a new title (`/api/import`), node B must show the new title | 30 s |
 | `invalidation-layout` | Node B loads the student's layout, node A adds a tab to it (`/api/layout?action=addTab`), a new student session on node B must have the tab | 30 s |
 | `invalidation-permission` | Both nodes deny the student the Permissions Manager portlet; node A grants SUBSCRIBE on it, and a new student session on node A, then on node B must allow it; node A revokes it, and a new session on node B must be denied again | 330 s (see below) |
 | `permission-session` | On each node, a student session denied before the grant must be allowed after it. A session allowed before the revocation must be denied after it. Both are polled before any new student login on that node. A failure also gives the user name `/api/session.json` returns for the session | 30 s |
 | `permission-rounds` | Node A grants and revokes the permission 10 times (`--permission-rounds`) while 4 student sessions on node B, which checked it before, follow each change. After each change the sessions poll node B one request after the other until each has seen it, and then each must still see it. A missed change is listed in `build/cluster/permission-rounds.txt`, and the sessions log in again before the next change | 30 s per change |
-| `split-heal` | `iptables` drops the JGroups packets between the nodes (ports 7800 to 7810 on loopback) until each installs a view of one member. Node A imports a new portlet title and grants the student SUBSCRIBE on the Permissions Manager. Node B must still show the old title and deny the student, which shows the split held. The ports are opened again, and once both nodes install a MergeView node B must show the new title and allow its existing student session | 30 s after the merge |
+| `split-heal` (JGroups only) | `iptables` drops the JGroups packets between the nodes (ports 7800 to 7810 on loopback) until each installs a view of one member. Node A imports a new portlet title and grants the student SUBSCRIBE on the Permissions Manager. Node B must still show the old title and deny the student, which shows the split held. The ports are opened again, and once both nodes install a MergeView node B must show the new title and allow its existing student session | 30 s after the merge |
 | `jobs-once` | Once node B's scheduled tasks run (120 s after it starts), every test user logs in and renders their layout three times on each node; once the aggregator has read all raw events, each interval's login and portlet-render aggregates (group Everyone) must have grown by exactly the number of raw events | |
 | `failover-takeover` | A table lock on `UP_EVENT_AGGR_STATUS` makes the next aggregation run wait inside its cluster lock. The test waits 95 s, past the abandonment age and the server bias, before it kills the holder. The other node must not take the lock in that time. The kill is a `kill -9`, and the table lock is released after it. The other node must take the lock over no sooner than 60 s after the dead node's last update (it is not abandoned before), and no later than 60 s + the 28 s server bias + 60 s. The test reads `UP_MUTEX` once a second and counts the node that locked it last, also after it released the lock (uPortal then moves `SERVER_ID` to `PREV_SERVER_ID`): the survivor's first run can end in less than a second | 148 s |
 | `failover-jobs-once` | Like `jobs-once`, over events made before the kill (on both nodes) and after it: the survivor aggregates them all, once | |
@@ -59,7 +60,7 @@ the removals node A sent must not keep the old decision.
 batch of removals they send and receive (`org.apereo.portal.cache.invalidation` at
 `DEBUG`, in `logs-a/portal/portal.log` and `logs-b/portal/portal.log`).
 
-A node that fails to join is split from the cluster. It forms a cluster of its own, and drops the
+With JGroups, a node that fails to join is split from the cluster. It forms a cluster of its own, and drops the
 other node's messages as coming from a non-member until `MERGE3` merges the two. In a local run that
 took 92 s. A JOIN times out when the other node doesn't have the address to answer yet. uPortal 6.0
 tries it 8 times (`join_timeout=1000`, `max_join_attempts=8` in `jgroups.xml`), and `cluster-join`
@@ -96,8 +97,8 @@ seeded fault and passes only if the checks meant to catch it fail:
 | `lock-ignored` | `org.apereo.portal.concurrency.locking.ClusterLockDao.abandonedLockAge=PT0S`: a held lock counts as abandoned at once | `failover-takeover` |
 | (fixture) | `tests/cluster/fixtures/overlap-*.log`: two node logs where the aggregation job runs on both at once, checked before each run | `no-overlap` |
 | `event-flush-delayed` | `org.apereo.portal.events.handlers.db.PortalEventDaoQueuingEventHandler.flushInitialDelay=PT120S`: events are written 120 s after start | `events-aggregated` |
-| `join-gives-up` | Node B's `jgroups.xml` with `join_timeout="1" max_join_attempts="1"`: node B gives up on its JOIN at once and forms a cluster of its own | `cluster-join` |
-| `merge-clear-off` | `org.apereo.portal.cache.clearCachesOnMerge=false`: the nodes keep their caches when JGroups merges them | `split-heal` |
+| `join-gives-up` (JGroups only) | Node B's `jgroups.xml` with `join_timeout="1" max_join_attempts="1"`: node B gives up on its JOIN at once and forms a cluster of its own | `cluster-join` |
+| `merge-clear-off` (JGroups only) | `org.apereo.portal.cache.clearCachesOnMerge=false`: the nodes keep their caches when JGroups merges them | `split-heal` |
 
 `lock-ignored` makes node B take a lock node A still holds, but node B rarely runs the job while node
 A is inside it. `no-overlap` failed under this fault in only one of three runs. That is why the fixture
@@ -117,9 +118,9 @@ You need Docker, Node.js, curl, a JDK 21 for the portal and Gradle (see
 ```bash
 tests/cluster/cluster.sh                          # deploy, start both nodes, run every check
 tests/cluster/cluster.sh --fault replication-off  # a seeded fault must be caught
-tests/cluster/cluster.sh --transport database     # cache removals through the database
+tests/cluster/cluster.sh --transport jgroups      # cache removals over JGroups
 tests/cluster/cluster.sh --keep                   # leave the nodes and the database running
-tests/cluster/cluster.sh --no-deploy              # reuse them (after --keep)
+tests/cluster/cluster.sh --no-deploy              # reuse them (after --keep with the same transport)
 tests/cluster/cluster.sh --join-starts 20         # start node B 20 times, count the joins
 tests/cluster/cluster.sh --permission-rounds 50   # 50 grants and 50 revocations in permission-rounds
 tests/cluster/cluster.sh --lone-restarts 10       # crash and restart node A alone 10 times
@@ -128,8 +129,9 @@ tests/cluster/cluster.sh --lone-restarts 10       # crash and restart node A alo
 `SPLIT_HEAL_STATEMENTS=1` in the environment also counts the statements that PostgreSQL runs in the
 30 seconds after `split-heal` has merged the nodes, when they fill their caches again.
 
-With `--transport database` the nodes send each other their cache removals through the database.
-There is no JGroups cluster then, so `cluster-join` and `split-heal` don't run.
+Without `--transport` the script doesn't write the setting, so the run also shows that the database is
+uPortal's default. `cluster-join` and `split-heal` need a JGroups cluster and run only with
+`--transport jgroups`. Their two faults, `--join-starts` and `--lone-restarts` select it.
 
 `--permission-rounds` sets the number of rounds of `permission-rounds`, 10 by default. With
 `--fault` the default is 0, which skips the check. `--join-starts` skips the checks. It starts node A, then starts and stops node B N times, and writes
@@ -145,4 +147,4 @@ both nodes' logs in `build/cluster/logs-a` and `logs-b`; on GitHub Actions faile
 become annotations and the results a job summary.
 
 `.github/workflows/integration.yml` runs the test (job `cluster`) in each of its runs against uPortal
-built from source, and nightly also with each seeded fault.
+built from source, and nightly also over JGroups and with each seeded fault.

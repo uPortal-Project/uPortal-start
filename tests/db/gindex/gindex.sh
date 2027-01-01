@@ -452,7 +452,8 @@ sign_in() {
     fi
     echo "CREATE SCHEMA IF NOT EXISTS gindex; CREATE EXTENSION IF NOT EXISTS pg_stat_statements SCHEMA gindex;" | dbsql || return 1
     # The portal's jobs start two minutes after it, and their statements would count for a sign-in.
-    # Their first run has no property, so the portal starts once with a changed copy of the file
+    # Their first run has no property, so the portal starts once with a changed copy of the file.
+    # The reads of the cache removals, about two a second, do count
     local jobs=.gradle/tomcat/webapps/uPortal/WEB-INF/classes/properties/contexts/schedulerContext.xml started
     cp "$jobs" "$OUT/schedulerContext.xml" || return 1
     sed 's/ initial-delay="[0-9]*"/ initial-delay="86400000"/' "$OUT/schedulerContext.xml" > "$jobs"

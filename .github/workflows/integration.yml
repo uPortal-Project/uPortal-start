@@ -1503,19 +1503,20 @@ jobs:
             .gradle/tomcat/logs/
 
   # MOD-D29: two uPortal nodes on one PostgreSQL 18 database, with uPortal's default
-  # cluster configuration (cache removals sent over JGroups, UP_MUTEX cluster locks). Checks cache
+  # cluster configuration (cache removals sent through the database, UP_MUTEX cluster locks). Checks cache
   # invalidation across the nodes, that clustered jobs run once, and lock failover when the node
   # holding a lock dies (tests/cluster/cluster.sh, docs/cluster-tests.md).
   cluster:
-    name: "Cluster: two nodes${{ matrix.fault && format(', seeded fault {0}', matrix.fault) || '' }}"
+    name: "Cluster: two nodes${{ matrix.transport && format(', {0}', matrix.transport) || '' }}${{ matrix.fault && format(', seeded fault {0}', matrix.fault) || '' }}"
     needs: [uportal]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        # Nightly, each seeded fault must make the checks meant to catch it fail
-        fault: ${{ fromJSON(needs.uportal.outputs.set == 'nightly' && '["", "replication-off", "lock-ignored", "event-flush-delayed", "join-gives-up", "merge-clear-off"]' || '[""]') }}
+        # Nightly, the checks also run over JGroups, and each seeded fault must make the checks meant
+        # to catch it fail
+        include: ${{ fromJSON(needs.uportal.outputs.set == 'nightly' && '[{"fault":""}, {"transport":"jgroups"}, {"fault":"replication-off"}, {"fault":"lock-ignored"}, {"fault":"event-flush-delayed"}, {"fault":"join-gives-up"}, {"fault":"merge-clear-off"}]' || '[{"fault":""}]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1557,26 +1558,29 @@ jobs:
       - name: Deploy two nodes on PostgreSQL 18 and run the cluster checks
         env:
           FAULT: ${{ matrix.fault }}
+          TRANSPORT: ${{ matrix.transport }}
         run: |
           options=()
+          if [ -n "$TRANSPORT" ]; then options+=(--transport "$TRANSPORT"); fi
           if [ -n "$FAULT" ]; then options+=(--fault "$FAULT"); fi
           tests/cluster/cluster.sh "${options[@]}" -- -PdbWaitSeconds=600
       - name: Summary
         if: always()
         run: |
           {
-            echo "### Two-node cluster${FAULT:+, seeded fault $FAULT}"
+            echo "### Two-node cluster${TRANSPORT:+, $TRANSPORT}${FAULT:+, seeded fault $FAULT}"
             echo '```'
             cat build/cluster/results.txt 2> /dev/null || echo "no results"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
         env:
           FAULT: ${{ matrix.fault }}
+          TRANSPORT: ${{ matrix.transport }}
       - name: Upload results and logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: integration-cluster${{ matrix.fault && format('-{0}', matrix.fault) || '' }}
+          name: integration-cluster${{ matrix.transport && format('-{0}', matrix.transport) || '' }}${{ matrix.fault && format('-{0}', matrix.fault) || '' }}
           path: build/cluster/
 
   # MOD-D29: the UI specs on Firefox, WebKit and a phone viewport, the axe-core accessibility
