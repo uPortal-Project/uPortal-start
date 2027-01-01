@@ -53,9 +53,8 @@ task playwrightRun(type: NpxTask, dependsOn: [
     args = ['test', '--config=tests/uportal-pw.config.ts']
 }
 
-// prepareSkinResources copies the .less sources into the work dir that
-// compileLess0 reads. Order it after the fixture so the regenerated
-// playwrightSkin files (not the stale committed copies) get compiled.
+// prepareSkinResources copies the skins into the WAR. Order it after the fixture so that the
+// WAR gets the regenerated playwrightCssSkin files (not the stale committed copies).
 // Deferred to projectsEvaluated so the cross-project lookup doesn't trigger
 // eager configuration of :overlays:uPortal.
 // overlays/uPortal does not create prepareSkinResources when the build runs dataImport (or when

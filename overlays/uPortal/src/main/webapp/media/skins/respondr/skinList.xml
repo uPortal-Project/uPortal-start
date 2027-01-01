@@ -59,15 +59,5 @@
     </skin-description>
   </skin>
 
-  <skin>
-    <skin-key>playwrightSkin</skin-key>
-    <skin-name>playwrightSkin</skin-name>
-    <skin-description>
-      Test fixture skin used by tests/ux/skin/custom-skin.spec.ts to guard the
-      common.less import path (regression test for uPortal PR #2982).
-      Regenerated on every playwrightRun by :overlays:uPortal:playwrightSkinFixture.
-    </skin-description>
-  </skin>
-
 </skins>
 

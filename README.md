@@ -397,7 +397,17 @@ set your colors and write your own rules in `{name}/css/skin.css`.  It is plain 
 uPortal's own.  `{name}.css` and `{name}-rtl.css` load both, the second one for languages that are
 written from right to left.
 
-With uPortal 5, the task writes a skin in SCSS.  Its settings are in `{name}/scss/variables.scss` and
+If you have a LESS skin from uPortal 5, put `{name}.less` and the directory `{name}` there and run:
+
+```console
+    $ ./gradlew skinConvertLess -DskinName={name}
+```
+
+This writes the same three files.  `{name}/css/skin.css` has the variables that you changed, and your own
+rules as plain CSS.  Notes at its top say what you have to look at.  Your LESS files stay, and you can
+delete them.  Then compare the pages:  the look of uPortal's own parts is that of uPortal 6.
+
+With uPortal 5, `skinGenerate` writes a skin in SCSS.  Its settings are in `{name}/scss/variables.scss` and
 its rules in `{name}/scss/skin.scss`.
 
 ### How To Configure Your Deployment

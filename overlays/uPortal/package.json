@@ -3,7 +3,9 @@
   "private": true,
   "scripts": {
     "compile-less": "lessc",
-    "compile-scss": "sass"
+    "compile-scss": "sass",
+    "convert-less": "node ../../etc/skin/converter/convert.mjs",
+    "test-converter": "node --test ../../etc/skin/converter/test/convert.test.mjs"
   },
   "devDependencies": {
     "less": "^3.13.0",

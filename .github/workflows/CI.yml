@@ -209,6 +209,9 @@ jobs:
         run: npm ci
       - name: Run npm run lint
         run: npm run lint
+      - name: Test the converter for LESS skins
+        working-directory: overlays/uPortal
+        run: npm ci && npm run test-converter
 
   commits:
     name: Commit messages

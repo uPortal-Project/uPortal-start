@@ -432,6 +432,38 @@
             "upgrading": "The type-ahead script and stylesheet are gone"
         },
         {
+            "id": "skin-portlet-description",
+            "path": "/uPortal/api/*",
+            "method": "GET",
+            "field": "body",
+            "detail": "^\\$\\..*\\.description: \"Compiles Bootstrap LESS dynamically, .*\" -> \"Colors and skin of every page, .*\"$",
+            "reason": "The Dynamic Respondr Skin portlet doesn't compile LESS any more, and its description says what it does now.",
+            "log": "MOD-I1002",
+            "visible": true,
+            "upgrading": "The colors of the Dynamic Respondr Skin portlet"
+        },
+        {
+            "id": "waffle-menu-button-color",
+            "path": "/uPortal/api/layoutDoc*",
+            "method": "GET",
+            "field": "body",
+            "detail": "^\\$\\.layout\\[\\d+\\]\\.staticContent: \".*<waffle-menu.*\" -> \".*<waffle-menu.*button-color=\\\\\"var\\(--up-header-text-color, #fff\\)\\\\\".*\"$",
+            "reason": "The grid icon of the quickstart's waffle-menu has the color of the header's text, so that it can be seen on a light header too.",
+            "log": "MOD-I1002",
+            "visible": true,
+            "upgrading": "The colors of the Dynamic Respondr Skin portlet"
+        },
+        {
+            "id": "less-test-skin-removed",
+            "path": "/uPortal/media/skins/respondr/playwrightSkin.css",
+            "status": 404,
+            "field": "*",
+            "reason": "uPortal-start doesn't compile LESS skins for uPortal 6. Its LESS test skin playwrightSkin is gone, so its stylesheet answers 404. The test skin playwrightCssSkin has its place.",
+            "log": "uPortal-start \"feat(skin)!: convert LESS skins to plain CSS\"",
+            "visible": true,
+            "upgrading": "The Respondr skin is plain CSS"
+        },
+        {
             "id": "web-components-admin-marketplace",
             "path": "/uPortal/api/marketplace/entries.json",
             "roles": [
