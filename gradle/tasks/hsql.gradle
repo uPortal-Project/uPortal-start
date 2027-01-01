@@ -37,6 +37,43 @@ private boolean verifyHsqlState(Project project, boolean verifyRunning) {
     }
 }
 
+/*
+ * HSQLDB makes a checkpoint by itself when its log has hsqldb.log_size MB.  The checkpoint waits for
+ * every open transaction, and no new one starts before it is done.  uPortal then hangs for good if a
+ * thread with an open transaction needs a second connection, as in the event aggregation.  0 turns it
+ * off.  The log and the file with the texts grow until hsqlStop, because only the statement CHECKPOINT
+ * frees deleted texts.  Each text takes at least lob_file_scale KB there, and uPortal stores a short
+ * one for each event.
+ */
+String hsqlSettings = 'hsqldb.tx=mvcc;hsqldb.log_size=0;hsqldb.lob_file_scale=1'
+
+/** Returns the output, or null if SqlTool fails.  With inBackground nobody waits for it. */
+private String runSqlTool(Project project, List<String> arguments, boolean inBackground = false) {
+    // SqlTool needs a copy of the rc file that points at this build's hsqlPort
+    File rcDir = project.layout.buildDirectory.dir('tmp/hsql').get().asFile
+    project.copy {
+        from 'etc/hsql/hsqldb.sqltool.rc'
+        into rcDir
+        filter(ReplaceTokens, tokens: project.portTokens)
+    }
+
+    String id = "sqlTool${System.nanoTime()}"
+    Map attributes = [executable: project.portalJava, spawn: inBackground]
+    if (!inBackground) {
+        attributes.resultproperty = "${id}.result"
+        attributes.outputproperty = "${id}.output"
+    }
+    project.ant.exec(attributes) {
+        arg(value: '-cp')
+        arg(value: project.configurations.hsqldb.asPath)
+        arg(value: 'org.hsqldb.cmdline.SqlTool')
+        arg(value: '--rcFile')
+        arg(value: "${rcDir}/hsqldb.sqltool.rc")
+        arguments.each { arg(value: it) }
+    }
+    return project.ant.properties["${id}.result".toString()] == '0' ? project.ant.properties["${id}.output".toString()] : null
+}
+
 task hsqlStart {
     group = 'HSQL'
     description = 'Start the embedded hsql server'
@@ -61,7 +98,7 @@ task hsqlStart {
             arg(value: classpath)
             arg(value: 'org.hsqldb.server.Server')
             arg(value: '--database.0')
-            arg(value: "file:./${hsqlDatabaseDir}/uPortal;hsqldb.tx=mvcc")
+            arg(value: "file:./${hsqlDatabaseDir}/uPortal;${hsqlSettings}")
             arg(value: '--dbname.0')
             arg(value: 'uPortal')
             arg(value: '--address')
@@ -72,6 +109,10 @@ task hsqlStart {
 
         ant.waitfor() {
             socket(server: 'localhost', port: hsqlPort)
+        }
+        // The settings above apply only to a new database
+        if (runSqlTool(rootProject, ['--sql', 'SET FILES LOG SIZE 0;', 'uPortalDb']) == null) {
+            logger.warn('HSQLDB keeps its automatic checkpoint, which can stop uPortal for good')
         }
     }
 }
@@ -86,33 +127,13 @@ task hsqlStop {
 
         logger.lifecycle('Stopping embedded HSQLDB uPortal database')
 
-        String classpathSeparatorCharacter = isWindows ? ';' : ':'
-        String classpath = '';
-        configurations.hsqldb.resolve().each {
-            if (classpath.length() != 0) {
-                classpath += classpathSeparatorCharacter
-            }
-            classpath += it.getAbsolutePath()
+        String checkpoint = runSqlTool(rootProject, ['uPortalDb', file('etc/hsql/checkpoint.sql').path])
+        if (checkpoint == null) {
+            logger.lifecycle("The space of deleted texts isn't freed, because the checkpoint failed")
+        } else if (checkpoint.contains('IN USE')) {
+            logger.lifecycle("The space of deleted texts isn't freed, because others are connected to the database")
         }
-
-        // SqlTool needs a copy of the rc file that points at this build's hsqlPort
-        File rcDir = layout.buildDirectory.dir('tmp/hsql').get().asFile
-        copy {
-            from 'etc/hsql/hsqldb.sqltool.rc'
-            into rcDir
-            filter(ReplaceTokens, tokens: portTokens)
-        }
-
-        ant.exec(executable: portalJava, spawn: true) {
-            arg(value: '-cp')
-            arg(value: classpath)
-            arg(value: 'org.hsqldb.cmdline.SqlTool')
-            arg(value: '--rcFile')
-            arg(value: "${rcDir}/hsqldb.sqltool.rc")
-            arg(value: '--sql')
-            arg(value: 'shutdown compact;')
-            arg(value: 'uPortalDb')
-        }
+        runSqlTool(rootProject, ['--sql', 'shutdown compact;', 'uPortalDb'], true)
 
         ant.waitfor() {
             not() {

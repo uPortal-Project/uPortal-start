@@ -116,7 +116,7 @@ hsql_start() {
         return
     fi
     nohup "${JAVA_HOME:+$JAVA_HOME/bin/}java" -cp "${jars[0]}" org.hsqldb.server.Server \
-        --database.0 "file:./$HSQL_DIR/uPortal;hsqldb.tx=mvcc" --dbname.0 uPortal \
+        --database.0 "file:./$HSQL_DIR/uPortal;hsqldb.tx=mvcc;hsqldb.log_size=0;hsqldb.lob_file_scale=1" --dbname.0 uPortal \
         --address localhost --port "$(hsql_port)" > /dev/null 2>&1 < /dev/null &
     for _ in $(seq 60); do
         if hsql_runs; then return 0; fi

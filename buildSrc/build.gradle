@@ -49,7 +49,7 @@ dependencies {
     testRuntimeOnly servletApiDependency
     testRuntimeOnly "javax.servlet.jsp:javax.servlet.jsp-api:${jspApiVersion}"
     testRuntimeOnly "javax.el:javax.el-api:${elApiVersion}"
-    // A database for SchemaSnapshotTest
+    // A database for SchemaSnapshotTest and HsqldbCheckpointTest
     testRuntimeOnly "org.hsqldb:hsqldb:${hsqldbVersion}"
 }
 
@@ -89,4 +89,6 @@ tasks.named('test') {
     inputs.file('../gradle.properties.example')
     // Read by JarScanSkipsTest
     inputs.file('../etc/tomcat/conf/catalina.properties')
+    // Read by HsqldbCheckpointTest
+    inputs.files('../gradle/tasks/hsql.gradle', '../etc/db/dump.sh')
 }

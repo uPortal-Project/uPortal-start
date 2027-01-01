@@ -33,6 +33,9 @@ COPY settings.gradle settings.gradle
 # jarScanCheck, a part of tomcatDeploy and so of dataInit, reads the jars that Tomcat skips
 COPY etc/tomcat/conf/catalina.properties etc/tomcat/conf/catalina.properties
 
+# hsqlStart and hsqlStop connect to the embedded database with it
+COPY etc/hsql etc/hsql
+
 # We need the data sets
 COPY data data
 
