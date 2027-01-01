@@ -15,13 +15,10 @@
       "stopTimeout": 40,
       "environment": [
         { "name": "PORTAL_HOME", "value": "/settings" },
-        { "name": "CATALINA_OPTS", "value": "-DuPortal.cacheManager.jgroups.bind_addr=SITE_LOCAL" },
         { "name": "ORG_APEREO_PORTAL_SESSION_STORETYPE", "value": "redis" }
       ],
       "portMappings": [
-        { "name": "http", "containerPort": 8080 },
-        { "name": "cluster", "containerPort": 7800 },
-        { "name": "cluster-check", "containerPort": 7900 }
+        { "name": "http", "containerPort": 8080 }
       ],
       "healthCheck": {
         "command": [

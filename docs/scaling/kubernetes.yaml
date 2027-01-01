@@ -51,8 +51,6 @@ spec:
               value: redis
           ports:
             - {name: http, containerPort: 8080}
-            - {name: cluster, containerPort: 7800}
-            - {name: cluster-check, containerPort: 7900}
           resources:
             # A start takes all the processors it gets.  So there is no limit for them
             # The heap gets half of the limit for memory
@@ -123,7 +121,7 @@ spec:
             backend:
               service: {name: uportal, port: {name: http}}
 ---
-# Only the instances reach each other's cluster ports.  Everyone may use the HTTP port
+# Everyone may use the HTTP port, and nothing else.  The instances don't connect to each other
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -135,12 +133,6 @@ spec:
   ingress:
     - ports:
         - {port: http}
-    - from:
-        - podSelector:
-            matchLabels: {app: uportal}
-      ports:
-        - {port: cluster}
-        - {port: cluster-check}
 ---
 # When nodes are emptied, one instance at a time goes
 apiVersion: policy/v1

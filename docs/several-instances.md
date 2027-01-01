@@ -10,12 +10,16 @@ settings for Amazon ECS weren't run.
 | --- | --- |
 | The database | the same `hibernate.connection.*` on each instance |
 | The sessions | Valkey or Redis. Without it, the users of an instance that goes have to sign in again |
-| The cache removals | the cluster ports 7800 and 7900 between the instances |
+| The cache removals | nothing to set. They go through the database |
 | `portal.home` | the same files on each instance |
 
-**Cluster.** The instances find each other through the table `JGROUPSPING` in the database. That
-works where a network has no multicast, and without rights in Kubernetes. Open the TCP ports 7800 and 7900 between
-the instances and to nothing else. `uPortal.cacheManager.jgroups.tcp.bind_port` and
+**Cache removals.** The instances send each other their cache removals through two tables of the
+database. They don't connect to each other, so the examples open only the HTTP port. A change shows on
+the others up to half a second later.
+
+Over JGroups, the option with `org.apereo.portal.cache.cluster.transport=jgroups`, the instances connect
+to each other. Open the TCP ports 7800 and 7900 between them and to nothing else, also in the example
+that you use. `uPortal.cacheManager.jgroups.tcp.bind_port` and
 `uPortal.cacheManager.jgroups.fd_sock.start_port` change them. Each instance tells the others its own
 address. `uPortal.cacheManager.jgroups.bind_addr` chooses one if it has several, such as
 `SITE_LOCAL` for the first private one. An address that is translated on the way doesn't work.
@@ -118,8 +122,8 @@ beside the heap (`docs/docker-images.md`).
 ## Kubernetes
 
 [scaling/kubernetes.yaml](scaling/kubernetes.yaml) has everything but the database and Valkey: the
-deployment with its probes, a service with sticky sessions for Traefik, a network policy for the cluster
-ports, a disruption budget and an autoscaler. Before you apply it:
+deployment with its probes, a service with sticky sessions for Traefik, a network policy for the HTTP
+port, a disruption budget and an autoscaler. Before you apply it:
 
 1. Build your image with `./gradlew dockerBuildImageWeb`, push it, and put its name into the file.
 2. `kubectl create secret generic uportal-settings --from-file=<your portal.home>`
@@ -141,7 +145,7 @@ from the documentation of AWS and **wasn't run**. Try it before you rely on it. 
 | Setting | Value |
 | --- | --- |
 | Network mode | `awsvpc`, so that each task has an address of its own |
-| Security group of the tasks | 8080 from the load balancer, 7800 and 7900 from the same group |
+| Security group of the tasks | 8080 from the load balancer |
 | Health check of the target group | `/uPortal/health-check/ready`, every 10 s, 3 failures |
 | `stickiness.enabled` of the target group | `true`, type `lb_cookie` |
 | `deregistration_delay.timeout_seconds` | 30. The default is 300, and a scale-in then takes 5 minutes |

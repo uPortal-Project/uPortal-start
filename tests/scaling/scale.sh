@@ -19,9 +19,9 @@
 #
 #   3. updates 2 instances: all of them stop, and then the new ones start.
 #
-# It passes when no request of the users failed, every user stayed signed in, the instances formed one
-# cluster, no new instance ran beside an old one, and the portal answers after the update. Sessions
-# are in Valkey. It also counts the connections to PostgreSQL every two seconds
+# It passes when no request of the users failed, every user stayed signed in, all instances took
+# part in the cache removals, no new instance ran beside an old one, and the portal answers after
+# the update. Sessions are in Valkey. It also counts the connections to PostgreSQL every two seconds
 # (connections.txt).
 #
 # Options:
@@ -236,20 +236,14 @@ count_connections() {
 }
 most_connections() { cut -d ' ' -f 2 "$OUT/connections.txt" | sort -n | tail -n 1; }
 
-# The number of servers in the last cluster view that an instance logged
-cluster_size() { kubectl exec "$1" -- sh -c 'grep -h "cluster view" /tomcat/logs/portal/portal.log' | tail -n 1 | sed 's/.*| *[0-9]*\] (\([0-9]*\)).*/\1/'; }
-one_cluster() {  # one_cluster <number>:  that many instances, and each is in a cluster of them all
-    local pod pods
-    pods=$(kubectl get pods -l app=uportal -o name) || return 1
-    [ "$(wc -w <<< "$pods")" -eq "$1" ] || return 1
-    for pod in $pods; do [ "$(cluster_size "$pod")" = "$1" ] || return 1; done
-}
-check_cluster() {
-    for _ in $(seq 60); do
-        if one_cluster "$1"; then log "one cluster of $1"; return 0; fi
+# The instances that take part in the cache removals:  each has a row, and -1 or -2 after its end
+cluster_size() { docker exec scaling-postgres psql -U uportal -Atc "select count(*) from up_cache_server where heartbeat >= 0"; }
+check_cluster() {  # check_cluster <number>
+    for _ in $(seq 90); do
+        if [ "$(cluster_size)" = "$1" ]; then log "$1 instance(s) take part in the cache removals"; return 0; fi
         sleep 1
     done
-    fail "the instances aren't one cluster of $1"
+    fail "$(cluster_size) instance(s) in UP_CACHE_SERVER, not $1"
 }
 
 rm -rf "$OUT"

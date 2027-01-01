@@ -27,8 +27,9 @@ less than 1 s. More memory at the start and more deploy threads in `server.xml` 
   took longer, 4 to 5 s in place of 2 to 3 s. Don't set it in production, where the portal runs long
   enough to need that compiler's faster code.
 * **Turn off the cluster's cache messages on a single server.** Set
-  `org.apereo.portal.cache.cluster.enabled=false` in `uPortal.properties`. It made the start of the
-  import tool about 1 s shorter. The start of Tomcat wasn't measured with it. Never set it on a server that shares its database with another.
+  `org.apereo.portal.cache.cluster.enabled=false` in `uPortal.properties`. With the
+  transport `jgroups` it made the start of the import tool about 1 s shorter. The start of Tomcat
+  wasn't measured with it. Never set it on a server that shares its database with another.
 
 ## Load a dump in place of `dataInit`
 

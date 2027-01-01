@@ -26,7 +26,7 @@ same load opened 84.
 | NotificationPortlet | `dataSource` (fixed in the portlet) | 8 | `WEB-INF/classes/context/persistenceContext.xml` |
 | SimpleContentPortlet | `dataSource` (fixed in the portlet) | 5 | `WEB-INF/classes/context/baseContext.xml` |
 | BookmarksPortlet, CalendarPortlet, FeedbackPortlet | no pool: one connection per request that reads or writes | | |
-| uPortal cluster discovery (JGroups `JDBC_PING`) | no pool: one short connection per discovery round | | |
+| uPortal's cache removals between servers | part of `PortalDb`: one short use for each read, every 500 ms, and for each write | | |
 
 The maximums add up to about 373. The pools alone never stop a portal from asking for more than the
 database allows. The other bundled web applications (resource-server, ResourceServingWebapp,
