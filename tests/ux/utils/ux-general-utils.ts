@@ -379,7 +379,7 @@ export async function logout(page: Page): Promise<void> {
 /*
  * Force-unhide the .portlet-options-menu wrappers on the current page.
  *
- * The XSL renders these with class="hidden" and a jQuery document.ready
+ * The XSL renders these with class="d-none" and a jQuery document.ready
  * handler removes the class on portlets that have menu items. In headless
  * Playwright runs the timing is variable enough that the click target may
  * still be hidden when a test interacts with it. Real users hit it because
@@ -393,9 +393,9 @@ export async function logout(page: Page): Promise<void> {
 export async function unhidePortletOptionsMenus(page: Page): Promise<void> {
   await page.evaluate(() => {
     for (const element of document.querySelectorAll(
-      ".portlet-options-menu.hidden"
+      ".portlet-options-menu.d-none"
     )) {
-      element.classList.remove("hidden");
+      element.classList.remove("d-none");
     }
   });
 }

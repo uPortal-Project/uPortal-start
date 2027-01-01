@@ -78,7 +78,7 @@ test.describe("A layout change that isn't saved", () => {
         const before = await removable.count();
         const portlet = removable.first();
         await openDropdown(
-          portlet.locator(".portlet-options-menu .dropdown-toggle").first(),
+          portlet.locator(".portlet-options-menu [data-up-menu]").first(),
         );
         await portlet.locator(".up-portlet-options-item.remove a").click();
         await page.getByRole("button", { name: "OK", exact: true }).click();

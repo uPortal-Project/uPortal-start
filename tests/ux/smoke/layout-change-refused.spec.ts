@@ -30,7 +30,7 @@ async function order(page: Page): Promise<string[]> {
 async function chooseOption(wrapper: Locator, option: string): Promise<void> {
   await unhidePortletOptionsMenus(wrapper.page());
   await openDropdown(
-    wrapper.locator(".portlet-options-menu .dropdown-toggle").first(),
+    wrapper.locator(".portlet-options-menu [data-up-menu]").first(),
   );
   await wrapper.locator(`.up-portlet-options-item.${option} a`).click();
 }

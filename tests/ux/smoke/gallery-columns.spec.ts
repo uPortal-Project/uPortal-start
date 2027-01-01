@@ -233,7 +233,7 @@ test.describe("Fewer columns in the Customize panel", () => {
     await chooseLayout(page, "100");
 
     await expect(shown).toHaveCount(1);
-    await expect(shown).toHaveClass(/col-md-12/);
+    await expect(shown).toHaveClass(/md:col-12/);
     expect(await columns(page)).toEqual([{ id: first.id, portlets: PORTLETS }]);
 
     // The layout as the portal stored it

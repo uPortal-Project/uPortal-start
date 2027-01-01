@@ -9,7 +9,7 @@ import { loginViaUrl, logout, openDropdown } from "../utils/ux-general-utils";
  * through them.
  */
 const toggleOf = (page: Page): Locator =>
-  page.locator(".portlet-options-menu .dropdown-toggle").first();
+  page.locator(".portlet-options-menu [data-up-menu]").first();
 
 const directUrl = (page: Page): Locator =>
   page.getByRole("dialog", { name: "Direct URL" });
@@ -37,7 +37,7 @@ test.describe("The dialogs and menus of the theme", () => {
   }) => {
     const dialog = await openDirectUrl(page);
     const text = await dialog.locator("#direct-url-display").boundingBox();
-    const window = await dialog.locator(".modal-content").boundingBox();
+    const window = await dialog.boundingBox();
     if (!text || !window) throw new Error("The dialog has no size");
     await page.mouse.move(text.x + 5, text.y + text.height / 2);
     await page.mouse.down();
@@ -75,7 +75,7 @@ test.describe("The dialogs and menus of the theme", () => {
       element.scrollIntoView({ block: "end" });
     });
     await openDropdown(toggle);
-    const menu = page.locator(".portlet-options-menu .dropdown-menu").first();
+    const menu = page.locator(".portlet-options-menu .menu").first();
     await expect(menu).toBeInViewport({ ratio: 1 });
   });
 

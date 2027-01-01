@@ -117,7 +117,7 @@ async function dragFromPanel(
 async function chooseOption(portlet: Locator, option: string): Promise<void> {
   await unhidePortletOptionsMenus(portlet.page());
   await openDropdown(
-    portlet.locator(".portlet-options-menu .dropdown-toggle").first(),
+    portlet.locator(".portlet-options-menu [data-up-menu]").first(),
   );
   await portlet.locator(`.up-portlet-options-item.${option} a`).click();
 }

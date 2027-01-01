@@ -33,7 +33,7 @@ async function openCalendarOptionsMenu(page: Page): Promise<Locator> {
     ".up-portlet-wrapper:has(.portlet-title a[title='Calendar'])"
   );
   const toggle = calendarWrapper
-    .locator(".portlet-options-menu .dropdown-toggle")
+    .locator(".portlet-options-menu [data-up-menu]")
     .first();
   await openDropdown(toggle);
   return calendarWrapper;
@@ -166,7 +166,7 @@ test.describe("Favorites", () => {
      * a favorite item underneath it". Count those dynamically.
      */
     const wrappersWithMenu = page.locator(
-      ".up-portlet-wrapper:has(.portlet-options-menu .dropdown-toggle)"
+      ".up-portlet-wrapper:has(.portlet-options-menu [data-up-menu])"
     );
     const favItems = page.locator(".up-portlet-options-item.favorite");
 

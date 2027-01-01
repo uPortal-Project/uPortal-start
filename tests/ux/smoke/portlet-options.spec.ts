@@ -25,11 +25,11 @@ test.describe("Portlet Options menu", () => {
       ".up-portlet-wrapper:has(.portlet-title a[title='Calendar'])",
     );
     await openDropdown(
-      calendarWrapper.locator(".portlet-options-menu .dropdown-toggle").first(),
+      calendarWrapper.locator(".portlet-options-menu [data-up-menu]").first(),
     );
 
     const menu = calendarWrapper.locator(
-      ".portlet-options-menu .dropdown-menu",
+      ".portlet-options-menu .menu",
     );
     await expect(menu).toBeVisible();
 
@@ -61,12 +61,12 @@ test.describe("Portlet Options menu", () => {
     );
     await openDropdown(
       bookmarksWrapper
-        .locator(".portlet-options-menu .dropdown-toggle")
+        .locator(".portlet-options-menu [data-up-menu]")
         .first(),
     );
 
     const menu = bookmarksWrapper.locator(
-      ".portlet-options-menu .dropdown-menu",
+      ".portlet-options-menu .menu",
     );
     await expect(menu).toBeVisible();
 
@@ -115,7 +115,7 @@ test.describe("Portlet Options menu favorite item", () => {
     for (let toggle = 0; toggle < 2; toggle++) {
       await openDropdown(
         calendarWrapper
-          .locator(".portlet-options-menu .dropdown-toggle")
+          .locator(".portlet-options-menu [data-up-menu]")
           .first(),
       );
       const [response] = await Promise.all([
@@ -154,7 +154,7 @@ test.describe("Portlet maximized view", () => {
 
     // Options dropdown should be available in maximized view
     await expect(
-      page.locator(".portlet-options-menu .dropdown-toggle"),
+      page.locator(".portlet-options-menu [data-up-menu]"),
     ).toBeVisible();
 
     // Portlet content is rendered by JavaScript; wait for it to load
@@ -183,7 +183,7 @@ test.describe("Portlet maximized view", () => {
 
     // Open Options in maximized mode
     await openDropdown(
-      page.locator(".portlet-options-menu .dropdown-toggle").first(),
+      page.locator(".portlet-options-menu [data-up-menu]").first(),
     );
 
     // Should have "Return to dashboard" instead of Maximize
@@ -217,15 +217,15 @@ test.describe("Portlet Options menu while the page finishes loading", () => {
     await page.addInitScript(() => {
       window.addEventListener("load", () => {
         document
-          .querySelector<HTMLElement>(".portlet-options-menu .dropdown-toggle")
+          .querySelector<HTMLElement>(".portlet-options-menu [data-up-menu]")
           ?.click();
       });
     });
     await page.goto(`${config.url}p/calendar`);
     const toggle = page
-      .locator(".portlet-options-menu .dropdown-toggle")
+      .locator(".portlet-options-menu [data-up-menu]")
       .first();
-    const menu = page.locator(".portlet-options-menu .dropdown-menu").first();
+    const menu = page.locator(".portlet-options-menu .menu").first();
 
     // The setup has run by then
     await page.waitForTimeout(500);
@@ -253,7 +253,7 @@ test.describe("The dialogs in the Options menu", () => {
 
   test("Direct URL opens and closes with the keyboard", async ({ page }) => {
     const toggle = page
-      .locator(".portlet-options-menu .dropdown-toggle")
+      .locator(".portlet-options-menu [data-up-menu]")
       .first();
     const dialog = page.getByRole("dialog", { name: "Direct URL" });
     await toggle.focus();
@@ -277,7 +277,7 @@ test.describe("The dialogs in the Options menu", () => {
     page,
   }) => {
     await openDropdown(
-      page.locator(".portlet-options-menu .dropdown-toggle").first(),
+      page.locator(".portlet-options-menu [data-up-menu]").first(),
     );
     await page.getByRole("link", { name: "Rate this portlet" }).click();
     const dialog = page.getByRole("dialog", { name: /Calendar/ });
@@ -302,7 +302,7 @@ test.describe("Portlet edit mode", () => {
 
     // Click Edit in Options
     await openDropdown(
-      page.locator(".portlet-options-menu .dropdown-toggle").first(),
+      page.locator(".portlet-options-menu [data-up-menu]").first(),
     );
     await page.locator(".up-portlet-options-item.edit a").click();
 

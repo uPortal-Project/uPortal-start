@@ -246,7 +246,7 @@ test.describe("The window with a portlet's settings", () => {
         await expect.poll(async () => hasFocus(window)).toBe(true);
         const close = window.getByRole("button", { name: "Close" });
         // The title bar of a site's own skin
-        await window.locator(".modal-header").evaluate((element, color) => {
+        await window.locator(".dialog-header").evaluate((element, color) => {
           element.style.color = color;
         }, BAR_TEXT);
         for (const direction of ["ltr", "rtl"]) {
@@ -255,7 +255,7 @@ test.describe("The window with a portlet's settings", () => {
           }, direction);
           await expect(close).toBeInViewport({ ratio: 1 });
           expect(await drawnX(close)).toEqual({ image: true, color: BAR_TEXT });
-          await expect(window.locator(".modal-title")).toBeInViewport({
+          await expect(window.locator(".dialog-title")).toBeInViewport({
             ratio: 1,
           });
           expect(
@@ -266,9 +266,8 @@ test.describe("The window with a portlet's settings", () => {
           // The X is at the end of the title bar
           const distance = await close.evaluate((element, atRight) => {
             const box = element.getBoundingClientRect();
-            return atRight
-              ? document.documentElement.clientWidth - box.right
-              : box.left;
+            const bar = element.parentElement?.getBoundingClientRect() ?? box;
+            return atRight ? bar.right - box.right : box.left - bar.left;
           }, direction === "ltr");
           expect(distance).toBeLessThan(30);
         }
