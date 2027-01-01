@@ -8,7 +8,6 @@
 # catalog: uportal  schema: public
 # sequence value: last_value (PostgreSQL), next value (HSQLDB), LAST_NUMBER incl. cache (Oracle), current_value (SQL Server), next_not_cached_value (MariaDB)
 [tables]
-jgroupsping
 up_academic_term_detail
 up_aggr_group_mapping
 up_aggr_portlet_mapping
@@ -35,6 +34,7 @@ up_event_session_groups
 up_group
 up_group_membership
 up_jgroups_auth
+up_jgroups_server
 up_layout_param
 up_layout_struct
 up_login_event_aggr
@@ -95,9 +95,6 @@ up_user_locale
 up_user_profile
 up_version
 [columns]
-jgroupsping.cluster_name varchar(200,0) not null
-jgroupsping.own_addr varchar(200,0) not null
-jgroupsping.ping_data bytea(2147483647,0)
 up_academic_term_detail.term_end timestamp(29,6) not null
 up_academic_term_detail.term_id int8(19,0) not null
 up_academic_term_detail.term_name varchar(255,0) not null
@@ -208,6 +205,11 @@ up_group_membership.member_key varchar(200,0) not null
 up_group_membership.member_service varchar(80,0) not null
 up_jgroups_auth.random_token varchar(4000,0)
 up_jgroups_auth.service_name varchar(100,0) not null
+up_jgroups_server.address varchar(200,0) not null
+up_jgroups_server.cluster_name varchar(200,0) not null
+up_jgroups_server.coord bool(1,0)
+up_jgroups_server.ip varchar(200,0) not null
+up_jgroups_server.name varchar(200,0)
 up_layout_param.layout_id int4(10,0) not null
 up_layout_param.struct_id int4(10,0) not null
 up_layout_param.struct_parm_nm varchar(35,0) not null
@@ -586,7 +588,6 @@ up_version.patch_ver int4(10,0) not null
 up_version.product varchar(128,0) not null
 up_version.version_id int8(19,0) not null
 [primary keys]
-jgroupsping jgroupsping_pkey (own_addr, cluster_name)
 up_academic_term_detail up_academic_term_detail_pkey (term_id)
 up_aggr_group_mapping up_aggr_group_mapping_pkey (id)
 up_aggr_portlet_mapping up_aggr_portlet_mapping_pkey (id)
@@ -613,6 +614,7 @@ up_event_session_groups up_event_session_groups_pkey (up_event_session_id, group
 up_group up_group_pkey (group_id)
 up_group_membership up_group_membership_pkey (group_id, member_service, member_key, member_is_group)
 up_jgroups_auth up_jgroups_auth_pkey (service_name)
+up_jgroups_server up_jgroups_server_pkey (address)
 up_layout_param up_layout_param_pkey (user_id, layout_id, struct_id, struct_parm_nm)
 up_layout_struct up_layout_struct_pkey (layout_id, user_id, struct_id)
 up_login_event_aggr up_login_event_aggr_pkey (id)
@@ -788,7 +790,6 @@ up_unique_str_segment fk_up_unique_str_segment__unique_str_id (unique_str_id) ->
 up_unique_str_segment__uids fk_up_unique_str_segment__uids__unique_str_segment_id (unique_str_segment_id) -> up_unique_str_segment (unique_str_segment_id) on-update=no-action on-delete=no-action
 [check constraints]
 [indexes]
-jgroupsping jgroupsping_pkey unique (own_addr, cluster_name)
 up_academic_term_detail uk_up_academic_term_detail__term_end_term_start unique (term_end, term_start)
 up_academic_term_detail up_academic_term_detail_pkey unique (term_id)
 up_aggr_group_mapping uk_up_aggr_group_mapping__group_name_group_service unique (group_name, group_service)
@@ -844,6 +845,7 @@ up_group upg_group_name_idx (group_name)
 up_group_membership idx_up_group_membership__key (member_key, member_service, member_is_group)
 up_group_membership up_group_membership_pkey unique (group_id, member_service, member_key, member_is_group)
 up_jgroups_auth up_jgroups_auth_pkey unique (service_name)
+up_jgroups_server up_jgroups_server_pkey unique (address)
 up_layout_param up_layout_param_pkey unique (user_id, layout_id, struct_id, struct_parm_nm)
 up_layout_struct idx_up_layout_struct__user (user_id)
 up_layout_struct up_layout_struct_pkey unique (layout_id, user_id, struct_id)
@@ -1029,7 +1031,6 @@ up_unique_str_segment_seq start=1 increment=1000 min=1 max=9223372036854775807 c
 up_unique_str_seq start=1 increment=1000 min=1 max=9223372036854775807 cycle=false cache=1 value=null
 up_version_seq start=1 increment=1 min=1 max=9223372036854775807 cycle=false cache=1 value=3
 [row counts]
-jgroupsping 0
 up_academic_term_detail 0
 up_aggr_group_mapping 2
 up_aggr_portlet_mapping 0
@@ -1056,6 +1057,7 @@ up_event_session_groups 0
 up_group 32
 up_group_membership 140
 up_jgroups_auth 0
+up_jgroups_server 0
 up_layout_param 11
 up_layout_struct 153
 up_login_event_aggr 0

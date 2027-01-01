@@ -136,7 +136,7 @@ class SnapshotComparisonTest {
         for (String[] extra :
                 new String[][] {
                     {"[columns]", "UP_USER.EXTRA NUMBER(19,0)"},
-                    {"[columns]", "JGROUPSPING.EXTRA NUMBER(19,0)"},
+                    {"[columns]", "UP_JGROUPS_SERVER.EXTRA NUMBER(19,0)"},
                     {"[tables]", "UP_EXTRA"},
                     {"[sequences]", "UP_EXTRA_SEQ increment=1 min=1 max=9 cycle=N cache=20 value=1"},
                     {"[indexes]", "UP_USER (USER_DFLT_USR_ID)"},

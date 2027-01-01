@@ -18,9 +18,10 @@ database. They don't connect to each other, so the examples open only the HTTP p
 the others up to half a second later.
 
 Over JGroups, the option with `org.apereo.portal.cache.cluster.transport=jgroups`, the instances connect
-to each other. Open the TCP ports 7800 and 7900 between them and to nothing else, also in the example
-that you use. `uPortal.cacheManager.jgroups.tcp.bind_port` and
-`uPortal.cacheManager.jgroups.fd_sock.start_port` change them. Each instance tells the others its own
+to each other. Open the TCP port 7800 between them and to nothing else, also in the example that you use.
+`uPortal.cacheManager.jgroups.tcp.bind_port` changes it. A command-line tool that runs in an instance, such
+as `dataImport`, takes the next port, so open 7801 too if you use one. Each instance needs the same key in a keystore,
+which uPortal's upgrade guide says how to make. Each instance tells the others its own
 address. `uPortal.cacheManager.jgroups.bind_addr` chooses one if it has several, such as
 `SITE_LOCAL` for the first private one. An address that is translated on the way doesn't work.
 

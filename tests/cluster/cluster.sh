@@ -57,7 +57,7 @@
 #                count how often cluster-join passed (build/cluster/join-starts.txt)
 #   --lone-restarts N  only measure a lone node's restart after a crash with JGroups: start node A alone,
 #                then N times kill -9 it and start it again, and time how long it waits on the
-#                coordinator row it left in JGROUPSPING (build/cluster/lone-restarts.txt)
+#                coordinator row it left in UP_JGROUPS_SERVER (build/cluster/lone-restarts.txt)
 #   --permission-rounds N  run permission-rounds with N rounds of a grant and a revocation
 #                (default 10, and 0 with --fault; 0 skips the check); the outcome of each change
 #                is in build/cluster/permission-rounds.txt
@@ -135,6 +135,8 @@ HTTP_PORT=8080
 . tests/db/lib.sh
 
 OUT=build/cluster
+CLUSTER_KEY=$ROOT/build/cluster/cluster.p12
+CLUSTER_KEY_PASSWORD=cluster-test
 CONTAINER=$(container_name "$VENDOR")
 A_HOME=$ROOT/.gradle/tomcat
 B_HOME=$ROOT/.gradle/tomcat-b
@@ -223,6 +225,12 @@ stop_node() {  # stop_node <a|b>: shut the node down, killing it if it does not 
 
 # ---- Setup -------------------------------------------------------------------------------------
 
+create_cluster_key() {  # the key that the nodes share for JGroups, as the upgrade guide makes it
+    rm -f "$CLUSTER_KEY"
+    "$JAVA_HOME/bin/keytool" -genkeypair -alias uportal -keyalg EC -dname "CN=uPortal cluster" \
+        -validity 3650 -storetype PKCS12 -keystore "$CLUSTER_KEY" -storepass "$CLUSTER_KEY_PASSWORD"
+}
+
 append_properties() {  # append_properties <node> <server name>
     local file
     file=$(node_home "$1")/portal/uPortal.properties
@@ -232,6 +240,10 @@ append_properties() {  # append_properties <node> <server name>
         echo "# Node name in UP_MUTEX.SERVER_ID and UP_RAW_EVENTS.SERVER_ID (tests/cluster/cluster.sh)"
         echo "org.apereo.portal.PortalInfoProvider.serverName=$2"
         [ -z "$CHOSEN_TRANSPORT" ] || echo "org.apereo.portal.cache.cluster.transport=$CHOSEN_TRANSPORT"
+        if [ "$TRANSPORT" = jgroups ]; then
+            echo "uPortal.cacheManager.jgroups.tls.keystore_path=$CLUSTER_KEY"
+            echo "uPortal.cacheManager.jgroups.tls.keystore_password=$CLUSTER_KEY_PASSWORD"
+        fi
         case "$FAULT" in
             replication-off)
                 echo "# Seeded fault (tests/cluster/cluster.sh --fault replication-off)"
@@ -254,19 +266,12 @@ trace_cluster_locks() {  # trace_cluster_locks <node>: log every cluster-lock ch
     file=$(node_home "$1")/webapps/uPortal/WEB-INF/classes/logback.xml
     grep -q 'ClusterLockServiceImpl" level="TRACE"' "$file" && return 0
     sed -i 's#</configuration>#  <logger name="org.apereo.portal.concurrency.locking.ClusterLockServiceImpl" level="TRACE"/>\n</configuration>#' "$file"
-    # JGroups' warnings and each cluster view the node installs, to the portal log
-    sed -i 's#</configuration>#  <logger name="org.jgroups" level="INFO"/>\n  <logger name="org.jgroups.protocols.pbcast.GMS" level="TRACE"/>\n  <logger name="org.jgroups.protocols.MERGE3" level="DEBUG"/>\n  <logger name="org.jgroups.protocols.ASYM_ENCRYPT" level="TRACE"/>\n</configuration>#' "$file"
+    # JGroups' warnings and each cluster view the node installs, to a log of their own through the
+    # appender JG, which uPortal's logback.xml has
+    sed -i 's#</configuration>#  <logger name="org.jgroups" additivity="false" level="INFO">\n    <appender-ref ref="JG"/>\n  </logger>\n  <logger name="org.jgroups.protocols.pbcast.GMS" level="TRACE"/>\n  <logger name="org.jgroups.protocols.MERGE3" level="DEBUG"/>\n</configuration>#' "$file"
     # Each batch of cache removals a node sends and receives ("Received batch 3 from ...: [CLEAR
     # ...]"), to the portal log, so a lost change can be traced to the removals node B applied
     sed -i 's#</configuration>#  <logger name="org.apereo.portal.cache.invalidation" level="DEBUG"/>\n</configuration>#' "$file"
-    # ASYM_ENCRYPT discards a message sent or received while the node has no secret key or an
-    # older one, and logs that below INFO. JGroups writes through java.util.logging, which
-    # Tomcat's logging.properties filters, so its levels are raised there too.
-    local jul
-    jul=$(node_home "$1")/conf/logging.properties
-    [ -f "$jul" ] && printf '%s\n' 'org.jgroups.protocols.ASYM_ENCRYPT.level = FINEST' \
-        '1catalina.org.apache.juli.AsyncFileHandler.level = ALL' \
-        'java.util.logging.ConsoleHandler.level = ALL' >> "$jul"
     return 0
 }
 
@@ -277,6 +282,7 @@ deploy() {
     gradle -PdbVendor="$VENDOR" tomcatInstall tomcatDeploy dbWait dbSetup dataInit 2>&1 | tee "$OUT/deploy.log"
     [ "${PIPESTATUS[0]}" -eq 0 ] || return 1
 
+    if [ "$TRANSPORT" = jgroups ]; then create_cluster_key || return 1; fi
     append_properties a node-a
     trace_cluster_locks a
 
@@ -293,7 +299,7 @@ deploy() {
     sed -i 's/^org.apereo.portal.PortalInfoProvider.serverName=node-a$/org.apereo.portal.PortalInfoProvider.serverName=node-b/' \
         "$B_HOME/portal/uPortal.properties"
     if [ "$FAULT" = join-gives-up ]; then
-        sed -i -E 's#(<pbcast\.GMS [^>]*)join_timeout="[0-9]+"([^>]*)max_join_attempts="[0-9]+"#\1join_timeout="1"\2max_join_attempts="1"#' \
+        sed -i -E 's#(<pbcast\.GMS [^>]*)join_timeout="[0-9]+m?s?"([^>]*)max_join_attempts="[0-9]+"#\1join_timeout="1"\2max_join_attempts="1"#' \
             "$B_HOME/webapps/uPortal/WEB-INF/classes/properties/jgroups.xml"
         grep -q 'join_timeout="1" max_join_attempts="1"' "$B_HOME/webapps/uPortal/WEB-INF/classes/properties/jgroups.xml" || return 1
     fi
@@ -309,11 +315,12 @@ show_nodes() {  # each node's JVM portal.home and configured server name
     done
 }
 
-# JGroups 3 logs through java.util.logging, so its lines land in Tomcat's own logs (catalina.out
-# and catalina.<date>.log), not in the portal log
-jgroups_lines() {  # jgroups_lines <node>: the JGroups lines of all the node's logs
-    grep -hiE 'org\.jgroups|jgroups\.|GMS|installing view|\] \([0-9]+\) \[' \
-        "$(node_home "$1")"/logs/catalina.* "$(node_home "$1")"/logs/portal/portal.log 2> /dev/null
+jgroups_log() {  # jgroups_log <node>: the node's log of JGroups (trace_cluster_locks)
+    echo "$(node_home "$1")/logs/jgroups/portal.jgroups.log"
+}
+
+jgroups_lines() {  # jgroups_lines <node>: the JGroups lines the node has logged
+    cat "$(jgroups_log "$1")" 2> /dev/null
 }
 
 JOIN_BOUND_S=30
@@ -322,10 +329,10 @@ log_clock_ms() {  # now in the logs' clock: local time read as UTC, in ms (clust
     echo $(( $(TZ=UTC date -d "$(date '+%F %T')" +%s) * 1000 ))
 }
 
-join_outcome() {  # join_outcome <since ms>: cluster-join.mjs on both nodes' Tomcat logs
+join_outcome() {  # join_outcome <since ms>: cluster-join.mjs on both nodes' JGroups logs
     node tests/cluster/cluster-join.mjs \
-        "a=$(printf "%s," "$A_HOME"/logs/catalina.*.log)" \
-        "b=$(printf "%s," "$B_HOME"/logs/catalina.*.log)" \
+        "a=$(jgroups_log a)" \
+        "b=$(jgroups_log b)" \
         --since "$1" --bound "$JOIN_BOUND_S"
 }
 
@@ -375,16 +382,16 @@ wait_for_cluster() {  # both nodes read the database, or are in one JGroups view
         return 0
     fi
     for _ in $(seq 1 60); do
-        n=$(sql "select count(*) from jgroupsping" 2> /dev/null)
+        n=$(sql "select count(*) from up_jgroups_server" 2> /dev/null)
         [ "${n:-0}" -ge 2 ] && break
         sleep 2
     done
     if [ "${n:-0}" -lt 2 ]; then
-        log "JGroups: only ${n:-0} member(s) in jgroupsping"
+        log "JGroups: only ${n:-0} member(s) in up_jgroups_server"
         [ "$FAULT" = replication-off ]  # without JGroups there is no cluster to form
         return
     fi
-    log "JGroups: $n members in jgroupsping"
+    log "JGroups: $n members in up_jgroups_server"
     # A change made before the nodes share a view is not replicated
     if poll 60 two_member_view a && poll 60 two_member_view b; then
         log "JGroups: both nodes installed a view of two members"
@@ -703,8 +710,7 @@ check_permission_rounds() {
 
 # ---- Split and merge ---------------------------------------------------------------------------
 
-# Both nodes' JGroups TCP ports (TCP bind_port 7800 and its port range); HTTP and the database
-# stay reachable
+# Both nodes' JGroups TCP ports (7800 and those after it); HTTP and the database stay reachable
 SPLIT_PORTS=7800:7810
 # After the merge, node B must show what node A changed during the split within this time
 SPLIT_HEAL_BOUND_S=30
@@ -723,7 +729,7 @@ statements_between() {  # statements_between <from> <to>: statements PostgreSQL 
 first_merge_utc() {  # first_merge_utc <lines before on a> <lines before on b>: when the first MergeView was installed
     { views_installed a | tail -n +"$(( $1 + 1 ))"; views_installed b | tail -n +"$(( $2 + 1 ))"; } |
         grep 'MergeView' | awk '{ print $1, $2 }' | sort | head -n 1 |
-        { read -r day time && date -u -d "${day//-/ } $time" '+%F %T.%3N'; }
+        { read -r day time && date -u -d "$day $time" '+%F %T.%3N'; }
 }
 
 firewall() {  # firewall <iptables arguments...>
@@ -742,7 +748,9 @@ heal() {
 }
 
 views_installed() {  # views_installed <node>: the "installing view" lines the node has logged
-    grep -h 'GMS.installView' "$(node_home "$1")"/logs/catalina.*.log 2> /dev/null
+    # With the date and time in front: "2026-10-11 12:19:32.838 vm-1: installing view ..."
+    jgroups_lines "$1" | grep 'installing view' |
+        sed -E 's/^.* ([0-9-]{10} [0-9:]{8}),([0-9]{3}) - /\1.\2 /'
 }
 
 new_view_matches() {  # new_view_matches <node> <lines before> <pattern>: a later view matches
@@ -775,12 +783,17 @@ check_split_heal() {
     before_b=$(views_installed b | wc -l)
     split || { record split-heal FAIL "could not block the JGroups ports with iptables"; return; }
     log "split-heal: JGroups ports $SPLIT_PORTS blocked"
-    if ! { poll 60 new_view_matches a "$before_a" '\] \(1\) \[' && poll 60 new_view_matches b "$before_b" '\] \(1\) \['; }; then
+    if ! { poll 90 new_view_matches a "$before_a" '\] \(1\) \[' && poll 90 new_view_matches b "$before_b" '\] \(1\) \['; }; then
         heal
-        record split-heal FAIL "the nodes did not both install a view of one member within 60 s of the split"
+        record split-heal FAIL "the nodes did not both install a view of one member within 90 s of the split"
         return
     fi
     log "split-heal: both nodes installed a view of one member"
+    # Each node empties its caches when it loses the other one, so node B reads both again before
+    # node A changes them
+    sleep 2
+    title_is b "$b" "$original" && denied_on b "$s" ||
+        { heal; record split-heal FAIL "node B didn't show the old state after the split (HTTP $(status_of))"; return; }
     curl -sS -b "$a" -H "$(csrf_header a "$a")" -o /dev/null -w '%{http_code}' -F "file=@$OUT/split-changed.xml;type=text/xml" \
         "$(node_url a)/api/import" > "$OUT/status"
     [ "$(status_of)" = 200 ] && update_permission "$admin" GRANT ||
@@ -1092,7 +1105,7 @@ jgroups_report() {  # the cluster views and JGroups problems each node logged
     local n
     for n in a b; do
         log "node $n JGroups: $(jgroups_lines "$n" | grep -c .) lines; the views, merges and problems:"
-        jgroups_lines "$n" | grep -iE 'view|merg|suspect|secret key|cipher|discard|SEVERE|WARN|ERROR' | cut -c1-240 | head -n 40
+        jgroups_lines "$n" | grep -iE 'view|merg|suspect|discard|SEVERE|WARN|ERROR' | cut -c1-240 | head -n 40
     done
 }
 
@@ -1131,7 +1144,7 @@ if [ "$setup_ok" = true ]; then
 fi
 
 if [ "$setup_ok" = true ] && [ "$LONE_RESTARTS" -gt 0 ]; then
-    # A lone node's restart after a crash: its JGROUPSPING row says it is the coordinator, and
+    # A lone node's restart after a crash: its UP_JGROUPS_SERVER row says it is the coordinator, and
     # the restarted node sends JOINs to that dead address before it forms a cluster of its own
     : > "$OUT/lone-restarts.txt"
     for i in $(seq 1 "$LONE_RESTARTS"); do
@@ -1139,7 +1152,7 @@ if [ "$setup_ok" = true ] && [ "$LONE_RESTARTS" -gt 0 ]; then
         sleep 5
         since=$(log_clock_ms)
         start_node a || { echo "restart $i: node A did not start" >> "$OUT/lone-restarts.txt"; continue; }
-        outcome=$(node tests/cluster/cluster-join.mjs --lone "a=$(printf "%s," "$A_HOME"/logs/catalina.*.log)" --since "$since")
+        outcome=$(node tests/cluster/cluster-join.mjs --lone "a=$(jgroups_log a)" --since "$since")
         echo "restart $i: $outcome" | tee -a "$OUT/lone-restarts.txt"
     done
     collect_logs

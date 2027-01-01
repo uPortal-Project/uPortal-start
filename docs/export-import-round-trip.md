@@ -62,7 +62,7 @@ A move to another database with these files loses the rows of these tables. The 
 
 The records of the running portal aren't exported either, and a new portal makes its own: locks
 (`UP_ENTITY_LOCK`, `UP_MUTEX`), cookies (`UP_PORTAL_COOKIES`, `UP_PORTLET_COOKIES`), `UP_SEQUENCE`,
-`UP_ENTITY_CACHE_INVALIDATION` and `UP_JGROUPS_AUTH`. The servers' cache removals
+`UP_ENTITY_CACHE_INVALIDATION`, `UP_JGROUPS_AUTH` and `UP_JGROUPS_SERVER`. The servers' cache removals
 (`UP_CACHE_SERVER`, `UP_CACHE_BATCH`) aren't exported either. The comparison doesn't read these two
 tables, because each import and export writes to them.
 

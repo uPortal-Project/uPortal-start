@@ -8,7 +8,6 @@
 # catalog: uportal  schema: null
 # sequence value: last_value (PostgreSQL), next value (HSQLDB), LAST_NUMBER incl. cache (Oracle), current_value (SQL Server), next_not_cached_value (MariaDB)
 [tables]
-jgroupsping
 up_academic_term_detail
 up_aggr_group_mapping
 up_aggr_portlet_mapping
@@ -35,6 +34,7 @@ up_event_session_groups
 up_group
 up_group_membership
 up_jgroups_auth
+up_jgroups_server
 up_layout_param
 up_layout_struct
 up_login_event_aggr
@@ -95,7 +95,6 @@ up_user_locale
 up_user_profile
 up_version
 [table options]
-jgroupsping engine=InnoDB row_format=Dynamic collation=utf8mb4_uca1400_ai_ci create_options=-
 up_academic_term_detail engine=InnoDB row_format=Dynamic collation=utf8mb4_uca1400_ai_ci create_options=-
 up_aggr_group_mapping engine=InnoDB row_format=Dynamic collation=utf8mb4_uca1400_ai_ci create_options=-
 up_aggr_portlet_mapping engine=InnoDB row_format=Dynamic collation=utf8mb4_uca1400_ai_ci create_options=-
@@ -122,6 +121,7 @@ up_event_session_groups engine=InnoDB row_format=Dynamic collation=utf8mb4_uca14
 up_group engine=InnoDB row_format=Dynamic collation=utf8mb4_uca1400_ai_ci create_options=-
 up_group_membership engine=InnoDB row_format=Dynamic collation=utf8mb4_uca1400_ai_ci create_options=-
 up_jgroups_auth engine=InnoDB row_format=Dynamic collation=utf8mb4_uca1400_ai_ci create_options=-
+up_jgroups_server engine=InnoDB row_format=Dynamic collation=utf8mb4_uca1400_ai_ci create_options=-
 up_layout_param engine=InnoDB row_format=Dynamic collation=utf8mb4_uca1400_ai_ci create_options=-
 up_layout_struct engine=InnoDB row_format=Dynamic collation=utf8mb4_uca1400_ai_ci create_options=-
 up_login_event_aggr engine=InnoDB row_format=Dynamic collation=utf8mb4_uca1400_ai_ci create_options=-
@@ -182,9 +182,6 @@ up_user_locale engine=InnoDB row_format=Dynamic collation=utf8mb4_uca1400_ai_ci 
 up_user_profile engine=InnoDB row_format=Dynamic collation=utf8mb4_uca1400_ai_ci create_options=-
 up_version engine=InnoDB row_format=Dynamic collation=utf8mb4_uca1400_ai_ci create_options=-
 [columns]
-jgroupsping.cluster_name VARCHAR(200) not null
-jgroupsping.own_addr VARCHAR(200) not null
-jgroupsping.ping_data BLOB(65535) default NULL
 up_academic_term_detail.TERM_END DATETIME(26) not null
 up_academic_term_detail.TERM_ID BIGINT(19,0) not null
 up_academic_term_detail.TERM_NAME VARCHAR(255) not null
@@ -295,6 +292,11 @@ up_group_membership.MEMBER_KEY VARCHAR(200) not null
 up_group_membership.MEMBER_SERVICE VARCHAR(80) not null
 up_jgroups_auth.RANDOM_TOKEN VARCHAR(4000) default NULL
 up_jgroups_auth.SERVICE_NAME VARCHAR(100) not null
+up_jgroups_server.ADDRESS VARCHAR(200) not null
+up_jgroups_server.CLUSTER_NAME VARCHAR(200) not null
+up_jgroups_server.COORD BIT(1) default NULL
+up_jgroups_server.IP VARCHAR(200) not null
+up_jgroups_server.NAME VARCHAR(200) default NULL
 up_layout_param.LAYOUT_ID INT(10,0) not null
 up_layout_param.STRUCT_ID INT(10,0) not null
 up_layout_param.STRUCT_PARM_NM VARCHAR(35) not null
@@ -673,7 +675,6 @@ up_version.PATCH_VER INT(10,0) not null
 up_version.PRODUCT VARCHAR(128) not null
 up_version.VERSION_ID BIGINT(19,0) not null
 [primary keys]
-jgroupsping PRIMARY (own_addr, cluster_name)
 up_academic_term_detail PRIMARY (TERM_ID)
 up_aggr_group_mapping PRIMARY (ID)
 up_aggr_portlet_mapping PRIMARY (ID)
@@ -700,6 +701,7 @@ up_event_session_groups PRIMARY (UP_EVENT_SESSION_ID, GROUP_ID)
 up_group PRIMARY (GROUP_ID)
 up_group_membership PRIMARY (GROUP_ID, MEMBER_SERVICE, MEMBER_KEY, MEMBER_IS_GROUP)
 up_jgroups_auth PRIMARY (SERVICE_NAME)
+up_jgroups_server PRIMARY (ADDRESS)
 up_layout_param PRIMARY (USER_ID, LAYOUT_ID, STRUCT_ID, STRUCT_PARM_NM)
 up_layout_struct PRIMARY (LAYOUT_ID, USER_ID, STRUCT_ID)
 up_login_event_aggr PRIMARY (ID)
@@ -875,7 +877,6 @@ up_unique_str_segment FK_UP_UNIQUE_STR_SEGMENT__UNIQUE_STR_ID (UNIQUE_STR_ID) ->
 up_unique_str_segment__uids FK_UP_UNIQUE_STR_SEGMENT__UIDS__UNIQUE_STR_SEGMENT_ID (UNIQUE_STR_SEGMENT_ID) -> up_unique_str_segment (UNIQUE_STR_SEGMENT_ID) on-update=restrict on-delete=restrict
 [check constraints]
 [indexes]
-jgroupsping PRIMARY unique (own_addr, cluster_name)
 up_academic_term_detail PRIMARY unique (TERM_ID)
 up_academic_term_detail UK_UP_ACADEMIC_TERM_DETAIL__TERM_END_TERM_START unique (TERM_END, TERM_START)
 up_aggr_group_mapping PRIMARY unique (ID)
@@ -935,6 +936,7 @@ up_group UPG_GROUP_NAME_IDX (GROUP_NAME)
 up_group_membership IDX_UP_GROUP_MEMBERSHIP__KEY (MEMBER_KEY, MEMBER_SERVICE, MEMBER_IS_GROUP)
 up_group_membership PRIMARY unique (GROUP_ID, MEMBER_SERVICE, MEMBER_KEY, MEMBER_IS_GROUP)
 up_jgroups_auth PRIMARY unique (SERVICE_NAME)
+up_jgroups_server PRIMARY unique (ADDRESS)
 up_layout_param PRIMARY unique (USER_ID, LAYOUT_ID, STRUCT_ID, STRUCT_PARM_NM)
 up_layout_struct IDX_UP_LAYOUT_STRUCT__USER (USER_ID)
 up_layout_struct PRIMARY unique (LAYOUT_ID, USER_ID, STRUCT_ID)
@@ -1143,7 +1145,6 @@ up_unique_str_segment_seq start=1 increment=1000 min=1 max=9223372036854775806 c
 up_unique_str_seq start=1 increment=1000 min=1 max=9223372036854775806 cycle=false cache=0 value=1
 up_version_seq start=1 increment=1 min=1 max=9223372036854775806 cycle=false cache=0 value=4
 [row counts]
-jgroupsping 0
 up_academic_term_detail 0
 up_aggr_group_mapping 2
 up_aggr_portlet_mapping 0
@@ -1170,6 +1171,7 @@ up_event_session_groups 0
 up_group 32
 up_group_membership 140
 up_jgroups_auth 0
+up_jgroups_server 0
 up_layout_param 11
 up_layout_struct 153
 up_login_event_aggr 0
