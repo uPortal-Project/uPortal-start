@@ -90,6 +90,7 @@ test("the block around a radio button isn't a radio button", async ({
 });
 
 test("a dialog of Bootstrap 5's scripts opens and closes", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
   const content = await showMarkup(
     page,
     `<button data-bs-toggle="modal" data-bs-target="#old-dialog">Open</button>
@@ -104,8 +105,14 @@ test("a dialog of Bootstrap 5's scripts opens and closes", async ({ page }) => {
   await expect(dialog).toBeHidden();
   await content.getByRole("button", { name: "Open" }).click();
   await expect(dialog).toBeVisible();
-  const window = await dialog.locator(".modal-content").boundingBox();
-  expect(window?.width).toBe(500);
+  const window = dialog.locator(".modal-content");
+  const wide = await window.boundingBox();
+  expect(wide?.width).toBe(500);
+  // As wide as a phone, but for a margin on both sides
+  await page.setViewportSize({ width: 390, height: 800 });
+  const narrow = await window.boundingBox();
+  expect(narrow?.x).toBe(7);
+  expect(narrow?.width).toBe(390 - 2 * 7);
   await expect(dialog).toHaveCSS("position", "fixed");
   // By script, since the backdrop is above a dialog inside a portlet
   await dialog.getByRole("button", { name: "Done" }).dispatchEvent("click");
