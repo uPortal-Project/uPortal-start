@@ -257,8 +257,6 @@ export const baseline: Baseline = {
   "faculty tab welcome 320": {
     "cut-off": ["#file-uploader div.qq-upload-button.enabled_upload"],
     spill: [
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-list",
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-view",
       "#Pluto_#_u#l#n#_#_container.container.container-fluid.bootstrap-styles div.portlet-section-body",
     ],
     spacing: ["#file-uploader div.qq-upload-button.enabled_upload"],
@@ -266,8 +264,6 @@ export const baseline: Baseline = {
   "faculty tab welcome 390": {
     "cut-off": ["#file-uploader div.qq-upload-button.enabled_upload"],
     spill: [
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-list",
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-view",
       "#Pluto_#_u#l#n#_#_container.container.container-fluid.bootstrap-styles div.portlet-section-body",
     ],
     spacing: ["#file-uploader div.qq-upload-button.enabled_upload"],
@@ -275,8 +271,6 @@ export const baseline: Baseline = {
   "faculty tab welcome 768": {
     "cut-off": ["#file-uploader div.qq-upload-button.enabled_upload"],
     spill: [
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-list",
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-view",
       "#Pluto_#_u#l#n#_#_container.container.container-fluid.bootstrap-styles div.portlet-section-body",
       "#tabLink_u#l#s#.portal-navigation-link",
     ],
@@ -285,8 +279,6 @@ export const baseline: Baseline = {
   "faculty tab welcome 1024": {
     "cut-off": ["#file-uploader div.qq-upload-button.enabled_upload"],
     spill: [
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-list",
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-view",
       "#Pluto_#_u#l#n#_#_container.container.container-fluid.bootstrap-styles div.portlet-section-body",
       "#tabLink_u#l#s#.portal-navigation-link",
     ],
@@ -295,8 +287,6 @@ export const baseline: Baseline = {
   "faculty tab welcome 1366": {
     "cut-off": ["#file-uploader div.qq-upload-button.enabled_upload"],
     spill: [
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-list",
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-view",
       "#Pluto_#_u#l#n#_#_container.container.container-fluid.bootstrap-styles div.portlet-section-body",
       "#tabLink_u#l#s#.portal-navigation-link",
     ],
@@ -305,30 +295,10 @@ export const baseline: Baseline = {
   "faculty tab welcome 1920": {
     "cut-off": ["#file-uploader div.qq-upload-button.enabled_upload"],
     spill: [
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-list",
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-view",
       "#Pluto_#_u#l#n#_#_container.container.container-fluid.bootstrap-styles div.portlet-section-body",
       "#tabLink_u#l#s#.portal-navigation-link",
     ],
     spacing: ["#file-uploader div.qq-upload-button.enabled_upload"],
-  },
-  "guest login 320": {
-    spill: ["#Pluto_#_ctf#_#_search.portlet-section form"],
-  },
-  "guest login 390": {
-    spill: ["#Pluto_#_ctf#_#_search.portlet-section form"],
-  },
-  "guest login 768": {
-    spill: ["#Pluto_#_ctf#_#_search.portlet-section form"],
-  },
-  "guest login 1024": {
-    spill: ["#Pluto_#_ctf#_#_search.portlet-section form"],
-  },
-  "guest login 1366": {
-    spill: ["#Pluto_#_ctf#_#_search.portlet-section form"],
-  },
-  "guest login 1920": {
-    spill: ["#Pluto_#_ctf#_#_search.portlet-section form"],
   },
   "staff tab main-staff-tab 320": {
     "cut-off": [
@@ -376,8 +346,6 @@ export const baseline: Baseline = {
   "staff tab welcome 320": {
     "cut-off": ["#file-uploader div.qq-upload-button.enabled_upload"],
     spill: [
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-list",
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-view",
       "#Pluto_#_u#l#n#_#_container.container.container-fluid.bootstrap-styles div.portlet-section-body",
     ],
     spacing: ["#file-uploader div.qq-upload-button.enabled_upload"],
@@ -385,8 +353,6 @@ export const baseline: Baseline = {
   "staff tab welcome 390": {
     "cut-off": ["#file-uploader div.qq-upload-button.enabled_upload"],
     spill: [
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-list",
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-view",
       "#Pluto_#_u#l#n#_#_container.container.container-fluid.bootstrap-styles div.portlet-section-body",
     ],
     spacing: ["#file-uploader div.qq-upload-button.enabled_upload"],
@@ -394,8 +360,6 @@ export const baseline: Baseline = {
   "staff tab welcome 768": {
     "cut-off": ["#file-uploader div.qq-upload-button.enabled_upload"],
     spill: [
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-list",
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-view",
       "#Pluto_#_u#l#n#_#_container.container.container-fluid.bootstrap-styles div.portlet-section-body",
       "#tabLink_u#l#s#.portal-navigation-link",
     ],
@@ -404,8 +368,6 @@ export const baseline: Baseline = {
   "staff tab welcome 1024": {
     "cut-off": ["#file-uploader div.qq-upload-button.enabled_upload"],
     spill: [
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-list",
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-view",
       "#Pluto_#_u#l#n#_#_container.container.container-fluid.bootstrap-styles div.portlet-section-body",
       "#tabLink_u#l#s#.portal-navigation-link",
     ],
@@ -414,8 +376,6 @@ export const baseline: Baseline = {
   "staff tab welcome 1366": {
     "cut-off": ["#file-uploader div.qq-upload-button.enabled_upload"],
     spill: [
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-list",
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-view",
       "#Pluto_#_u#l#n#_#_container.container.container-fluid.bootstrap-styles div.portlet-section-body",
       "#tabLink_u#l#s#.portal-navigation-link",
     ],
@@ -424,8 +384,6 @@ export const baseline: Baseline = {
   "staff tab welcome 1920": {
     "cut-off": ["#file-uploader div.qq-upload-button.enabled_upload"],
     spill: [
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-list",
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-view",
       "#Pluto_#_u#l#n#_#_container.container.container-fluid.bootstrap-styles div.portlet-section-body",
       "#tabLink_u#l#s#.portal-navigation-link",
     ],
@@ -514,8 +472,6 @@ export const baseline: Baseline = {
   "student tab welcome 320": {
     "cut-off": ["#file-uploader div.qq-upload-button.enabled_upload"],
     spill: [
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-list",
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-view",
       "#Pluto_#_u#l#n#_#_container.container.container-fluid.bootstrap-styles div.portlet-section-body",
     ],
     spacing: ["#file-uploader div.qq-upload-button.enabled_upload"],
@@ -523,8 +479,6 @@ export const baseline: Baseline = {
   "student tab welcome 390": {
     "cut-off": ["#file-uploader div.qq-upload-button.enabled_upload"],
     spill: [
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-list",
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-view",
       "#Pluto_#_u#l#n#_#_container.container.container-fluid.bootstrap-styles div.portlet-section-body",
     ],
     spacing: ["#file-uploader div.qq-upload-button.enabled_upload"],
@@ -532,8 +486,6 @@ export const baseline: Baseline = {
   "student tab welcome 768": {
     "cut-off": ["#file-uploader div.qq-upload-button.enabled_upload"],
     spill: [
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-list",
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-view",
       "#Pluto_#_u#l#n#_#_container.container.container-fluid.bootstrap-styles div.portlet-section-body",
       "#tabLink_u#l#s#.portal-navigation-link",
     ],
@@ -542,8 +494,6 @@ export const baseline: Baseline = {
   "student tab welcome 1024": {
     "cut-off": ["#file-uploader div.qq-upload-button.enabled_upload"],
     spill: [
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-list",
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-view",
       "#Pluto_#_u#l#n#_#_container.container.container-fluid.bootstrap-styles div.portlet-section-body",
       "#tabLink_u#l#s#.portal-navigation-link",
     ],
@@ -552,8 +502,6 @@ export const baseline: Baseline = {
   "student tab welcome 1366": {
     "cut-off": ["#file-uploader div.qq-upload-button.enabled_upload"],
     spill: [
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-list",
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-view",
       "#Pluto_#_u#l#n#_#_container.container.container-fluid.bootstrap-styles div.portlet-section-body",
       "#tabLink_u#l#s#.portal-navigation-link",
     ],
@@ -562,8 +510,6 @@ export const baseline: Baseline = {
   "student tab welcome 1920": {
     "cut-off": ["#file-uploader div.qq-upload-button.enabled_upload"],
     spill: [
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-list",
-      "#Pluto_#_u#l#n#_#_container.Pluto_#_u#l#n#_#_upcal-miniview.upcal-portlet.upcal-narrowview div.upcal-event-view",
       "#Pluto_#_u#l#n#_#_container.container.container-fluid.bootstrap-styles div.portlet-section-body",
       "#tabLink_u#l#s#.portal-navigation-link",
     ],

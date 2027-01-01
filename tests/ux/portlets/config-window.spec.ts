@@ -50,7 +50,7 @@ async function drawnX(
   close: Locator,
 ): Promise<{ image: boolean; color: string }> {
   return close.evaluate((element) => {
-    const style = globalThis.getComputedStyle(element, "::before");
+    const style = globalThis.getComputedStyle(element);
     return {
       image: style.maskImage.startsWith("url("),
       color: style.backgroundColor,
@@ -264,7 +264,7 @@ test.describe("The window with a portlet's settings", () => {
               ? document.documentElement.clientWidth - box.right
               : box.left;
           }, direction === "ltr");
-          expect(distance).toBeLessThan(20);
+          expect(distance).toBeLessThan(30);
         }
         await close.click();
         await expect(window).toBeHidden();

@@ -20,8 +20,6 @@ import { DynamicSkinConfigPage, skinStyles } from "./pages/dynamic-skin.page";
  * Known defects:
  * - The form is on the page twice. The portlet also writes it into the page's
  *   head, where the browser moves it above the portal's header.
- * - The colors are always shown. The page hides them with the class "hidden",
- *   which Bootstrap 5 doesn't have.
  * - With dynamic skins on, the page gets no style sheet at all. The portlet
  *   compiles LESS, but the skins of uPortal have no LESS now. An
  *   administrator who turns dynamic skins on for the portal's own skin portlet
@@ -78,19 +76,20 @@ test.describe("Dynamic Respondr Skin", () => {
     await expect(form.color(3)).toHaveValue(/^#428bca$/i);
   });
 
-  test("shows the form twice, and colors that have no effect (defect)", async ({
-    page,
-  }) => {
+  test("shows the form twice (defect)", async ({ page }) => {
     const form = await DynamicSkinConfigPage.open(page, fname);
     await expect(
       form.copies,
       defect("Skins", "expect one form, and find its fields by their labels"),
     ).toHaveCount(2);
+  });
+
+  test("shows the colors only with dynamic skins on", async ({ page }) => {
+    const form = await DynamicSkinConfigPage.open(page, fname);
     await expect(form.enabled).not.toBeChecked();
-    await expect(
-      form.color(1),
-      defect("Skins", "expect hidden colors until dynamic skins are on"),
-    ).toBeVisible();
+    await expect(form.color(1)).toBeHidden();
+    await form.enabled.check();
+    await expect(form.color(1)).toBeVisible();
   });
 
   test("stores the settings", async ({ page }) => {
