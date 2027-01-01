@@ -7,7 +7,8 @@ name: Integration
 #      master; the job summary says which, MOD-I307) with the JDK its .sdkmanrc names and its own
 #      Gradle wrapper, and installs it into ~/.m2, which is uploaded as an artifact;
 #   2. runs the full Playwright suite on HSQLDB against that build, with local login and the
-#      portlet of tests/failing-portlet, the soffit of tests/soffit, and the auth and proxy ticket specs with CAS
+#      portlets of tests/failing-portlet and tests/caching-portlet, the soffit of tests/soffit,
+#      and the auth and proxy ticket specs with CAS
 #      (-PauthMode=cas, docs/authentication.md), also while CAS can't check tickets
 #      (tests/cas-away), with sessions in Valkey (tests/redis), and the main specs with
 #      Shibboleth (tests/shibboleth). Nightly it also runs the specs with CAS and an LDAP
@@ -281,6 +282,9 @@ jobs:
       # For tests/failing-portlet. No other job has it. "Wait for portal" waits for it too
       - name: Deploy the failing portlet
         run: tests/failing-portlet/deploy.sh .gradle/tomcat
+      # For tests/caching-portlet. No other job has it
+      - name: Deploy the caching portlet
+        run: tests/caching-portlet/deploy.sh .gradle/tomcat
       # The mail server starts after the main suite. Until then every mail fails, and
       # forgot-password.spec.ts checks what a user sees then
       - name: Point the portal's mail at the test mail server
@@ -308,6 +312,7 @@ jobs:
         uses: ./.github/actions/playwright-browsers # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
       - name: Run Playwright tests
         env:
+          CACHING_PORTLET: required
           FAILING_PORTLET: required
           SOFFIT: required
         run: npx playwright test --config=tests/uportal-pw.config.ts

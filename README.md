@@ -504,6 +504,14 @@ tests/failing-portlet/deploy.sh .gradle/tomcat
 FAILING_PORTLET=required npx playwright test --config=tests/uportal-pw.config.ts tests/failing-portlet
 ```
 
+The specs in `tests/caching-portlet` need a portlet whose content the portal and the browser may keep. They
+work the same way:
+
+```console
+tests/caching-portlet/deploy.sh .gradle/tomcat
+CACHING_PORTLET=required npx playwright test --config=tests/uportal-pw.config.ts tests/caching-portlet
+```
+
 The specs in `tests/mail` follow the links in the portal's mails: the one for a forgotten password and the
 one to the contact of a new tenant. They need [GreenMail][], a mail server for tests, and are skipped without
 it. `start.sh` gets it from Maven Central and runs it on ports 3025 (SMTP) and 3080 (its API). The new tenant
