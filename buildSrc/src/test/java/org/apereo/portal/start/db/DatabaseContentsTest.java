@@ -1,6 +1,7 @@
 package org.apereo.portal.start.db;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import java.io.File;
@@ -80,6 +81,22 @@ class DatabaseContentsTest {
 
         execute("DELETE FROM UP_GROUP_MEMBERSHIP WHERE MEMBER_KEY = 'bob'");
         assertEquals(2, contents("UP_GROUP_MEMBERSHIP").size());
+    }
+
+    /** An export or import leaves a row in them, and its comparison mustn't see that. */
+    @Test
+    void theCacheRemovalsOfTheServersAreLeftOut() throws Exception {
+        execute(
+                "CREATE TABLE UP_CACHE_SERVER (SERVER_ID VARCHAR(36))",
+                "CREATE TABLE UP_CACHE_BATCH (SERVER_ID VARCHAR(36))",
+                "CREATE TABLE UP_MUTEX (ID INTEGER)");
+        List<String> before = contents("not-exported");
+        execute(
+                "INSERT INTO UP_CACHE_SERVER VALUES ('a server')",
+                "INSERT INTO UP_CACHE_BATCH VALUES ('a server')");
+        assertEquals(before, contents("not-exported"));
+        assertFalse(new File(directory, "UP_CACHE_SERVER.txt").exists());
+        assertFalse(new File(directory, "UP_CACHE_BATCH.txt").exists());
     }
 
     @Test

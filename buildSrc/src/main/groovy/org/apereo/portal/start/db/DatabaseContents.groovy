@@ -50,6 +50,9 @@ class DatabaseContents {
         'UP_PROFILE_SELECTION', 'UP_TENANT', 'UP_TENANT_ATTRIBUTES', 'UP_USER_LOCALE',
     ] as Set<String>
 
+    /** Every server and every import or export changes these, so not even their rows are counted. */
+    static final Set<String> NOT_READ = ['UP_CACHE_BATCH', 'UP_CACHE_SERVER'] as Set<String>
+
     static final Map<String, Table> TABLES = [
         UP_ENTITY_TYPE: new Table(id: 'ENTITY_TYPE_ID', name: ['ENTITY_TYPE_NAME']),
         UP_USER: new Table(id: 'USER_ID', name: ['USER_NAME'], ignored: ['NEXT_STRUCT_ID', 'LST_CHAN_UPDT_DT']),
@@ -143,7 +146,10 @@ class DatabaseContents {
         }
         found.close()
         // The bundled portlets have other tables, and exports of their own
-        tables.findAll { it.toUpperCase(Locale.ROOT).startsWith('UP_') }.each { String table ->
+        tables.findAll {
+            String name = it.toUpperCase(Locale.ROOT)
+            name.startsWith('UP_') && !NOT_READ.contains(name)
+        }.each { String table ->
             contents.rows[table.toUpperCase(Locale.ROOT)] = readTable(connection, table)
         }
         return contents
