@@ -213,6 +213,42 @@ jobs:
           path: ~/.m2/repository/org/jasig/portal/
           if-no-files-found: error
           retention-days: 7
+      # The other jobs take Gradle's dependencies from this job instead of from Maven Central. They
+      # can do without, so a failure here doesn't fail the run
+      - name: Checkout uPortal-start
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: start
+      - name: Setup Java for uPortal-start
+        continue-on-error: true
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Download Gradle's dependencies
+        id: downloads
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          UPORTAL_VERSION: ${{ steps.uportal.outputs.version }}
+        working-directory: start
+        run: |
+          cp gradle.properties.example gradle.properties
+          sed -i "s/^uPortalVersion=.*/uPortalVersion=$UPORTAL_VERSION/" gradle.properties
+          .github/scripts/gradle-downloads.sh "$RUNNER_TEMP/gradle-downloads"
+      - name: Upload Gradle's dependencies
+        if: ${{ steps.downloads.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gradle-downloads
+          path: ${{ runner.temp }}/gradle-downloads/
+          # Jars and WARs don't get smaller
+          compression-level: 0
+          retention-days: 1
       # The last lines of the job's log say which uPortal was built, because the API doesn't return
       # job summaries (MOD-I307)
       - name: Say which uPortal was built
@@ -267,6 +303,8 @@ jobs:
         with:
           cache-provider: basic
           cache-read-only: true
+      - name: Use the Gradle downloads of this run
+        uses: ./.github/actions/gradle-downloads # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
       - name: Point Gradle at the JDK 21 for its daemon
         run: |
           # setup-gradle may move GRADLE_USER_HOME (D:\a\.gradle on Windows runners)
@@ -397,6 +435,8 @@ jobs:
         with:
           cache-provider: basic
           cache-read-only: true
+      - name: Use the Gradle downloads of this run
+        uses: ./.github/actions/gradle-downloads # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
       - name: Point Gradle at the JDK 21 for its daemon
         run: |
           gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
@@ -532,6 +572,8 @@ jobs:
         with:
           cache-provider: basic
           cache-read-only: true
+      - name: Use the Gradle downloads of this run
+        uses: ./.github/actions/gradle-downloads # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
       - name: Point Gradle at the JDK 21 for its daemon
         run: |
           gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
@@ -707,6 +749,8 @@ jobs:
         with:
           cache-provider: basic
           cache-read-only: true
+      - name: Use the Gradle downloads of this run
+        uses: ./.github/actions/gradle-downloads # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
       - name: Point Gradle at the JDK 21 for its daemon
         run: |
           gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
@@ -903,6 +947,8 @@ jobs:
         with:
           cache-provider: basic
           cache-read-only: true
+      - name: Use the Gradle downloads of this run
+        uses: ./.github/actions/gradle-downloads # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
       - name: Point Gradle at the JDK 21 for its daemon
         run: |
           gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
@@ -1021,6 +1067,8 @@ jobs:
         with:
           cache-provider: basic
           cache-read-only: true
+      - name: Use the Gradle downloads of this run
+        uses: ./.github/actions/gradle-downloads # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
       - name: Point Gradle at the JDK 21 for its daemon
         run: |
           gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
@@ -1096,6 +1144,8 @@ jobs:
         with:
           cache-provider: basic
           cache-read-only: true
+      - name: Use the Gradle downloads of this run
+        uses: ./.github/actions/gradle-downloads # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
       - name: Point Gradle at the JDK 21 for its daemon
         run: |
           gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
@@ -1200,6 +1250,8 @@ jobs:
         with:
           cache-provider: basic
           cache-read-only: true
+      - name: Use the Gradle downloads of this run
+        uses: ./.github/actions/gradle-downloads # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
       - name: Point Gradle at the JDK 21 for its daemon
         run: |
           gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
@@ -1309,6 +1361,8 @@ jobs:
         with:
           cache-provider: basic
           cache-read-only: true
+      - name: Use the Gradle downloads of this run
+        uses: ./.github/actions/gradle-downloads # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
       - name: Point Gradle at the JDK 21 for its daemon
         run: |
           # setup-gradle may move GRADLE_USER_HOME (D:\a\.gradle on Windows runners)
@@ -1388,6 +1442,10 @@ jobs:
           # branch. Also read-only for the post step once a step of this job failed (see the
           # job's last step).
           cache-read-only: ${{ (github.event.repository != null && github.ref_name != github.event.repository.default_branch) || matrix.vendor != 'postgres-18' || env.GRADLE_CACHE_JOB_FAILED == 'true' }}
+      # Not where this job saves the Gradle cache, because the cache would lack these files
+      - name: Use the Gradle downloads of this run
+        if: ${{ matrix.vendor != 'postgres-18' || (github.event.repository != null && github.ref_name != github.event.repository.default_branch) }}
+        uses: ./.github/actions/gradle-downloads # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
       - name: Point Gradle at the JDK 21 for its daemon
         run: |
           # setup-gradle may move GRADLE_USER_HOME (D:\a\.gradle on Windows runners)
@@ -1472,6 +1530,8 @@ jobs:
         with:
           cache-provider: basic
           cache-read-only: true
+      - name: Use the Gradle downloads of this run
+        uses: ./.github/actions/gradle-downloads # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
       - name: Point Gradle at the JDK 21 for its daemon
         run: |
           # setup-gradle may move GRADLE_USER_HOME (D:\a\.gradle on Windows runners)
@@ -1554,6 +1614,8 @@ jobs:
         with:
           cache-provider: basic
           cache-read-only: true
+      - name: Use the Gradle downloads of this run
+        uses: ./.github/actions/gradle-downloads # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
       - name: Point Gradle at the JDK 21 for its daemon
         run: |
           # setup-gradle may move GRADLE_USER_HOME (D:\a\.gradle on Windows runners)
@@ -1650,6 +1712,8 @@ jobs:
         with:
           cache-provider: basic
           cache-read-only: true
+      - name: Use the Gradle downloads of this run
+        uses: ./.github/actions/gradle-downloads # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
       - name: Point Gradle at the JDK 21 for its daemon
         run: |
           # setup-gradle may move GRADLE_USER_HOME (D:\a\.gradle on Windows runners)
@@ -1754,6 +1818,8 @@ jobs:
         with:
           cache-provider: basic
           cache-read-only: true
+      - name: Use the Gradle downloads of this run
+        uses: ./.github/actions/gradle-downloads # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
       - name: Point Gradle at the JDK 21 for its daemon
         run: |
           # setup-gradle may move GRADLE_USER_HOME (D:\a\.gradle on Windows runners)
@@ -1834,6 +1900,8 @@ jobs:
         with:
           cache-provider: basic
           cache-read-only: true
+      - name: Use the Gradle downloads of this run
+        uses: ./.github/actions/gradle-downloads # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
       - name: Point Gradle at the JDK 21 for its daemon
         run: |
           # setup-gradle may move GRADLE_USER_HOME (D:\a\.gradle on Windows runners)
