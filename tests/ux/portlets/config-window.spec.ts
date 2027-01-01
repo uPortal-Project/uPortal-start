@@ -35,17 +35,12 @@ async function hasFocus(locator: Locator): Promise<boolean> {
   });
 }
 
-/** Whether the element or one around it, also outside its shadow root, is inert. */
-async function isInert(locator: Locator): Promise<boolean> {
-  return locator.evaluate((element) => {
-    let current: Element | undefined = element;
-    while (current) {
-      if (current.closest("[inert]")) return true;
-      const root = current.getRootNode();
-      current = root instanceof ShadowRoot ? root.host : undefined;
-    }
-    return false;
+/** Whether the page behind the window still takes the focus. */
+async function takesFocus(locator: Locator): Promise<boolean> {
+  await locator.evaluate((element: HTMLElement) => {
+    element.focus();
   });
+  return hasFocus(locator);
 }
 
 const BAR_TEXT = "rgb(255, 255, 255)";
@@ -82,7 +77,7 @@ async function expectUsable(
   const window = page.getByRole("dialog", { name, exact: true });
   await expect(window).toHaveAttribute("aria-modal", "true");
   await expect.poll(async () => hasFocus(window)).toBe(true);
-  expect(await isInert(link)).toBe(true);
+  expect(await takesFocus(link)).toBe(false);
   for (let presses = 0; presses < 30; presses += 1) {
     await page.keyboard.press("Tab");
     expect(await hasFocus(window), `after ${presses + 1} times Tab`).toBe(true);
@@ -126,7 +121,6 @@ test.describe("The window with a portlet's settings", () => {
     await page.keyboard.press("Escape");
     await expect(window).toBeHidden();
     await expect(link).toBeFocused();
-    await expect(page.locator("[inert]")).toHaveCount(0);
   });
 
   test("works for a portlet whose Cancel submits a form", async ({ page }) => {

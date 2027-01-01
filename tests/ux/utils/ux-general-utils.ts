@@ -2,19 +2,8 @@ import { expect, Page, APIRequestContext, Locator } from "@playwright/test";
 import { config } from "../../general-config";
 import { PSEUDO_LOCALES } from "../../i18n/pseudo-locales";
 
-interface BootstrapDropdownInstance {
-  show(): void;
-}
-
-interface BootstrapGlobal {
-  Dropdown: {
-    getOrCreateInstance(element: Element): BootstrapDropdownInstance;
-  };
-}
-
 declare global {
   interface Window {
-    bootstrap?: BootstrapGlobal;
     upPortalRequestsInFlight?: number;
   }
 }
@@ -412,26 +401,14 @@ export async function unhidePortletOptionsMenus(page: Page): Promise<void> {
 }
 
 /*
- * Open a Bootstrap dropdown via the public Bootstrap.Dropdown API.
- *
- * Why not just .click() the toggle? In this environment Bootstrap 5's
- * data-bs-toggle="dropdown" auto-init wires an instance onto each
- * toggle (Bootstrap.Dropdown.getInstance returns it) but the click
- * delegate that should call .show() is not firing — synthetic clicks,
- * native MouseEvent dispatches, and Playwright's .click() all leave
- * `aria-expanded` at "false". Calling the public API directly works.
- * Tests that need to drive the menu open should use this; tests that
- * specifically want to assert click behavior should not.
- *
- * The Locator argument is the dropdown-toggle element (the trigger).
+ * Open a menu of the theme, such as the Options of a portlet, with its toggle.
+ * One that is open already stays open.
  */
 export async function openDropdown(toggle: Locator): Promise<void> {
   await expect(toggle).toBeVisible();
-  await toggle.evaluate((element) => {
-    const bs = window.bootstrap;
-    if (!bs?.Dropdown) throw new Error("Bootstrap Dropdown not loaded");
-    bs.Dropdown.getOrCreateInstance(element).show();
-  });
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") {
+    await toggle.click();
+  }
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
 }
 

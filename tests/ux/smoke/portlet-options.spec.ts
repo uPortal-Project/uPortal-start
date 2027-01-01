@@ -207,10 +207,8 @@ test.describe("Portlet Options menu while the page finishes loading", () => {
 
   /*
    * MOD-I320: about 100 ms after the load event, portal-analytics.js sets up
-   * every dropdown toggle again (it gives a toggle without an id the id
-   * dropdown-<n>). It used to set aria-expanded="false" and replace the
-   * Bootstrap instance whatever the menu's state, so a menu opened before
-   * then stayed open while a screen reader was told it was closed.
+   * the menus of portlets. It used to set aria-expanded="false" on the theme's
+   * own menus too, so one that was open was announced as closed.
    */
   test("a menu opened before the page's dropdown setup stays announced as open", async ({
     page,
@@ -218,13 +216,9 @@ test.describe("Portlet Options menu while the page finishes loading", () => {
     // Open the first Options menu on the load event, before the setup's timer runs
     await page.addInitScript(() => {
       window.addEventListener("load", () => {
-        const first = document.querySelector(
-          ".portlet-options-menu .dropdown-toggle",
-        );
-        const dropdown = window.bootstrap?.Dropdown;
-        if (first && dropdown) {
-          dropdown.getOrCreateInstance(first).show();
-        }
+        document
+          .querySelector<HTMLElement>(".portlet-options-menu .dropdown-toggle")
+          ?.click();
       });
     });
     await page.goto(`${config.url}p/calendar`);
@@ -233,8 +227,8 @@ test.describe("Portlet Options menu while the page finishes loading", () => {
       .first();
     const menu = page.locator(".portlet-options-menu .dropdown-menu").first();
 
-    // The page's setup has run once the toggle has its generated id
-    await expect(toggle).toHaveAttribute("id", /^dropdown-\d+$/);
+    // The setup has run by then
+    await page.waitForTimeout(500);
     await expect(menu).toBeVisible();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
 
@@ -243,6 +237,53 @@ test.describe("Portlet Options menu while the page finishes loading", () => {
     await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  });
+});
+
+/* The theme's own menus and dialogs, without the scripts of Bootstrap */
+test.describe("The dialogs in the Options menu", () => {
+  test.beforeEach(async ({ page }) => {
+    await loginViaUrl(page, config.users.student);
+    await page.goto(`${config.url}p/calendar`);
+  });
+
+  test.afterEach(async ({ page }) => {
+    await logout(page);
+  });
+
+  test("Direct URL opens and closes with the keyboard", async ({ page }) => {
+    const toggle = page
+      .locator(".portlet-options-menu .dropdown-toggle")
+      .first();
+    const dialog = page.getByRole("dialog", { name: "Direct URL" });
+    await toggle.focus();
+    await page.keyboard.press("Enter");
+    const entry = page.getByRole("link", { name: "Direct URL" });
+    await expect(entry).toBeVisible();
+    for (let presses = 0; presses < 15; presses += 1) {
+      await page.keyboard.press("ArrowDown");
+      if (await entry.evaluate((element) => element.matches(":focus"))) break;
+    }
+    await page.keyboard.press("Enter");
+
+    await expect(dialog).toContainText(`${config.url}p/calendar`);
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(toggle).toBeFocused();
+  });
+
+  test("Rate this portlet opens with the title, and a click beside it closes it", async ({
+    page,
+  }) => {
+    await openDropdown(
+      page.locator(".portlet-options-menu .dropdown-toggle").first(),
+    );
+    await page.getByRole("link", { name: "Rate this portlet" }).click();
+    const dialog = page.getByRole("dialog", { name: /Calendar/ });
+    await expect(dialog.locator(".star")).toHaveCount(5);
+    await page.mouse.click(5, 300);
+    await expect(dialog).toBeHidden();
   });
 });
 
