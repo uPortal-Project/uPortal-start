@@ -23,7 +23,7 @@ import { DynamicSkinConfigPage, skinStyles } from "./pages/dynamic-skin.page";
  * - The colors are always shown. The page hides them with the class "hidden",
  *   which Bootstrap 5 doesn't have.
  * - With dynamic skins on, the page gets no style sheet at all. The portlet
- *   compiles LESS, but the skins of uPortal are SCSS files now. An
+ *   compiles LESS, but the skins of uPortal have no LESS now. An
  *   administrator who turns dynamic skins on for the portal's own skin portlet
  *   takes the style away from every page. The last test records it.
  *

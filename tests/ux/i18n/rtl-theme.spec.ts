@@ -16,7 +16,7 @@ import {
 /*
  * MOD-I234: Respondr right to left. For a locale written right to left the
  * page gets dir="rtl" from the user's locale and links defaultSkin-rtl.css,
- * the skin mirrored with RTLCSS. The test runs the same checks in en-US and
+ * the skin on the mirrored CSS of Bootstrap. The test runs the same checks in en-US and
  * in the ar-XB pseudo-locale (MOD-D51) and expects opposite answers: the
  * header, the page's columns and the portlet title bars start on the right,
  * icons that point along the line face the other way, and a web component on

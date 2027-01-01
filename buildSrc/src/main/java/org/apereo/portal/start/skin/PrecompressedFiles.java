@@ -27,7 +27,7 @@ import java.util.zip.ZipFile;
  * web.xml turns on the precompressed option of Tomcat's default servlet.  Tomcat then sends the
  * {@code .gz} to every client that accepts gzip, whenever it exists:  it doesn't compare it with
  * {@code <file>}, and it takes the ETag and Last-Modified from {@code <file>}.  So a file that the
- * overlay compiles over one of uPortal's (a site's own defaultSkin.scss) or replaces in
+ * overlay compiles over one of uPortal's (a site's own defaultSkin.css) or replaces in
  * src/main/webapp needs its {@code .gz} written again, or gzip clients get uPortal's old content.
  */
 public final class PrecompressedFiles {

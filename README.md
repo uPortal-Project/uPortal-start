@@ -393,8 +393,12 @@ You _must_ specify a name for your skin.  A valid skin name contains between 3 a
 characters.
 
 Your skin files will be placed inside `overlays/uPortal/src/main/webapp/media/skins/respondr`.  You
-can adjust many common settings in `variables.less`;  use `skin.less` to define CSS rules (in LESS
-syntax) that override the default uPortal/Respondr CSS.
+set your colors and write your own rules in `{name}/css/skin.css`.  It is plain CSS and comes after
+uPortal's own.  `{name}.css` and `{name}-rtl.css` load both, the second one for languages that are
+written from right to left.
+
+With uPortal 5, the task writes a skin in SCSS.  Its settings are in `{name}/scss/variables.scss` and
+its rules in `{name}/scss/skin.scss`.
 
 ### How To Configure Your Deployment
 

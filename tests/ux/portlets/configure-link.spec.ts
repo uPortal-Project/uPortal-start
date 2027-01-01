@@ -4,7 +4,7 @@ import { loginViaUrl } from "../utils/ux-general-utils";
 
 /*
  * The Configure link of a portlet in one of the page's regions
- * (regions.hover-menu in uPortal's regions.xsl, regions.scss). It is over the
+ * (regions.hover-menu in uPortal's regions.xsl, regions.css). It is over the
  * portlet's corner while the pointer is over the portlet, or while the link
  * has the focus.
  */

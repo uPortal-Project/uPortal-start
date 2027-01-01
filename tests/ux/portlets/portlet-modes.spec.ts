@@ -95,12 +95,6 @@ const EXCEPTIONS: Record<string, Exception> = {
       },
     ]),
   ),
-  "google-analytics-config config": {
-    consoleErrors: /\/uPortal\/icons\/destroy\.png/,
-    reason:
-      "MOD-I159: _googleAnalytics.scss points at icons/destroy.png, which uPortal " +
-      "does not have (404)",
-  },
   "js-demo": {
     // The TypeError's wording differs by browser: "reading 'reorderList'",
     // "evaluating 'up.fluid.reorderList'", "can't access property "reorderList""

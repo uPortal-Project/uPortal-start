@@ -95,10 +95,13 @@ tasks.matching { it.name == 'tomcatDeploy' }.configureEach { dependsOn verifyPre
  * Skinning Support
  */
 import java.util.regex.Pattern
+import org.apereo.portal.start.jakarta.PortalPlatform
 File skinsDir = rootProject.file("${projectDir}/src/main/webapp/media/skins/respondr")
+// uPortal 6 has its skin in plain CSS, and uPortal 5.17 in SCSS
+boolean plainCssSkins = PortalPlatform.isJakarta(uPortalVersion, null)
 task skinGenerate() {
     group = 'Skin'
-    description = 'Generate a new SCSS-based uPortal skin for Respondr;  pass -DskinName={name} (required) to specify a name'
+    description = 'Generate a new uPortal skin for Respondr, in plain CSS (uPortal 6) or SCSS (uPortal 5);  pass -DskinName={name} (required) to specify a name'
 
     doLast {
         String skinName = System.getProperty('skinName');
@@ -110,7 +113,7 @@ task skinGenerate() {
         if (!Pattern.matches(/[a-zA-Z0-9]{3,20}/, skinName)) {
             throw new GradleException('A valid skinName contains between 3 and 20 alphanumeric characters')
         }
-        File skinFile = rootProject.file("${projectDir}/src/main/webapp/media/skins/respondr/${skinName}.scss")
+        File skinFile = rootProject.file("${projectDir}/src/main/webapp/media/skins/respondr/${skinName}.${plainCssSkins ? 'css' : 'scss'}")
         File skinDir = rootProject.file("${projectDir}/src/main/webapp/media/skins/respondr/${skinName}")
         if (skinFile.exists() || skinDir.exists()) {
             throw new GradleException("Unable to generate a skin with the same name as an existing skin:  ${skinName}")
@@ -118,19 +121,36 @@ task skinGenerate() {
 
         skinsDir.mkdirs()
 
-        // First the ${skinName}.scss entry-point file (uses Groovy expand for import paths)
-        copy {
-            from "${rootProject.projectDir}/etc/skin/skinName.scss"
-            into skinsDir
-            rename { return "${skinName}.scss" }
-            expand(skinName: skinName)
-        }
+        if (plainCssSkins) {
+            // First ${skinName}.css and ${skinName}-rtl.css, which the page links
+            copy {
+                from "${rootProject.projectDir}/etc/skin"
+                include 'skinName.css', 'skinName-rtl.css'
+                into skinsDir
+                rename { it.replace('skinName', skinName) }
+                expand(skinName: skinName)
+            }
 
-        // Then the contents of the ${skinName}/scss folder (plain copy, no expand -- SCSS uses $ for variables)
-        File skinScssDir = rootProject.file("${projectDir}/src/main/webapp/media/skins/respondr/${skinName}/scss")
-        copy {
-            from "${rootProject.projectDir}/etc/skin/skinName/scss"
-            into skinScssDir
+            // Then the ${skinName}/css folder with the site's colors and rules, which both import
+            copy {
+                from "${rootProject.projectDir}/etc/skin/skinName/css"
+                into new File(skinDir, 'css')
+            }
+        } else {
+            // First the ${skinName}.scss entry-point file (uses Groovy expand for import paths)
+            copy {
+                from "${rootProject.projectDir}/etc/skin/skinName.scss"
+                into skinsDir
+                rename { return "${skinName}.scss" }
+                expand(skinName: skinName)
+            }
+
+            // Then the contents of the ${skinName}/scss folder (plain copy, no expand -- SCSS uses $ for variables)
+            File skinScssDir = rootProject.file("${projectDir}/src/main/webapp/media/skins/respondr/${skinName}/scss")
+            copy {
+                from "${rootProject.projectDir}/etc/skin/skinName/scss"
+                into skinScssDir
+            }
         }
 
         // Copy skin.xml
@@ -149,7 +169,7 @@ task skinGenerate() {
             }
         }
 
-        logger.lifecycle("Generated new SCSS skin ${skinName} at the following location:  ${skinsDir}")
+        logger.lifecycle("Generated new skin ${skinName} at the following location:  ${skinsDir}")
         logger.lifecycle("IMPORTANT!  To use the ${skinName} skin (instead of the default) change the 'PREFdynamicSkinName' preference in dynamic-respondr-skin")
     }
 }
@@ -236,8 +256,24 @@ task playwrightSkinFixture() {
         }
         copy {
             from "${rootProject.projectDir}/etc/skin/skinName"
+            exclude 'css/**', 'scss/**'
             into skinDir
             expand(skinName: skinName)
+        }
+
+        // The same for a skin in plain CSS, as skinGenerate writes it
+        String cssSkinName = 'playwrightCssSkin'
+        delete file("${skinsDir}/${cssSkinName}"), file("${skinsDir}/${cssSkinName}.css"), file("${skinsDir}/${cssSkinName}-rtl.css")
+        copy {
+            from "${rootProject.projectDir}/etc/skin"
+            include 'skinName.css', 'skinName-rtl.css'
+            into skinsDir
+            rename { it.replace('skinName', cssSkinName) }
+            expand(skinName: cssSkinName)
+        }
+        copy {
+            from "${rootProject.projectDir}/etc/skin/skinName/css"
+            into "${skinsDir}/${cssSkinName}/css"
         }
 
         File skinListFile = rootProject.file("${projectDir}/src/main/webapp/media/skins/respondr/skinList.xml")
@@ -324,12 +360,21 @@ else {
         }
     }
 
-    // Step 4:  Use NodeJS & sass to compile custom skin(s) (SCSS)
+    // Step 4:  Use NodeJS & sass to compile custom skin(s) (SCSS), for uPortal 5 only.  A skin in
+    // plain CSS needs nothing but the copy above.
     // Bootstrap SCSS source is included in the upstream uPortal WAR's webjars;
     // --load-path tells sass where to find bare @import "bootstrap" references.
     String bootstrapScssLoadPath = "${layout.buildDirectory.get().asFile}/tmp/skin/uPortal/webjars/bootstrap/scss"
     FileTree scssFiles = fileTree(dir: skinsDir, include: "*.scss")
-    scssFiles.eachWithIndex { f, index ->
+    if (plainCssSkins) {
+        // Without this check, a SCSS skin of uPortal 5.17 would be left out without a word
+        prepareSkinResources.doFirst {
+            if (!scssFiles.isEmpty()) {
+                throw new GradleException("uPortal 6 has no SCSS, so these skins can't be compiled:  " +
+                        "${scssFiles*.name.join(', ')}.  See \"The Respondr skin is plain CSS\" in uPortal's docs/UPGRADING-6.0.md")
+            }
+        }
+    } else scssFiles.eachWithIndex { f, index ->
         String it = f.toString()
         // Strip the path
         String skinFileName = it.substring(it.lastIndexOf(File.separator) + 1)
