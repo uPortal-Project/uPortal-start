@@ -731,7 +731,7 @@ function compareBody(expected, actual, add) {
         // depends on generated ids. Each element, with its attributes and depth, still is.
         // Seen: the session-timeout script and the marketplace's rating dialogs moved between
         // the recording from master and a replay on another machine.
-        const lines = outlineDiff(expected.outline.toSorted(), actual.outline.toSorted());
+        const lines = withoutRenamedClasses(outlineDiff(expected.outline.toSorted(), actual.outline.toSorted()));
         if (lines.length > 0) add('body', null, null, lines);
     } else if (stable(expected) !== stable(actual)) {
         add('body', expected, actual);
@@ -755,6 +755,44 @@ function jsonDiff(a, b, path, out) {
         else if (!(key in a)) out.push(`${path}.${key}: added (${stable(b[key]).slice(0, 80)})`);
         else jsonDiff(a[key], b[key], `${path}.${key}`, out);
     }
+}
+
+// Classes of Bootstrap 5 and their names in Bootstrap 6, which uPortal 6.0's own pages use (MOD-I1001)
+const THEME_COLORS = 'primary|secondary|success|danger|warning|info';
+const RENAMED_CLASSES = [
+    [new RegExp(`^btn-(${THEME_COLORS})$`), 'btn-solid theme-$1'],
+    [new RegExp(`^(?:alert|table)-(${THEME_COLORS})$`), 'theme-$1'],
+    [/^(col|offset|order)-(sm|md|lg)-(\d+)$/, '$2:$1-$3'],
+    [/^d-(sm|md|lg)-([a-z-]+)$/, '$1:d-$2'],
+    [/^form-select(-sm|-lg)?$/, 'form-control$1'],
+    [/^hidden$/, 'd-none'],
+    [/^clearfix$/, 'd-flow-root'],
+    [/^mw-100$/, 'max-w-100'],
+    [/^dropdown-menu$/, 'menu'],
+    [/^dropdown-toggle$/, ''],
+];
+
+/** A line of an outline with the new names of its classes, in the order that describe() gives them. */
+function renameClasses(line) {
+    return line.replace(/^([^.["]*)((?:\.[^.["\s]+)+)/, (_, element, classes) => {
+        const names = classes.slice(1).split('.').flatMap((name) => {
+            const rule = RENAMED_CLASSES.find(([pattern]) => pattern.test(name));
+            return rule ? name.replace(rule[0], rule[1]).split(' ').filter(Boolean) : name;
+        });
+        return [element, ...[...new Set(names)].sort()].join('.');
+    });
+}
+
+/** Leaves out the pairs of changed lines that differ only by the new name of a class. */
+function withoutRenamedClasses(lines) {
+    const left = [...lines];
+    for (const line of lines.filter((l) => l.startsWith('- '))) {
+        const added = left.indexOf(`+ ${renameClasses(line.slice(2))}`);
+        if (added === -1) continue;
+        left.splice(added, 1);
+        left.splice(left.indexOf(line), 1);
+    }
+    return left;
 }
 
 /** A unified-style diff of two outlines (LCS), with every changed line. */

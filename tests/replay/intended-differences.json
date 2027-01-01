@@ -13,8 +13,8 @@
             "path": "/uPortal/*",
             "method": "GET",
             "field": "body",
-            "detail": "^(\\+ +(dialog#(ratePortletModal\\{node\\}|direct-url-modal|config-lightbox)\\.modal\\.up-dialog|a\\.directUrl\\.up-portlet-control\\[href=#\\]|a#portletOptions_[^.]+\\.btn\\.btn-link\\.dropdown-toggle\\[href=javascript:void\\(0\\);\\]\\[role=button\\])|- +(div#(ratePortletModal\\{node\\}\\.fade\\.modal\\[role=dialog\\]|(direct-url-modal|config-lightbox)\\.fade\\.modal)|a\\.directUrl\\.up-portlet-control)|[+-] +h4(#(config-lightbox|direct-url)-title)?\\.modal-title \\\".*\\\")$",
-            "reason": "The theme's dialogs are <dialog> elements with a title that names them, and its menus and dialogs work without Bootstrap's scripts (uPortal \"refactor(theme): open menus and dialogs without bootstrap's scripts\"). The toggle of the Options menu has the role of a button, and the link that opens the Direct URL dialog has an href, so that the keyboard reaches it.",
+            "detail": "^(\\+ +(dialog#(ratePortletModal\\{node\\}|direct-url-modal|config-lightbox)\\.dialog\\.dialog-instant\\.dialog-scrollable\\.up-dialog|a\\.directUrl\\.up-portlet-control\\[href=#\\]|a#portletOptions_[^.]+\\.btn\\.btn-link\\[href=javascript:void\\(0\\);\\]\\[role=button\\])|- +(div#(ratePortletModal\\{node\\}\\.fade\\.modal\\[role=dialog\\]|(direct-url-modal|config-lightbox)\\.fade\\.modal)|a\\.directUrl\\.up-portlet-control)|[+-] +p#direct-url-display(\\.text-break)?|[+-] +h4(#(config-lightbox|direct-url)-title)?\\.(modal|dialog)-title \\\".*\\\")$",
+            "reason": "The theme's dialogs are <dialog> elements with a title that names them, and its menus and dialogs work without Bootstrap's scripts (uPortal \"refactor(theme): open menus and dialogs without bootstrap's scripts\"). The toggle of the Options menu has the role of a button, and the link that opens the Direct URL dialog has an href, so that the keyboard reaches it. A long address breaks into lines there.",
             "log": "MOD-I1007",
             "visible": true,
             "upgrading": "Respondr's menus and dialogs don't use Bootstrap's scripts"
@@ -27,6 +27,16 @@
             "to": { "kind": "text", "length": 80704, "sha": "4ad2ad30a7df1fa0" },
             "reason": "The resource server has the scripts of Bootstrap 5.3.9. 5.17 had those of 5.3.8.",
             "log": "uPortal-start \"build(resource-server): use the bootstrap scripts of 5.3.9\"",
+            "visible": false
+        },
+        {
+            "id": "customize-panel-without-collapse",
+            "path": "/uPortal/*",
+            "method": "GET",
+            "field": "body",
+            "detail": "^(- +div#customizeOptions\\.collapse|\\+ +div#customizeOptions)$",
+            "reason": "The Customize panel is hidden by a style until the theme's script opens it. Bootstrap 6 keeps an element with the class collapse at a height of 0 until Bootstrap's own script opens it.",
+            "log": "MOD-I1001",
             "visible": false
         },
         {
@@ -191,7 +201,7 @@
             "id": "local-login-link",
             "path": "/uPortal/*",
             "field": "body",
-            "detail": "^[+-] +a#portalCASLoginLink\\.btn\\.btn-primary\\[href=(/uPortal/p/login|/cas/login\\?service)\\]$",
+            "detail": "^[+-] +a#portalCASLoginLink\\.btn(\\.btn-primary|\\.btn-solid\\.theme-primary)\\[href=(/uPortal/p/login|/cas/login\\?service)\\]$",
             "reason": "uPortal-start no longer deploys CAS; the Sign In button on guest pages opens the portal's own login form (/uPortal/p/login) instead of /cas/login.",
             "log": "uPortal-start \"feat!: sign in with uPortal's local login by default\"",
             "visible": true,
@@ -489,8 +499,8 @@
             "id": "login-form-field-width",
             "path": "/uPortal/p/login/exclusive/render.uP",
             "field": "body",
-            "detail": "^(- +input#Pluto_\\{id\\}_ctf\\{n\\}_\\{id\\}_tw_(userName|password)|\\+ +input#Pluto_\\{id\\}_ctf\\{n\\}_\\{id\\}_tw_(userName|password)\\.mw-100)\\.xform-control\\[name=(userName|password)\\]\\[type=(text|password)\\]$",
-            "reason": "uPortal gives the two text fields of the login form the class mw-100, so that they stay in their column on a screen 320 pixels wide.",
+            "detail": "^(- +input#Pluto_\\{id\\}_ctf\\{n\\}_\\{id\\}_tw_(userName|password)|\\+ +input#Pluto_\\{id\\}_ctf\\{n\\}_\\{id\\}_tw_(userName|password)\\.max-w-100)\\.xform-control\\[name=(userName|password)\\]\\[type=(text|password)\\]$",
+            "reason": "uPortal gives the two text fields of the login form the class max-w-100, so that they stay in their column on a screen 320 pixels wide.",
             "log": "MOD-I615",
             "visible": false
         },
@@ -2620,7 +2630,7 @@
             "set": "suite",
             "status": 200,
             "field": "body",
-            "detail": "^(\\+ +p#result\\.mt-4\\[role=status\\]|[+-] +(button\\.btn\\.button\\.primary\\[type=submit\\] \"Delete\"|input#sysid\\.form-control\\[name=sysid\\]\\[type=text\\]|label\\.portlet-form-label|select#entityType\\.form-control\\[name=entityType\\]|form#form\\.align-items-center\\.d-flex\\.gap-2\\[method=POST\\]|h3\\.title \"Warning\"|div\\.alert\\.alert-danger\\.error\\.portlet-msg\\.portlet-msg-error\\[role=alert\\]|div\\.portlet-form|div\\.card-body\\.content\\.portlet-content|div#Pluto_\\{id\\}_u\\{id\\}l1n710_\\{id\\}_file-uploader|input#Pluto_\\{id\\}_u\\{id\\}l1n710_\\{id\\}_cancelUpload\\.btn\\.btn-primary\\.lb_close\\[type=button\\]|input#Pluto_\\{id\\}_u\\{id\\}l1n710_\\{id\\}_triggerUpload\\.btn\\.btn-primary\\[type=button\\]|div\\.portlet-section\\[role=region\\]|h2\\[role=heading\\] \"Attachments\"|div\\.fl-widget-content\\.portlet-body\\[role=main\\]|div\\.fl-widget-titlebar\\.portlet-title\\[role=sectionhead\\]|div\\.fl-widget\\.portlet\\[role=section\\]|h4 \"\"|div\\.col-md-3\\.up-sitemap-tab-header|a\\.configure\\.up-portlet-control\\[href=/uPortal/f/u\\{id\\}l1s511/normal/render\\.uP\\?pCm&pCp&pCt\\]|div#Pluto_\\{id\\}_u\\{id\\}l1n710_\\{id\\}_attachments|div#sitemap-holder\\.container-fluid|link\\[type=text/css\\]\\[rel=stylesheet\\]\\[href=/SimpleContentPortlet/css/attachments\\.css\\]|link\\[type=text/css\\]\\[rel=stylesheet\\]\\[href=/SimpleContentPortlet/webjars/fine-uploader/5\\.13\\.0/dist/fine-uploader-gallery\\.css\\]|link\\[type=text/css\\]\\[rel=stylesheet\\]\\[href=/SimpleContentPortlet/webjars/fine-uploader/5\\.13\\.0/dist/fine-uploader\\.min\\.css\\]|script\\[src=/SimpleContentPortlet/webjars/fine-uploader/5\\.13\\.0/dist/fine-uploader\\.min\\.js\\]|template#sitemap-tab-portlet-template|template#sitemap-tab-row-template|template#sitemap-tab-template|button\\.btn-close\\[type=button\\]|button\\.btn\\.btn-secondary\\[type=button\\] \"Close\"|h4\\.modal-title \"Configuration\"|h4\\.modal-title \"Direct URL\"|input#targetTab\\{node\\}\\[name=targetTab\\]\\[type=radio\\]|input\\.portlet-form-button\\[type=submit\\]|input\\[name=portletId\\]\\[type=hidden\\]|label\\.form-label\\.portlet-form-field-label|p#direct-url-display|section#portlet_u\\{id\\}l1n510\\.sitemap\\.up-portlet-wrapper|section#portlet_u\\{id\\}l1n610\\.legal-footer\\.up-portlet-wrapper|section#portlet_u\\{id\\}l1n710\\.attachments\\.up-portlet-wrapper|section#portlet_u\\{id\\}l1n720\\.google-analytics-config\\.up-portlet-wrapper|div#config-lightbox\\.fade\\.modal|div#direct-url-modal\\.fade\\.modal|div#region-page-bottom\\.container-fluid|footer#region-footer-first|footer#region-footer-second\\[role=contentinfo\\]|form|div#ajaxMenus))$",
+            "detail": "^(\\+ +p#result\\.mt-4\\[role=status\\]|[+-] +(button\\.btn\\.button\\.primary\\[type=submit\\] \"Delete\"|input#sysid\\.form-control\\[name=sysid\\]\\[type=text\\]|label\\.portlet-form-label|select#entityType\\.form-control\\[name=entityType\\]|form#form\\.align-items-center\\.d-flex\\.gap-2\\[method=POST\\]|h3\\.title \"Warning\"|div\\.alert(\\.alert-danger|\\.d-block)\\.error(\\.mb-5)?\\.portlet-msg\\.portlet-msg-error(\\.theme-danger)?\\[role=alert\\]|div\\.portlet-form|div\\.card-body\\.content\\.portlet-content|div#Pluto_\\{id\\}_u\\{id\\}l1n710_\\{id\\}_file-uploader|input#Pluto_\\{id\\}_u\\{id\\}l1n710_\\{id\\}_cancelUpload\\.btn\\.btn-primary\\.lb_close\\[type=button\\]|input#Pluto_\\{id\\}_u\\{id\\}l1n710_\\{id\\}_triggerUpload\\.btn\\.btn-primary\\[type=button\\]|div\\.portlet-section\\[role=region\\]|h2\\[role=heading\\] \"Attachments\"|div\\.fl-widget-content\\.portlet-body\\[role=main\\]|div\\.fl-widget-titlebar\\.portlet-title\\[role=sectionhead\\]|div\\.fl-widget\\.portlet\\[role=section\\]|h4 \"\"|div(\\.col-md-3|\\.md:col-3)\\.up-sitemap-tab-header|a\\.configure\\.up-portlet-control\\[href=/uPortal/f/u\\{id\\}l1s511/normal/render\\.uP\\?pCm&pCp&pCt\\]|div#Pluto_\\{id\\}_u\\{id\\}l1n710_\\{id\\}_attachments|div#sitemap-holder\\.container-fluid|link\\[type=text/css\\]\\[rel=stylesheet\\]\\[href=/SimpleContentPortlet/css/attachments\\.css\\]|link\\[type=text/css\\]\\[rel=stylesheet\\]\\[href=/SimpleContentPortlet/webjars/fine-uploader/5\\.13\\.0/dist/fine-uploader-gallery\\.css\\]|link\\[type=text/css\\]\\[rel=stylesheet\\]\\[href=/SimpleContentPortlet/webjars/fine-uploader/5\\.13\\.0/dist/fine-uploader\\.min\\.css\\]|script\\[src=/SimpleContentPortlet/webjars/fine-uploader/5\\.13\\.0/dist/fine-uploader\\.min\\.js\\]|template#sitemap-tab-portlet-template|template#sitemap-tab-row-template|template#sitemap-tab-template|button\\.btn-close\\[type=button\\]|button\\.btn(\\.btn-secondary|\\.btn-solid\\.theme-secondary)\\[type=button\\] \"Close\"|h4\\.modal-title \"Configuration\"|h4\\.modal-title \"Direct URL\"|input#targetTab\\{node\\}\\[name=targetTab\\]\\[type=radio\\]|input\\.portlet-form-button\\[type=submit\\]|input\\[name=portletId\\]\\[type=hidden\\]|label\\.form-label\\.portlet-form-field-label|p#direct-url-display|section#portlet_u\\{id\\}l1n510\\.sitemap\\.up-portlet-wrapper|section#portlet_u\\{id\\}l1n610\\.legal-footer\\.up-portlet-wrapper|section#portlet_u\\{id\\}l1n710\\.attachments\\.up-portlet-wrapper|section#portlet_u\\{id\\}l1n720\\.google-analytics-config\\.up-portlet-wrapper|div#config-lightbox\\.fade\\.modal|div#direct-url-modal\\.fade\\.modal|div#region-page-bottom\\.container-fluid|footer#region-footer-first|footer#region-footer-second\\[role=contentinfo\\]|form|div#ajaxMenus))$",
             "reason": "The Delete page of the Import/Export portlet closed its nav and header with two div end tags. The browser then ended the portlet's section and the page's containers too early, and the form was outside of the portlet. With the right end tags (uPortal \"fix(import-export): ask before a delete and show the answer\") the form is in the portlet, and everything after it, such as the attachments portlet and the sitemap, is two levels deeper. The only new element is p#result, which shows the answer.",
             "log": "MOD-I873",
             "visible": true,

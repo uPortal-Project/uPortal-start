@@ -107,6 +107,13 @@ comparison. `tests/replay/lib.mjs` gives the reason for each one:
   5.17 looks up by a number that a group and a portlet can share;
 * cookie values, which are never stored.
 
+### Renamed classes
+
+uPortal 6.0's own pages use the class names of Bootstrap 6, such as `btn-solid theme-primary` in place of
+`btn-primary`. Two lines of an outline that differ only by such a new name count as equal
+(`RENAMED_CLASSES` in `tests/replay/lib.mjs`). A portlet that keeps the old name is equal too, and a
+change back to an old name shows.
+
 ### Generated ids
 
 5.17 imports the files of each entity type in parallel, in the order the file system lists them

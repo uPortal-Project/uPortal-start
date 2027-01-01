@@ -409,3 +409,32 @@ test('the redirect counts in the list are ones that the portal can have', () => 
     const counts = suiteRequests.filter((r) => r.redirects !== undefined).map((r) => r.redirects);
     assert.ok(counts.every((count) => Number.isInteger(count) && count >= 0 && count <= 5));
 });
+
+const page = (...outline) => response(200, undefined, { kind: 'html', outline });
+const classChange = (before, now) =>
+    run(
+        [{ ...exchange('student', '/uPortal/p/x', 200), response: page(before) }],
+        [{ ...exchange('student', '/uPortal/p/x', 200), response: page(now) }],
+        [],
+    );
+
+test('the Bootstrap 6 name of a class is no difference', () => {
+    for (const [before, now] of [
+        ['  button#save.btn.btn-primary[type=submit] "Save"', '  button#save.btn.btn-solid.theme-primary[type=submit] "Save"'],
+        ['  div#region.col-md-8.col-sm-6.text-start', '  div#region.md:col-8.sm:col-6.text-start'],
+        ['  a#options.btn.btn-link.dropdown-toggle[href=#]', '  a#options.btn.btn-link[href=#]'],
+    ]) {
+        assert.equal(classChange(before, now).failed, false, before);
+    }
+});
+
+test('another class, and a new name that turns into an old one, still show', () => {
+    for (const [before, now] of [
+        ['  button.btn.btn-primary', '  button.btn.btn-solid.theme-danger'],
+        ['  button.btn.btn-solid.theme-primary', '  button.btn.btn-primary'],
+        ['  div#region.col-md-8', '  div#region.md:col-4'],
+        ['  h2.title "hidden.hidden"', '  h2.title "d-none.d-none"'],
+    ]) {
+        assert.equal(classChange(before, now).failed, true, before);
+    }
+});
