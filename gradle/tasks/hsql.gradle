@@ -19,7 +19,7 @@ String hsqlDatabaseDir = findProperty('hsqlDatabaseDir') ?: '.gradle/hsqldb'
 
 dependencies {
     hsqldb "org.hsqldb:hsqldb:${hsqldbVersion}"
-    hsqldb "org.hsqldb:sqltool:${hsqldbVersion}"  // Needed for stopping the embedded HSQLDB
+    hsqldb "org.hsqldb:sqltool:${hsqldbVersion}"  // Needed for starting and stopping the embedded HSQLDB
 }
 
 /*
@@ -41,13 +41,13 @@ private boolean verifyHsqlState(Project project, boolean verifyRunning) {
  * HSQLDB makes a checkpoint by itself when its log has hsqldb.log_size MB.  The checkpoint waits for
  * every open transaction, and no new one starts before it is done.  uPortal then hangs for good if a
  * thread with an open transaction needs a second connection, as in the event aggregation.  0 turns it
- * off.  The log and the file with the texts grow until hsqlStop, because only the statement CHECKPOINT
- * frees deleted texts.  Each text takes at least lob_file_scale KB there, and uPortal stores a short
- * one for each event.
+ * off.  The log then grows until hsqlStop.  So does the file with the texts, and hsqlStop shrinks it only
+ * if nobody else is connected, with the statement CHECKPOINT.  Each text takes at least lob_file_scale KB
+ * there, and uPortal stores a short one for each event.
  */
 String hsqlSettings = 'hsqldb.tx=mvcc;hsqldb.log_size=0;hsqldb.lob_file_scale=1'
 
-/** Returns the output, or null if SqlTool fails.  With inBackground nobody waits for it. */
+/** Returns the output, or null if SqlTool fails or takes 2 minutes.  With inBackground nobody waits for it. */
 private String runSqlTool(Project project, List<String> arguments, boolean inBackground = false) {
     // SqlTool needs a copy of the rc file that points at this build's hsqlPort
     File rcDir = project.layout.buildDirectory.dir('tmp/hsql').get().asFile
@@ -62,6 +62,7 @@ private String runSqlTool(Project project, List<String> arguments, boolean inBac
     if (!inBackground) {
         attributes.resultproperty = "${id}.result"
         attributes.outputproperty = "${id}.output"
+        attributes.timeout = 120000
     }
     project.ant.exec(attributes) {
         arg(value: '-cp')
@@ -112,7 +113,7 @@ task hsqlStart {
         }
         // The settings above apply only to a new database
         if (runSqlTool(rootProject, ['--sql', 'SET FILES LOG SIZE 0;', 'uPortalDb']) == null) {
-            logger.warn('HSQLDB keeps its automatic checkpoint, which can stop uPortal for good')
+            logger.warn("Couldn't turn off the automatic checkpoint of HSQLDB, which can stop uPortal for good")
         }
     }
 }

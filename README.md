@@ -239,6 +239,9 @@ You can stop the HSQLDB instance with the following command:
     $ ./gradlew hsqlStop
 ```
 
+The files of the database grow while it runs.  Stop Tomcat before you stop the HSQLDB instance, because
+it frees the space of deleted data only when nothing else is connected.
+
 You can launch the HSQL DB Manager application with the following command:
 
 ```console
