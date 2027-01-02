@@ -316,6 +316,9 @@ jobs:
             fi
           done
           echo "### Seeded faults: caught (a dropped index the workload uses, a duplicate index)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Dump the threads at the job's time limit
+        if: cancelled()
+        run: .github/scripts/thread-dumps.sh
       - name: Remove the database
         if: always()
         env:

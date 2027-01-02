@@ -371,6 +371,9 @@ jobs:
           VENDOR: ${{ matrix.vendor }}
           DATABASE: ${{ matrix.database }}
         run: tests/db/dump-check.sh "$VENDOR" "$DATABASE"
+      - name: Dump the threads at the job's time limit
+        if: cancelled()
+        run: .github/scripts/thread-dumps.sh build/db-dump
       - name: Upload the logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

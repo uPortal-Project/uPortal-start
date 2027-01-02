@@ -278,6 +278,9 @@ jobs:
         run: ./gradlew tomcatStart && tests/replay/portal.sh wait
       - name: Replay and compare with 5.17
         run: node tests/replay/replay.mjs replay --origin http://localhost:8080 --upgrading uportal-docs/docs/UPGRADING-6.0.md
+      - name: Dump the threads at the job's time limit
+        if: cancelled()
+        run: .github/scripts/thread-dumps.sh
       - name: Upload the report and logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -357,6 +360,10 @@ jobs:
         run: |
           tests/replay/portal.sh reset reference
           node tests/replay/replay.mjs replay --origin http://localhost:8080 --report build/replay/self-check.md --self-check true
+      - name: Dump the threads at the job's time limit
+        if: cancelled()
+        working-directory: reference
+        run: ../.github/scripts/thread-dumps.sh
       - name: Upload the fixtures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

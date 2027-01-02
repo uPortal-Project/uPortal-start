@@ -143,6 +143,9 @@ nightly one with a server of its own. Then check these points:
 * The logic is in a script that also runs on a developer's machine. The workflow only calls it.
 * It waits for the portal with `wait-for-portlets.sh` before the first test.
 * It uploads its logs with `if: always()`, and prints `tomcat-log-summary.sh` when it fails.
+* It runs `thread-dumps.sh` with `if: cancelled()` before that upload, and before a step that stops a
+  server. A job that runs into its `timeout-minutes` counts as canceled, and its logs then include a
+  thread dump of each JVM.
 * The script prints the time of each of its phases, as [ci-logs](ci-logs.md#time-per-phase) describes.
 * A step that must fail, such as one with a seeded fault, checks the reason too. A crash must not
   pass for the expected failure.
