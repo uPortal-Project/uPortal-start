@@ -1,0 +1,15 @@
+{
+  "@class": "org.apereo.cas.services.CasRegisteredService",
+  "serviceId": "^https?://localhost(:[0-9]+)?/.*",
+  "name": "uPortal-start",
+  "id": 1001,
+  "description": "The service of docker/cas, which gets the attributes of the people too.",
+  "evaluationOrder": 1,
+  "proxyPolicy": {
+    "@class": "org.apereo.cas.services.RegexMatchingRegisteredServiceProxyPolicy",
+    "pattern": "^https?://localhost(:[0-9]+)?/.*"
+  },
+  "attributeReleasePolicy": {
+    "@class": "org.apereo.cas.services.ReturnAllAttributeReleasePolicy"
+  }
+}

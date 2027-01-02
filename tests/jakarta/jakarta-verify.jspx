@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Dropped into each transformed webapp by tests/jakarta/deploy-check.sh, never into a build.  XML
+  syntax, so that a webapp whose web.xml turns scripting off for *.jsp still runs it.  It reports,
+  as plain text:
+    * whether javax.annotation (JSR-250) is visible, which Spring needs for @Resource;
+    * each servlet of the webapp, and whether Tomcat initialized it;
+    * each class that portlet.xml and web.xml name, and every class in WEB-INF/classes, loaded
+      through the webapp's class loader with its declared members resolved.  A LinkageError that
+      names a javax or jakarta container API is a transform problem.  Others are listed apart,
+      because the WAR may not package an optional dependency.
+-->
+<jsp:root xmlns:jsp="http://java.sun.com/JSP/Page" version="2.0">
+<jsp:directive.page contentType="text/plain; charset=UTF-8"
+    import="java.io.*,java.lang.reflect.*,java.nio.file.*,java.util.*,java.util.regex.*"/>
+<jsp:output omit-xml-declaration="true"/>
+<jsp:scriptlet><![CDATA[
+    Pattern classElement = Pattern.compile("<(portlet-class|servlet-class|filter-class|listener-class)>\\s*([\\w.$]+)\\s*</");
+    Pattern containerApi = Pattern.compile("(javax|jakarta)[/.](servlet|el|websocket)");
+    ClassLoader loader = Thread.currentThread().getContextClassLoader();
+    String root = application.getRealPath("/");
+    out.println("webapp " + application.getContextPath());
+    // Tomcat 9 gave every webapp javax.annotation;  Spring acts on @Resource and @PostConstruct
+    // only when it sees javax.annotation.Resource
+    try {
+        Class.forName("javax.annotation.Resource", false, loader);
+        out.println("jsr250 present");
+    } catch (ClassNotFoundException e) {
+        out.println("jsr250 MISSING");
+    }
+    // And whether Spring's root context registered the processor that acts on them
+    Object springRoot = application.getAttribute("org.springframework.web.context.WebApplicationContext.ROOT");
+    if (springRoot != null) {
+        Object has = springRoot.getClass().getMethod("containsBean", String.class)
+                .invoke(springRoot, "org.springframework.context.annotation.internalCommonAnnotationProcessor");
+        out.println("spring-jsr250 " + (Boolean.TRUE.equals(has) ? "registered" : "NOT-REGISTERED"));
+    }
+
+    // Servlets:  StandardWrapper.instanceInitialized, through the context facade
+    Object facade = application;
+    Field f = facade.getClass().getDeclaredField("context");
+    f.setAccessible(true);
+    Object appContext = f.get(facade);
+    f = appContext.getClass().getDeclaredField("context");
+    f.setAccessible(true);
+    Object standardContext = f.get(appContext);
+    Object[] wrappers = (Object[]) standardContext.getClass().getMethod("findChildren").invoke(standardContext);
+    Arrays.sort(wrappers, Comparator.comparing(w -> String.valueOf(invoke(w, "getName"))));
+    for (Object w : wrappers) {
+        Field init = w.getClass().getDeclaredField("instanceInitialized");
+        init.setAccessible(true);
+        boolean initialized = init.getBoolean(w);
+        boolean unavailable = (Boolean) invoke(w, "isUnavailable");
+        out.println("servlet " + invoke(w, "getName") + " " + invoke(w, "getServletClass") + " loadOnStartup="
+                + invoke(w, "getLoadOnStartup") + " " + (unavailable ? "UNAVAILABLE" : initialized ? "INITIALIZED" : "not loaded"));
+    }
+
+    // Named classes, then every class in WEB-INF/classes
+    List<String> classes = new ArrayList<>();
+    for (String descriptor : new String[] {"WEB-INF/portlet.xml", "WEB-INF/web.xml"}) {
+        Path p = Paths.get(root, descriptor);
+        if (Files.exists(p)) {
+            Matcher m = classElement.matcher(new String(Files.readAllBytes(p), "UTF-8"));
+            while (m.find()) {
+                classes.add(m.group(1) + " " + m.group(2));
+            }
+        }
+    }
+    Path wc = Paths.get(root, "WEB-INF/classes");
+    if (Files.isDirectory(wc)) {
+        try (java.util.stream.Stream<Path> walk = Files.walk(wc)) {
+            walk.filter(p -> p.toString().endsWith(".class")).sorted().forEach(p -> {
+                String rel = wc.relativize(p).toString();
+                classes.add("classes " + rel.substring(0, rel.length() - 6).replace(File.separatorChar, '.'));
+            });
+        }
+    }
+    int ok = 0;
+    int transformProblems = 0;
+    int otherProblems = 0;
+    for (String s : classes) {
+        String kind = s.substring(0, s.indexOf(' '));
+        String name = s.substring(s.indexOf(' ') + 1);
+        try {
+            Class<?> c = Class.forName(name, false, loader);
+            c.getDeclaredFields();
+            c.getDeclaredMethods();
+            c.getDeclaredConstructors();
+            if (kind.equals("portlet-class")) {
+                Class<?> portlet = Class.forName("javax.portlet.Portlet", false, loader);
+                out.println("portlet-class " + name + (portlet.isAssignableFrom(c)
+                        ? " LOADED, a javax.portlet.Portlet from " + portlet.getClassLoader().getClass().getSimpleName()
+                        : " LOADED, NOT a javax.portlet.Portlet"));
+            } else if (!kind.equals("classes")) {
+                out.println(kind + " " + name + " LOADED");
+            }
+            ok++;
+        } catch (Throwable t) {
+            boolean container = containerApi.matcher(String.valueOf(t)).find();
+            if (container) {
+                transformProblems++;
+            } else {
+                otherProblems++;
+            }
+            out.println((container ? "TRANSFORM-PROBLEM " : "missing-dependency ") + kind + " " + name + " " + t);
+        }
+    }
+    out.println("summary classes=" + classes.size() + " loaded=" + ok + " transformProblems=" + transformProblems
+            + " otherProblems=" + otherProblems);
+]]></jsp:scriptlet>
+<jsp:declaration><![CDATA[
+    static Object invoke(Object target, String method) {
+        try {
+            return target.getClass().getMethod(method).invoke(target);
+        } catch (ReflectiveOperationException e) {
+            return e.toString();
+        }
+    }
+]]></jsp:declaration>
+</jsp:root>

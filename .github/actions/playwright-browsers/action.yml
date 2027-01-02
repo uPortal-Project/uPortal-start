@@ -1,0 +1,34 @@
+name: Playwright browsers
+description: >-
+  Installs the browsers that Playwright needs and their system packages, after npm ci. The
+  browsers are cached by Playwright version. The install runs through
+  .github/scripts/install-browsers.sh, which gives each command 300 s, stops every process of a
+  command that runs over and tries again, at most three times, because
+  `npx playwright install --with-deps chromium` can hang in apt-get update until the job's time
+  limit. Only the install is tried again, never a test.
+inputs:
+  browsers:
+    description: The browsers to install, separated by spaces
+    required: false
+    default: chromium
+runs:
+  using: composite
+  steps:
+    - name: Find the Playwright version
+      id: version
+      shell: bash
+      run: echo "version=$(npx playwright --version | sed 's/^Version //')" >> "$GITHUB_OUTPUT"
+    - name: Cache the Playwright browsers
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ steps.version.outputs.version }}-${{ inputs.browsers }}
+        restore-keys: playwright-${{ runner.os }}-${{ steps.version.outputs.version }}-
+    - name: Install the browsers and their system packages
+      shell: bash
+      env:
+        BROWSERS: ${{ inputs.browsers }}
+        SCRIPTS: ${{ github.action_path }}/../../scripts
+      run: |
+        read -ra browsers <<< "$BROWSERS"
+        "$SCRIPTS/install-browsers.sh" "${browsers[@]}"

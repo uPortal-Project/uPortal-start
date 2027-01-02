@@ -58,6 +58,13 @@ export default [
 
       // Include no-jquery plugin rules to ban all uses of jQuery
       ...noJquery.configs.all.rules,
+
+      // raceTwoSessions() compares what a race expected with what it found
+      // and fails the test when they differ (tests/ux/utils/two-sessions.ts)
+      'playwright/expect-expect': [
+        'warn',
+        { assertFunctionNames: ['raceTwoSessions'] },
+      ],
     },
   },
 ];

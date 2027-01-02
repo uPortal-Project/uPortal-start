@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<portlet-app xmlns="http://java.sun.com/xml/ns/portlet/portlet-app_2_0.xsd" version="2.0">
+    <portlet>
+        <portlet-name>failing</portlet-name>
+        <portlet-class>failing.FailingPortlet</portlet-class>
+        <supports>
+            <mime-type>text/html</mime-type>
+            <portlet-mode>view</portlet-mode>
+        </supports>
+        <portlet-info>
+            <title>Failing Portlet</title>
+        </portlet-info>
+        <supported-processing-event>
+            <qname xmlns:f="https://www.apereo.org/failing-portlet">f:sent</qname>
+        </supported-processing-event>
+        <supported-publishing-event>
+            <qname xmlns:f="https://www.apereo.org/failing-portlet">f:sent</qname>
+        </supported-publishing-event>
+    </portlet>
+    <event-definition>
+        <qname xmlns:f="https://www.apereo.org/failing-portlet">f:sent</qname>
+        <value-type>java.lang.String</value-type>
+    </event-definition>
+</portlet-app>

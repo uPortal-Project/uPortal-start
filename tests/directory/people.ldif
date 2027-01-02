@@ -1,0 +1,37 @@
+dn: dc=example,dc=edu
+objectClass: top
+objectClass: domain
+dc: example
+
+dn: ou=people,dc=example,dc=edu
+objectClass: organizationalUnit
+ou: people
+
+dn: uid=student,ou=people,dc=example,dc=edu
+objectClass: inetOrgPerson
+uid: student
+cn: Steven Student
+givenName: Steven
+sn: Student
+displayName: Steven Student
+mail: student@example.edu
+employeeType: chemist
+
+dn: uid=cas-both,ou=people,dc=example,dc=edu
+objectClass: inetOrgPerson
+uid: cas-both
+cn: Bao Of-Directory
+givenName: Bao
+sn: Of-Directory
+displayName: Bao Of-Directory
+mail: bao@directory.example.edu
+employeeType: chemist
+
+# changed-attribute.spec.ts changes this one
+dn: uid=cas-changes,ou=people,dc=example,dc=edu
+objectClass: inetOrgPerson
+uid: cas-changes
+cn: Chen Of-Directory
+givenName: Chen
+sn: Of-Directory
+displayName: Chen Of-Directory

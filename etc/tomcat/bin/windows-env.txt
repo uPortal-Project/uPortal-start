@@ -8,6 +8,8 @@ Below are the lines to cut and paste into the Java Options box after the existin
 -Djava.net.preferIPv4Stack=true
 -Djava.net.preferIPv4Addresses
 -Djava.net.preferIPv6Addresses=false
+--add-opens=java.base/java.lang=ALL-UNNAMED
+--enable-native-access=ALL-UNNAMED
 
 Note: 'portal.home' should be set to the directory with portal properites files for runtime
 (if not the default)

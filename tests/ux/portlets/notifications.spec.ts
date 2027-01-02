@@ -25,12 +25,11 @@ const EXPECTED_NOTIFICATIONS = [
 
 test.describe("Notification API + portlets", () => {
   /*
-   * Regression guard for the JJWT runtime-classpath bug: until
-   * NotificationPortlet declared jjwt-impl + jjwt-jackson as
-   * runtimeOnly deps, Jwts.parser() failed with UnknownClassException
-   * at first call and every /api/v2 request came back 403. The
-   * notification-icon and notification-list portlets silently
-   * rendered empty as a result. The render tests below catch that
+   * Regression guard for the JJWT runtime classpath:
+   * NotificationPortlet needs jjwt-impl + jjwt-jackson as
+   * runtimeOnly deps. Without them every /api/v2 request answers
+   * 403, and the notification-icon and notification-list portlets
+   * render empty. The render tests below catch such a
    * regression end-to-end (no notifications would surface in the DOM
    * if the API is broken).
    */
@@ -69,11 +68,11 @@ test.describe("Notification API + portlets", () => {
       // No Authorization header at all → 403. This is the negative
       // half of the regression guard: confirms Spring Security is
       // still in front of the API even when the happy path works.
-      const noAuth = await request.get(NOTIFICATION_API_URL);
+      const noAuth = await request.get<unknown>(NOTIFICATION_API_URL);
       expect(noAuth.status()).toBe(403);
 
       // Garbage bearer token → 403 (token unparseable).
-      const badAuth = await request.get(NOTIFICATION_API_URL, {
+      const badAuth = await request.get<unknown>(NOTIFICATION_API_URL, {
         headers: { Authorization: "Bearer not.a.valid.jwt" },
       });
       expect(badAuth.status()).toBe(403);

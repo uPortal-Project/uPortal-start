@@ -1,6 +1,4 @@
 name: CI
-permissions:
-  contents: write
 on:
   push:
     branches:
@@ -8,88 +6,156 @@ on:
   pull_request:
     branches:
       - master
+  workflow_dispatch:
+    inputs:
+      nightly:
+        description: 'Run the nightly set: also Zulu and Corretto on Linux, and macOS'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  # One group per workflow, branch and event, so that a push never cancels a manual or scheduled
+  # run. A newer push to a pull request cancels its older run. A running run of any other event is
+  # never cancelled; GitHub still replaces an older waiting run of the same group with a newer one.
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
     name: "${{ matrix.platform }} with Java ${{ matrix.java-distribution }} version ${{ matrix.java-version }}"
     strategy:
-      matrix:
-        platform:
-          - ubuntu-latest
-        java-distribution:
-          - adopt-hotspot
-          - temurin
-          - zulu
-        java-version:
-          - 11
-        include:
-          - platform: windows-latest
-            java-distribution: adopt-hotspot
-            java-version: 11
-          - platform: macos-latest
-            java-distribution: adopt-hotspot
-            java-version: 11
+      fail-fast: false
+      # Which cells run (MOD-D55, MOD-D30). The build uses
+      # one JDK for Tomcat and the data tools, 21, so the cells differ in platform and vendor:
+      #   a push, a pull request and a manual run: Linux and Windows with Temurin;
+      #   a manual run with "nightly" ticked: those, plus Linux with Zulu and Corretto, and
+      #     macOS with Temurin. GitHub often has no Mac runner free, so no push waits for one
+      #     (MOD-D65).
+      matrix: >-
+        ${{ fromJSON(
+        inputs.nightly == true && '{"platform":["ubuntu-latest"],"java-distribution":["temurin","zulu","corretto"],"java-version":[21],"include":[{"platform":"windows-latest","java-distribution":"temurin","java-version":21},{"platform":"macos-latest","java-distribution":"temurin","java-version":21}]}'
+        || '{"platform":["ubuntu-latest"],"java-distribution":["temurin"],"java-version":[21],"include":[{"platform":"windows-latest","java-distribution":"temurin","java-version":21}]}') }}
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Bootstrap gradle.properties
         run: cp gradle.properties.example gradle.properties
         shell: bash
       - name: Setup Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
           distribution: ${{ matrix.java-distribution }}
+          # Becomes JAVA_HOME, which runs Tomcat, HSQLDB and the data tools.  It also runs the
+          # Gradle daemon, which needs a 21 (gradle/gradle-daemon-jvm.properties).
           java-version: ${{ matrix.java-version }}
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-      - name: Generate and submit dependency graph
-        if: ${{ github.event_name == 'push' }}
-        uses: gradle/actions/dependency-submission@v4
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+          # The Windows and macOS cells save the Gradle cache of their system, and the job
+          # playwright-database of integration.yml saves that of x64 Linux and says why. Like the
+          # action's default, this saves only on the default branch. Also read-only for the post
+          # step once a step of this job failed (see the job's last step).
+          cache-read-only: ${{ (github.event.repository != null && github.ref_name != github.event.repository.default_branch) || runner.os == 'Linux' || env.GRADLE_CACHE_JOB_FAILED == 'true' }}
+      - name: Point Gradle at the JDK 21 for its daemon
+        run: |
+          # setup-gradle may move GRADLE_USER_HOME (D:\a\.gradle on Windows runners)
+          gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$gradle_user_home"
+          echo "org.gradle.java.installations.fromEnv=JAVA_HOME_21_X64,JAVA_HOME_21_ARM64" >> "$gradle_user_home/gradle.properties"
+        shell: bash
+      # :buildSrc:test runs the removed-API scanner's seeded-fault tests; 'build' only builds buildSrc's jar
       - name: Build
-        run: ./gradlew -i -S build
+        run: ./gradlew -i build :buildSrc:test
       - name: Tomcat Install
-        run: ./gradlew -i -S tomcatInstall
+        run: ./gradlew -i tomcatInstall
+      # A running request gets its answer when Tomcat gets SIGTERM (needs no portal)
+      - name: Check that Tomcat stops gracefully
+        if: ${{ runner.os == 'Linux' }}
+        run: tests/stop/graceful-stop.sh
       - name: Start Tomcat
-        run: ./gradlew -i -S tomcatStart
+        run: ./gradlew -i tomcatStart
       - name: Stop Tomcat
-        run: ./gradlew -i -S tomcatStop
+        run: ./gradlew -i tomcatStop
       - name: Clear Logs Tomcat
-        run: ./gradlew -i -S tomcatClearLogs
+        run: ./gradlew -i tomcatClearLogs
       - name: Start Database
-        run: ./gradlew -i -S hsqlStart
+        run: ./gradlew -i hsqlStart
       - name: Init Data
-        run: ./gradlew -i -S dataInit
+        run: ./gradlew -i dataInit
       - name: Stop Database
-        run: ./gradlew -i -S hsqlStop
+        run: ./gradlew -i hsqlStop
       - name: Generate Skin
-        run: ./gradlew -i -S skinGenerate -DskinName=test
+        run: ./gradlew -i skinGenerate -DskinName=test
+      # A failed job doesn't save the Gradle cache (MOD-D53), as in the playwright-database job of
+      # integration.yml, which says why
+      - name: Keep a failed job's Gradle home out of the cache
+        if: ${{ !success() }}
+        run: echo "GRADLE_CACHE_JOB_FAILED=true" >> "$GITHUB_ENV"
+        shell: bash
+
+  # The Playwright suite needs uPortal 6.0. Its job starts by itself with the first 6.0 in
+  # gradle.properties.example
+  released-version:
+    name: "Check the released uPortal"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      e2e: ${{ steps.e2e.outputs.run }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare uPortalVersion with 6.0
+        id: e2e
+        run: .github/scripts/run-e2e.sh
 
   playwright:
     name: "Playwright E2E tests"
+    needs: released-version
+    # Runs also when the check fails. A skipped job counts as passed for a pull request
+    if: ${{ !cancelled() && needs.released-version.outputs.e2e != 'false' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Bootstrap gradle.properties
         run: cp gradle.properties.example gradle.properties
       - name: Setup Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
           distribution: temurin
-          java-version: 11
+          # Runs the portal (JAVA_HOME) and the Gradle daemon
+          java-version: 21
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
+          node-version-file: .node-version
+          cache: npm
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+          cache-read-only: true
+      - name: Point Gradle at the JDK 21 for its daemon
+        run: |
+          # setup-gradle may move GRADLE_USER_HOME (D:\a\.gradle on Windows runners)
+          gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$gradle_user_home"
+          echo "org.gradle.java.installations.fromEnv=JAVA_HOME_21_X64" >> "$gradle_user_home/gradle.properties"
       - name: Initialize portal
-        run: ./gradlew -i -S portalInit
+        run: ./gradlew -i portalInit
       - name: Start Tomcat
-        run: ./gradlew -i -S tomcatStart
+        run: ./gradlew -i tomcatStart
       - name: Wait for portal
         run: |
           echo "Waiting for uPortal to be ready..."
@@ -105,15 +171,20 @@ jobs:
             echo "Portal did not become ready after 120s. Failing the build."
             exit 1
           fi
+          .github/scripts/wait-for-portlets.sh
       - name: Install npm dependencies
         run: npm ci
+      # Cached by Playwright version; each install has a time limit and one more try
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium
+        uses: ./.github/actions/playwright-browsers # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
       - name: Run Playwright tests
         run: npx playwright test --config=tests/uportal-pw.config.ts
+      - name: Dump the threads at the job's time limit
+        if: cancelled()
+        run: .github/scripts/thread-dumps.sh test-results
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report
           path: |
@@ -121,4 +192,105 @@ jobs:
             test-results/
       - name: Stop Tomcat
         if: always()
-        run: ./gradlew -i -S tomcatStop
+        run: ./gradlew -i tomcatStop
+
+  lint:
+    name: Lint the tests (tsc, type coverage, ESLint)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Install npm dependencies
+        run: npm ci
+      - name: Run npm run lint
+        run: npm run lint
+      - name: Test the converter for LESS skins
+        working-directory: overlays/uPortal
+        run: npm ci && npm run test-converter
+
+  commits:
+    name: Commit messages
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Find the commits to check
+        id: range
+        env:
+          EVENT_BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # The commits this push or pull request adds. A manual run is checked from the commit
+          # that added each script onwards.
+          if [ -n "$PR_BASE" ]; then
+            # HEAD is the merge commit GitHub makes for a pull request, and the checks follow
+            # first parents, so the range ends at the pull request's own head.
+            range="$PR_BASE..$PR_HEAD"
+          elif [ -n "$EVENT_BEFORE" ] && ! [[ "$EVENT_BEFORE" =~ ^0+$ ]] && git cat-file -e "$EVENT_BEFORE^{commit}" 2>/dev/null; then
+            range="$EVENT_BEFORE..HEAD"
+          else
+            range=HEAD
+          fi
+          echo "range=$range" >> "$GITHUB_OUTPUT"
+      - name: Check Conventional Commit subjects
+        env:
+          RANGE: ${{ steps.range.outputs.range }}
+        run: .github/scripts/check-commit-messages.sh "$RANGE"
+      - name: Check the prose of commit messages (Vale, MOD-D35)
+        if: ${{ !cancelled() && steps.range.outcome == 'success' }}
+        env:
+          RANGE: ${{ steps.range.outputs.range }}
+        run: .github/scripts/vale.sh commits "$RANGE"
+
+  prose:
+    name: Prose (Vale)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the prose of the 6.0 docs (Vale, MOD-D35)
+        # Lints every doc in scope, so a docs-only [skip ci] push is checked by the next run.
+        run: .github/scripts/vale.sh docs
+      - name: Check links in the docs
+        run: .github/scripts/check-docs.py
+
+  dependency-submission:
+    name: Submit dependency graph
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # required to submit the dependency graph
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Bootstrap gradle.properties
+        run: cp gradle.properties.example gradle.properties
+      - name: Setup Java
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          # Gradle 9 runs on 17+;  this job runs no portal, so JAVA_HOME can be the daemon's JDK 21
+          java-version: 21
+      - name: Generate and submit dependency graph
+        uses: gradle/actions/dependency-submission@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+          cache-read-only: true

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<portlet-app xmlns="http://java.sun.com/xml/ns/portlet/portlet-app_2_0.xsd" version="2.0">
+    <portlet>
+        <portlet-name>caching</portlet-name>
+        <portlet-class>caching.CachingPortlet</portlet-class>
+        <expiration-cache>600</expiration-cache>
+        <supports>
+            <mime-type>text/html</mime-type>
+            <portlet-mode>view</portlet-mode>
+        </supports>
+        <portlet-info>
+            <title>Caching Portlet</title>
+        </portlet-info>
+    </portlet>
+</portlet-app>

@@ -1,0 +1,17 @@
+{
+ "$comment": "How these fixtures were recorded; see docs/http-replay.md",
+ "label": "uPortal 5.17.9 on uPortal-start master",
+ "normaliserVersion": 2,
+ "roles": [
+  "guest",
+  "student",
+  "staff",
+  "faculty",
+  "admin"
+ ],
+ "counts": {
+  "crawl": 1285,
+  "suite": 994,
+  "routes": 259
+ }
+}

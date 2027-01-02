@@ -1,3 +1,10 @@
+import org.apache.tools.ant.filters.ReplaceTokens
+
+import org.apereo.portal.start.jakarta.PortalPlatform
+import org.apereo.portal.start.jdk.PortalJdk
+import org.apereo.portal.start.tomcat.TomcatProcess
+import java.time.Duration
+
 repositories {
     mavenLocal()
     mavenCentral()
@@ -8,41 +15,117 @@ configurations {
     shared
 }
 
+/*
+ * Pluto's container API, container driver API and tag library go to Tomcat's shared/lib, where
+ * uPortal and every portlet webapp see them. uPortal builds them itself from the Apache Pluto
+ * 2.1.0-M3 sources (uPortal-pluto), with uPortal's fixes: a portlet requested before it has
+ * registered no longer stays out of service until Tomcat restarts (MOD-I350). uPortal 5
+ * doesn't publish them, so with it shared/lib keeps Apache's 2.1.0-M3 jars.
+ * -PsharedPluto=uPortal or -PsharedPluto=apache chooses explicitly.
+ */
+List<String> sharedPlutoJars = [
+    uPortal: ['container-api', 'container-driver-api', 'taglib'].collect { "org.jasig.portal:uPortal-pluto-${it}:${uPortalVersion}" },
+    apache: ['container-api', 'container-driver-api', 'taglib'].collect { "org.apache.portals.pluto:pluto-${it}:${plutoVersion}" },
+][sharedPluto]
+if (sharedPlutoJars == null) {
+    throw new GradleException("sharedPluto is '${sharedPluto}'; use uPortal or apache")
+}
+
 dependencies {
-    tomcat "org.apache.tomcat:tomcat:${tomcatVersion}@tar.gz"
-    shared "javax.ccpp:ccpp:${ccppVersion}"
-    shared "org.apache.portals.pluto:pluto-container-api:${plutoVersion}"
-    shared "org.apache.portals.pluto:pluto-container-driver-api:${plutoVersion}"
-    shared "org.apache.portals.pluto:pluto-taglib:${plutoVersion}"
-    shared "org.apereo.service.persondir:person-directory-api:${personDirectoryVersion}"
-    shared "${portletApiDependency}"
+    tomcat "org.apache.tomcat:tomcat:${portalTomcatVersion}@tar.gz"
+    if (!jakarta) {
+        // uPortal 5's Pluto names the CC/PP API, which has no Jakarta release.  uPortal 6 dropped it
+        shared "javax.ccpp:ccpp:${ccppVersion}"
+        // uPortal 6 has its own interface for the attributes of people
+        shared "org.apereo.service.persondir:person-directory-api:${personDirectoryVersion}"
+    }
+    // Without their dependencies: the three jars depend only on each other, and uPortal's on JSpecify
+    sharedPlutoJars.each { shared(it) { transitive = false } }
+    // uPortal's own build, which names jakarta.servlet, or Apache's for a uPortal on javax.servlet
+    shared portalPortletApi
+    /*
+     * For the transformed WARs (docs/jakarta-war-transform.md), the JSR-250 API that Tomcat 9's lib
+     * provides and Tomcat 11's doesn't:  six bundled WARs package none, and without it Spring
+     * ignores @Resource and @PostConstruct.  Untransformed:  the WARs use it as javax.annotation.
+     */
+    if (jakarta) {
+        shared "javax.annotation:javax.annotation-api:${findProperty('javaxAnnotationApiVersion') ?: '1.3.2'}"
+    }
 }
 
 /*
- * Used by tasks in this file to avoid trying to start the Tomcat service twice, etc.
+ * The running Tomcat of this checkout.  Its port isn't enough:  it opens only when every webapp is
+ * deployed, and closes before Tomcat has ended.
  */
-private boolean verifyTomcatState(Project project, boolean verifyRunning) {
-    project.ant {
-        condition(property: 'tomcatIsRunning', value: true, else: false) {
-            socket(server: 'localhost', port: 8080)
-        }
-        if (Boolean.valueOf(tomcatIsRunning) != verifyRunning) {
-            logger.lifecycle("The embedded Tomcat servlet container ${verifyRunning ? 'is not currently' : 'is already'} running; nothing to do")
-            throw new StopExecutionException()
-        }
+private List<ProcessHandle> runningTomcat(Closure<Void> notAsked) {
+    TomcatProcess.find(file(rootProject.ext['buildProperties'].getProperty('server.base')), notAsked)
+}
+
+private boolean tomcatPortAnswers() {
+    try {
+        new Socket('localhost', rootProject.tomcatHttpPort as int).close()
+        return true
+    } catch (IOException ignored) {
+        return false
+    }
+}
+
+/*
+ * Compares the Tomcat download with its SHA-512 in gradle.properties (tomcatSha512.<version>).  A
+ * version without one installs with a warning, so a site can choose another Tomcat.
+ */
+private void verifyTomcatDownload(File archive) {
+    String expected = findProperty("tomcatSha512.${portalTomcatVersion}")
+    if (!expected) {
+        logger.warn("No tomcatSha512.${portalTomcatVersion} in gradle.properties:  ${archive.name} is not checked")
+        return
+    }
+    java.security.MessageDigest digest = java.security.MessageDigest.getInstance('SHA-512')
+    archive.eachByte(1 << 16) { byte[] buffer, int length -> digest.update(buffer, 0, length) }
+    String actual = digest.digest().encodeHex()
+    if (actual != expected.trim()) {
+        throw new GradleException("Checksum mismatch for ${archive}:  SHA-512 ${actual}, expected ${expected} " +
+                "(tomcatSha512.${portalTomcatVersion} in gradle.properties)")
+    }
+}
+
+/*
+ * After an update of a checkout, the Tomcat in server.home can still have the other Servlet API, and
+ * the portal would then answer 404 without a reason.  A task of its own, so that tomcatDeploy stops
+ * before tomcatClean removes the deployed webapp.
+ */
+ext.checkInstalledTomcat = {
+    File serverHome = file(rootProject.ext['buildProperties'].getProperty('server.home'))
+    String problem = PortalPlatform.installedTomcatProblem(serverHome, jakarta)
+    if (problem != null) {
+        throw new GradleException(problem)
+    }
+}
+
+task tomcatCheck() {
+    group = 'Tomcat'
+    description = 'Checks that the installed Tomcat has the Servlet API that this uPortal needs'
+    dependsOn ':portalProperties'
+    mustRunAfter 'tomcatInstall'
+
+    doLast {
+        checkInstalledTomcat()
     }
 }
 
 task tomcatInstall() {
-    group 'Tomcat'
-    description 'Downloads the Apache Tomcat servlet container and performs the necessary configuration steps'
+    group = 'Tomcat'
+    description = 'Downloads the Apache Tomcat servlet container and performs the necessary configuration steps'
     dependsOn ':portalProperties'
     finalizedBy 'tomcatConfig'
 
     doLast {
         String serverHome = rootProject.ext['buildProperties'].getProperty('server.home')
 
-        logger.lifecycle("Installing Tomcat servlet container version ${tomcatVersion} to location ${serverHome}")
+        logger.lifecycle("Installing Tomcat servlet container version ${portalTomcatVersion} to location ${serverHome}")
+        if (!jakarta && tomcatVersion != exampleTomcatVersion) {
+            logger.lifecycle("tomcatVersion=${tomcatVersion} isn't used:  uPortal ${uPortalVersion} runs on javaxTomcatVersion")
+        }
 
         File tomcatTmpDir = file('build/tmp/tomcat')
 
@@ -54,6 +137,7 @@ task tomcatInstall() {
 
         // Gunzip the Tomcat binaries
         File tomcatTarGz = configurations.tomcat.files.iterator().next()
+        verifyTomcatDownload(tomcatTarGz)
         ant.gunzip(src: tomcatTarGz, dest: tomcatTarFile.getPath())
 
         // Un-archive the tar file
@@ -67,30 +151,53 @@ task tomcatInstall() {
 
         // Copy to the final location
         copy {
-            from "${tomcatTmpDir}/apache-tomcat-${tomcatVersion}"
+            from "${tomcatTmpDir}/apache-tomcat-${portalTomcatVersion}"
             into serverHome
         }
     }
 }
 
 task tomcatConfig() {
-    group 'Tomcat'
-    description 'Configures Tomcat servlet container, used to update an existing Tomcat install'
+    group = 'Tomcat'
+    description = 'Configures Tomcat servlet container, used to update an existing Tomcat install'
     dependsOn ':portalProperties'
 
     doLast {
+        checkInstalledTomcat()
         String serverHome = rootProject.ext['buildProperties'].getProperty('server.home')
+
+        /*
+         * Remove Tomcat's documentation and examples, which anyone could open, and its ROOT
+         * page, which names the Tomcat version (MOD-I251).  etc/tomcat/webapps/ROOT replaces
+         * ROOT with a redirect to the portal.  The manager webapps stay:  they have no users
+         * until conf/tomcat-users.xml gets one.
+         */
+        ['docs', 'examples', 'ROOT'].each { file("${serverHome}/webapps/${it}").deleteDir() }
 
         //  Configure our settings by overlaying etc/tomcat
         copy {
             from 'etc/tomcat'
             into serverHome
+            filesMatching('conf/server.xml') {
+                filter(ReplaceTokens, tokens: portTokens)
+            }
+            filteringCharset = 'ISO-8859-1'  // Leaves every byte other than the tokens as-is
         }
 
-        // Add shared.loader dependencies
+        // Add shared.loader dependencies, after removing the Pluto jars an earlier tomcatConfig put
+        // there, Apache's or uPortal's, so that each Pluto class is there once (see sharedPluto),
+        // the portlet and CC/PP APIs, and the JSR-250 API an earlier run for jakarta.servlet put there
+        delete fileTree("${serverHome}/shared/lib") {
+            include 'pluto-container-api-*.jar', 'pluto-container-driver-api-*.jar', 'pluto-taglib-*.jar', 'uPortal-pluto-*.jar'
+            include 'javax.annotation-api-*.jar', 'portlet-api_*.jar', 'ccpp-*.jar'
+        }
         copy {
             from configurations.shared
             into "${serverHome}/shared/lib"
+        }
+        if (jakarta
+                && !file("${serverHome}/shared/lib").list().any { it.startsWith('javax.annotation-api-') }) {
+            throw new GradleException("javax.annotation-api is missing from ${serverHome}/shared/lib")
         }
 
         /*
@@ -102,13 +209,39 @@ task tomcatConfig() {
         copy {
             from 'etc/portal'
             into portalHomeDir
+            filesMatching('**/*.properties') {
+                filter(ReplaceTokens, tokens: portTokens)
+            }
+            filteringCharset = 'ISO-8859-1'
+        }
+
+        /*
+         * Test locales:  -PtestPortalLocales=ar_XB lets users choose locales that the release
+         * doesn't offer, such as the right-to-left pseudo-locale ar-XB (MOD-D51, MOD-I234).  It
+         * appends them to uPortal's portal_locales in ${portal.home}/uPortal.properties, whose
+         * later lines win.  Off unless the property is set:  CI's Playwright jobs set it, and the
+         * quickstart and production don't.
+         */
+        String testLocales = findProperty('testPortalLocales')
+        if (testLocales) {
+            // uPortal's own list (portal.properties); the test locales come after it
+            String portalLocales = 'en_US,fr_FR,es_ES,ja_JP,sv_SE,de_DE,mk_MK,lv_LV'
+            File uPortalProperties = file("${portalHomeDir}/uPortal.properties")
+            uPortalProperties.append("""
+
+##
+## Test locales (-PtestPortalLocales=${testLocales}); not for production.
+##
+org.apereo.portal.i18n.LocaleManager.portal_locales=${portalLocales},${testLocales}
+""", 'ISO-8859-1')
+            logger.lifecycle("Added the test locales ${testLocales} to portal_locales in ${uPortalProperties}")
         }
     }
 }
 
 task tomcatStart() {
-    group 'Tomcat'
-    description 'Start the embedded Tomcat servlet container'
+    group = 'Tomcat'
+    description = 'Start the embedded Tomcat servlet container'
     dependsOn ':portalProperties'
 
     /*
@@ -123,67 +256,124 @@ task tomcatStart() {
     mustRunAfter allprojects.collect { it.tasks.matching { it.name.equals('dataInit') } }
 
     doLast {
-        verifyTomcatState(project, false)
+        boolean running = tomcatPortAnswers() || runningTomcat {
+            logger.warn("Process ${it.pid()} is a Tomcat that doesn't say its directory.  If it is this checkout's, stop it first")
+        }
+        if (running) {
+            logger.lifecycle('The embedded Tomcat servlet container is already running; nothing to do')
+            throw new StopExecutionException()
+        }
 
         String serverHome = rootProject.ext['buildProperties'].getProperty('server.home')
         String portalHome = rootProject.ext['buildProperties'].getProperty('portal.home')
         logger.lifecycle("Starting Tomcat servlet container in ${serverHome}")
         String executable = isWindows ? 'cmd' : './catalina.sh'
+
+        // Tomcat prefers JRE_HOME to JAVA_HOME, and setenv may set either, so ask Tomcat's own script
+        File serverBin = file("${serverHome}/bin")
+        List<String> versionCommand = isWindows ? ['cmd', '/c', 'catalina.bat', 'version'] : [executable, 'version']
+        checkPortalJavaVersion(PortalJdk.tomcatFeatureRelease(versionCommand, serverBin), "${serverBin}, started by catalina",
+                'JRE_HOME, or JAVA_HOME if JRE_HOME is not set,')
+
         ant.exec(dir: "${serverHome}/bin", executable: executable, spawn: true) {
             env(key: "PORTAL_HOME", value: file(portalHome).getCanonicalPath()) // Must be absolute
             if (isWindows) {
                 arg(value: '/c')
                 arg(value: 'catalina.bat')
             }
-            if (project.hasProperty('with-jpda')) {
+            if (rootProject.hasProperty('with-jpda')) {
                 arg(value: 'jpda')
             }
             arg(value: 'start')
         }
 
-        ant.waitfor() {
-            http(url: 'http://localhost:8080/uPortal', followRedirects: false)
+        /*
+         * Tomcat answers HTTP requests only once it has deployed every webapp, so any answer
+         * means that it has started, also a 404.  Waiting for /uPortal to answer below 400 instead
+         * waited out the 3 minutes whenever uPortal was not deployed or did not start (MOD-I344),
+         * and then said it was live.  Not with Ant's waitfor, whose request leaves its connection
+         * open, and a stop within the next 20 s would wait for that.
+         */
+        String uPortalUrl = "http://localhost:${tomcatHttpPort}/uPortal"
+        long deadline = System.nanoTime() + Duration.ofMinutes(3).toNanos()
+        int status = uPortalStatus(uPortalUrl)
+        while (status < 0 && System.nanoTime() < deadline) {
+            sleep(500)
+            status = uPortalStatus(uPortalUrl)
         }
+        if (status < 0) {
+            logger.lifecycle("Tomcat did not answer at ${uPortalUrl} within 3 minutes")
+            return
+        }
+        if (status >= 200 && status < 400) {
+            logger.lifecycle('Tomcat has finished loading webapps, local uPortal server is live')
+        } else {
+            logger.lifecycle("Tomcat has finished loading webapps, but ${uPortalUrl} answered " +
+                    "${status}: uPortal is not deployed or did not start " +
+                    "(see the logs in ${serverHome}/logs)")
+        }
+    }
+}
 
-        logger.lifecycle('Tomcat has finished loading webapps, local uPortal server is live')
+/*
+ * The HTTP status of the URL without following redirects, or -1 when it doesn't answer.
+ */
+private int uPortalStatus(String url) {
+    HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection()
+    connection.instanceFollowRedirects = false
+    connection.connectTimeout = 10_000
+    connection.readTimeout = 60_000
+    try {
+        return connection.responseCode
+    } catch (IOException ignored) {
+        return -1
+    } finally {
+        connection.disconnect()
     }
 }
 
 task tomcatStop() {
-    group 'Tomcat'
-    description 'Stop the embedded Tomcat servlet container'
+    group = 'Tomcat'
+    description = 'Stop the embedded Tomcat servlet container'
     dependsOn ':portalProperties'
 
     doLast {
-        verifyTomcatState(project, true)
-
-        String serverHome = rootProject.ext['buildProperties'].getProperty('server.home')
-        logger.lifecycle("Stopping Tomcat servlet container in ${serverHome}")
-        String executable = isWindows ? 'cmd' : './shutdown.sh'
-        ant.exec(dir: "${serverHome}/bin", executable: executable, spawn: true) {
-            if (isWindows) {
-                arg(value: '/c')
-                arg(value: 'shutdown.bat')
-            }
+        String serverBase = rootProject.ext['buildProperties'].getProperty('server.base')
+        List<ProcessHandle> processes = runningTomcat {
+            throw new GradleException("Process ${it.pid()} is a Tomcat that doesn't say its directory, so it can be this " +
+                    "checkout's:  it belongs to another user or runs with more rights, hangs, or has " +
+                    '-XX:+DisableAttachMechanism.  Stop it yourself')
         }
-        ant.waitfor() {
-            not() {
-                http(url: 'http://localhost:8080/uPortal', followRedirects: false)
+        if (!processes) {
+            if (tomcatPortAnswers()) {
+                throw new GradleException("Something answers on port ${tomcatHttpPort}, but it isn't a Tomcat in ${serverBase} " +
+                        'that this task can find.  On Windows that is also a service, and a Tomcat with -XX:-UsePerfData or ' +
+                        '-XX:+DisableAttachMechanism.  Stop it yourself')
             }
+            logger.lifecycle('The embedded Tomcat servlet container is not currently running; nothing to do')
+            throw new StopExecutionException()
         }
+        logger.lifecycle("Stopping Tomcat servlet container in ${serverBase}")
+        /*
+         * The port closes at once, and Tomcat then finishes the running requests (up to 20 s, see
+         * gracefulStopAwaitMillis in etc/tomcat/conf/server.xml) and stops the webapps.  What
+         * follows a stop, such as dataInit, a deploy or a start, needs it gone, so the task fails
+         * when it isn't.
+         */
+        TomcatProcess.stop(processes, file("${serverBase}/conf/server.xml"), Duration.ofMinutes(3), Duration.ofSeconds(40))
     }
 }
 
 task tomcatRestart(dependsOn: ['tomcatStop', 'tomcatStart']) {
-    group 'Tomcat'
-    description 'Restart the embedded Tomcat servlet container'
+    group = 'Tomcat'
+    description = 'Restart the embedded Tomcat servlet container'
 
     tomcatStart.mustRunAfter(tomcatStop)
 }
 
 task tomcatClearLogs(type: Delete) {
-    group 'Tomcat'
-    description 'Delete all log files within Tomcat'
+    group = 'Tomcat'
+    description = 'Delete all log files within Tomcat'
     dependsOn ':portalProperties'
 
     doFirst {
@@ -201,8 +391,8 @@ task tomcatClearLogs(type: Delete) {
 }
 
 task tomcatZip {
-    group 'Tomcat'
-    description 'Create a zip file of Tomcat (base) with uPortal and portlets'
+    group = 'Tomcat'
+    description = 'Create a zip file of Tomcat (base) with uPortal and portlets'
     dependsOn ':portalProperties'
     mustRunAfter ':tomcatInstall'
     mustRunAfter allprojects.collect { it.tasks.matching { it.name.equals('tomcatDeploy') } }
@@ -220,8 +410,8 @@ task tomcatZip {
 }
 
 task tomcatTar {
-    group 'Tomcat'
-    description 'Create a .tar.gz file of Tomcat (base) with uPortal and portlets'
+    group = 'Tomcat'
+    description = 'Create a .tar.gz file of Tomcat (base) with uPortal and portlets'
     dependsOn ':portalProperties'
     mustRunAfter ':tomcatInstall'
     mustRunAfter allprojects.collect { it.tasks.matching { it.name.equals('tomcatDeploy') } }

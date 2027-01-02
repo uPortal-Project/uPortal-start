@@ -1,0 +1,39 @@
+# Loaded offline with slapadd (the memberof overlay fills memberOf only for entries added online,
+# so the groups in groups.ldif are added with ldapadd after slapd starts).
+dn: dc=example,dc=edu
+objectClass: top
+objectClass: domain
+dc: example
+
+dn: ou=people,dc=example,dc=edu
+objectClass: organizationalUnit
+ou: people
+
+dn: ou=groups,dc=example,dc=edu
+objectClass: organizationalUnit
+ou: groups
+
+# smartldap-groups.spec.ts signs this person in through the portal's own LDAP. No memberOf here:
+# the memberof overlay computes it when cn=chemists is added with its member.
+dn: uid=ldapfaculty,ou=people,dc=example,dc=edu
+objectClass: inetOrgPerson
+uid: ldapfaculty
+cn: Fran Faculty
+givenName: Fran
+sn: Faculty
+displayName: Fran Faculty
+mail: ldapfaculty@example.edu
+employeeType: faculty
+userPassword: ldapfaculty
+
+# A second person, in no group. smartldap-groups.spec.ts checks that they get neither tab.
+dn: uid=ldapstaff,ou=people,dc=example,dc=edu
+objectClass: inetOrgPerson
+uid: ldapstaff
+cn: Sam Staff
+givenName: Sam
+sn: Staff
+displayName: Sam Staff
+mail: ldapstaff@example.edu
+employeeType: staff
+userPassword: ldapstaff

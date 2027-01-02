@@ -1,5 +1,8 @@
 import { test, expect } from "@playwright/test";
-import { loginViaUrl } from "../utils/ux-general-utils";
+import {
+  loginViaUrl,
+  replaceOutsidePictures,
+} from "../utils/ux-general-utils";
 import { config } from "../../general-config";
 
 const FEEDBACK_URL = `${config.url}p/feedback/max/render.uP`;
@@ -42,6 +45,8 @@ test.describe("Feedback Portlet — User View", () => {
 
 test.describe("Feedback Portlet — Admin View", () => {
   test("renders admin feedback list", async ({ page }) => {
+    // The page shows a chart from chart.apis.google.com
+    await replaceOutsidePictures(page);
     await loginViaUrl(page, config.users.admin);
     await page.goto(FEEDBACK_ADMIN_URL);
 

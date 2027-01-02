@@ -1,0 +1,19 @@
+name: Gradle downloads
+description: >-
+  Lets Gradle take its dependencies from the files that the job "Build uPortal" of this run has
+  downloaded (.github/scripts/gradle-downloads.sh), so that the job doesn't ask Maven Central for
+  them. Without the files, Gradle downloads them as usual.
+runs:
+  using: composite
+  steps:
+    - name: Download the files
+      id: download
+      continue-on-error: true
+      uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+      with:
+        name: gradle-downloads
+        path: ${{ runner.temp }}/gradle-downloads
+    - name: Point Gradle at them
+      if: ${{ steps.download.outcome == 'success' }}
+      shell: bash
+      run: echo "GRADLE_RO_DEP_CACHE=$RUNNER_TEMP/gradle-downloads" >> "$GITHUB_ENV" # zizmor: ignore[github-env] a fixed path

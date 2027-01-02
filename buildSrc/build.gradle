@@ -13,6 +13,15 @@ ext {
     }
 
 }
+// A gradle.properties copied from an older example lacks the keys that were added since:  take them
+// from the example, as settings.gradle does for the rest of the build
+Properties exampleProperties = new Properties()
+exampleProperties.load(new FileInputStream(file('../gradle.properties.example')))
+exampleProperties.each { name, value ->
+    if (!gradleProperties.containsKey(name)) {
+        ext.set(name, value)
+    }
+}
 
 repositories {
     mavenLocal()
@@ -20,7 +29,66 @@ repositories {
 }
 
 dependencies {
-    compile "org.apache.portals.pluto:pluto-util:${plutoVersion}"
+    implementation "org.apache.portals.pluto:pluto-util:${plutoVersion}"
+    // Reads class files for the removed-API scan (RemovedApiScanPlugin)
+    implementation "org.ow2.asm:asm:${asmVersion}"
+    // Transforms portlet WARs from javax to jakarta (JakartaTransformPlugin)
+    // (the shaded jar, so its commons-compress and commons-io cannot clash with other plugins)
+    implementation("org.apache.tomcat:jakartaee-migration:${jakartaeeMigrationVersion}:shaded") {
+        transitive = false
+    }
 
     compileOnly "org.jasig.portal:uPortal-tools:${uPortalVersion}"
+
+    // Seeded-fault tests of the removed-API scanner:  ./gradlew :buildSrc:test
+    testImplementation "org.junit.jupiter:junit-jupiter:${junitJupiterVersion}"
+    testImplementation "org.ow2.asm:asm-commons:${asmVersion}"
+    // Runs small builds in PlutoAssembleTest
+    testImplementation gradleTestKit()
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testRuntimeOnly servletApiDependency
+    testRuntimeOnly "javax.servlet.jsp:javax.servlet.jsp-api:${jspApiVersion}"
+    testRuntimeOnly "javax.el:javax.el-api:${elApiVersion}"
+    // A database for SchemaSnapshotTest and HsqldbCheckpointTest
+    testRuntimeOnly "org.hsqldb:hsqldb:${hsqldbVersion}"
+}
+
+/*
+ * The migration tool rewrites the bytecode of every WAR it transforms:  pin the jar by checksum, as
+ * the scripts pin their downloads (vale.sh, tests/query-budget/run.sh).  Gradle checks only that
+ * the repository's own checksum file matches.  The check is a task of its own that never counts as
+ * up to date:  compile avoidance leaves compileJava UP-TO-DATE for a jar whose API didn't change,
+ * so a check inside compileJava would miss a jar changed in its method bodies or its manifest.
+ */
+String migrationSha256 = jakartaeeMigrationSha256
+String migrationJarName = "jakartaee-migration-${jakartaeeMigrationVersion}-shaded.jar"
+def verifyMigrationTool = tasks.register('verifyMigrationTool') {
+    description = "Checks ${migrationJarName} against jakartaeeMigrationSha256"
+    FileCollection classpath = configurations.compileClasspath
+    inputs.files(classpath)
+    outputs.upToDateWhen { false }
+    doLast {
+        File jar = classpath.files.find { it.name == migrationJarName }
+        if (jar == null) {
+            throw new GradleException("${migrationJarName} is not on buildSrc's classpath")
+        }
+        String actual = java.security.MessageDigest.getInstance('SHA-256').digest(jar.bytes).encodeHex().toString()
+        if (actual != migrationSha256) {
+            throw new GradleException("Checksum mismatch for ${jar}:  SHA-256 ${actual}, expected ${migrationSha256} " +
+                    "(jakartaeeMigrationSha256 in gradle.properties)")
+        }
+    }
+}
+tasks.named('compileJava') {
+    dependsOn verifyMigrationTool
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+    // Read by ExamplePropertiesTest
+    inputs.file('../gradle.properties.example')
+    // Read by JarScanSkipsTest
+    inputs.file('../etc/tomcat/conf/catalina.properties')
+    // Read by HsqldbCheckpointTest
+    inputs.files('../gradle/tasks/hsql.gradle', '../etc/db/dump.sh')
 }

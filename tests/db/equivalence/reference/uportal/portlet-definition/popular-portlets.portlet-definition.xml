@@ -1,0 +1,34 @@
+<portlet-definition version="5.0" xsi:schemaLocation="https://source.jasig.org/schemas/uportal/io/portlet-definition https://source.jasig.org/schemas/uportal/io/portlet-definition/portlet-definition-5.0.xsd">
+  <title>Most Popular Apps</title>
+  <name>Most Popular Apps</name>
+  <fname>popular-portlets</fname>
+  <desc>Shows which apps (portlets) have been added by users and how often</desc>
+  <type>Web Component</type>
+  <timeout>50000</timeout>
+  <portlet-descriptor>
+    <up:isFramework>true</up:isFramework>
+    <up:portletName>WebComponent</up:portletName>
+  </portlet-descriptor>
+  <lifecycle>
+    <entry name="PUBLISHED" user="system">‹masked›</entry>
+  </lifecycle>
+  <category>uPortal</category>
+  <group>Everyone</group>
+  <permissions>
+    <permission activity="BROWSE" system="UP_PORTLET_SUBSCRIBE">
+      <group>Everyone</group>
+    </permission>
+  </permissions>
+  <parameter>
+    <name>iconUrl</name>
+    <value>/resource-server/rs/tango/0.8.90/32x32/categories/preferences-system.png</value>
+  </parameter>
+  <parameter>
+    <name>webComponent.moduleUrl</name>
+    <value>up-popular-portlets</value>
+  </parameter>
+  <parameter>
+    <name>webComponent.tagName</name>
+    <value>up-popular-portlets</value>
+  </parameter>
+</portlet-definition>

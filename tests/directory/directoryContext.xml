@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Licensed to Apereo under one or more contributor license
+    agreements. See the NOTICE file distributed with this work
+    for additional information regarding copyright ownership.
+    Apereo licenses this file to you under the Apache License,
+    Version 2.0 (the "License"); you may not use this file
+    except in compliance with the License.  You may obtain a
+    copy of the License at the following location:
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied.  See the License for the
+    specific language governing permissions and limitations
+    under the License.
+
+-->
+<!-- As docs/implement/user-attributes/ldap.md in uPortal describes it -->
+<beans xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xmlns="http://www.springframework.org/schema/beans"
+       xsi:schemaLocation="
+           http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd">
+    <bean id="uPortalLdapAttributeSource" class="org.apereo.services.persondir.support.ldap.LdapPersonAttributeDao">
+        <property name="contextSource" ref="defaultLdapContext" />
+        <property name="queryAttributeMapping">
+            <map><entry key="username" value="uid" /></map>
+        </property>
+        <property name="queryType" value="OR"/>
+        <property name="resultAttributeMapping">
+            <map>
+                <entry key="uid"><set><value>uid</value><value>username</value><value>user.login.id</value></set></entry>
+                <entry key="displayName"><value>displayName</value></entry>
+                <entry key="givenName"><value>givenName</value></entry>
+                <entry key="sn"><value>sn</value></entry>
+                <entry key="mail"><value>mail</value></entry>
+                <entry key="employeeType"><value>employeeType</value></entry>
+                <!--
+                 | smartldap-groups.spec.ts, personGroupsFrom=memberOf: SmartLdapGroupStore reads a
+                 | person's groups from this attribute, so the source has to ask the directory for it
+                 | and keep it. A real directory returns memberOf only when a search names it (it is
+                 | operational there), which mapping it here does.
+                 +-->
+                <entry key="memberOf"><value>memberOf</value></entry>
+            </map>
+        </property>
+    </bean>
+</beans>

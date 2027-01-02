@@ -29,7 +29,9 @@ gradle.properties.example   # canonical versions; copy to gradle.properties (git
 
 ## Java version
 
-Build and run on **Java 11** (`11.0.30-amzn`), matching the rest of the workspace and the Tomcat 8.5/9 runtime. Java versions are managed with [SDKMAN](https://sdkman.io/) (`sdk use java 11.0.30-amzn`). Source/config must not rely on Java 12+ behavior. (Note: this repo's `README.md` still references JDK 8 — that predates the workspace move to Java 11.)
+Run the portal on **Java 21** (`21.0.13.1.2-amzn`): `JAVA_HOME` selects the JDK for Tomcat, HSQLDB and the import/export tools. Java versions are managed with [SDKMAN](https://sdkman.io/) (`sdk env` activates the version in `.sdkmanrc`). Source/config must not rely on Java 22+ behavior. Overlay Java sources compile with `--release 21`. `javaVersionCheck` refuses any other JDK than 21 and 25.
+
+The Gradle daemon also runs on a **JDK 21** (`gradle/gradle-daemon-jvm.properties`), normally the one in `JAVA_HOME`. The build of uPortal 5.17's uPortal-start (`master`, Gradle 6.9.4), which the replay's `record` job checks out, still needs a JDK 11.
 
 ## Versions and the gradle.properties copy
 
@@ -39,7 +41,7 @@ Build and run on **Java 11** (`11.0.30-amzn`), matching the rest of the workspac
 cp gradle.properties.example gradle.properties
 ```
 
-All dependency versions live there — most importantly `uPortalVersion` (which uPortal artifact to pull), plus `tomcatVersion`, `fbmsVersion`, `formBuilderVersion`, etc. To test a local build of uPortal or a portlet, set the matching `*Version` to its `-SNAPSHOT` and make sure that artifact is in `~/.m2` (see below). `buildSrc` also compiles against `uPortalVersion`, so that artifact must resolve before the build configures.
+All dependency versions live there — most importantly `uPortalVersion` (which uPortal artifact to pull), plus `tomcatVersion`, `fbmsVersion`, `formBuilderVersion`, etc. `uPortalVersion` also chooses the platform: uPortal 5 runs on Tomcat 9 (`javaxTomcatVersion`) with the portlet WARs as they are, and uPortal 6 and later run on Tomcat 11 (`tomcatVersion`) with the WARs transformed to `jakarta.servlet` (`docs/jakarta-war-transform.md`). To test a local build of uPortal or a portlet, set the matching `*Version` to its `-SNAPSHOT` and make sure that artifact is in `~/.m2` (see below). `buildSrc` also compiles against `uPortalVersion`, so that artifact must resolve before the build configures.
 
 ## Build and deploy
 
@@ -54,6 +56,17 @@ All dependency versions live there — most importantly `uPortalVersion` (which 
 ```
 
 Dependencies resolve `mavenLocal()` first, then Maven Central, then jitpack — so a locally-installed SNAPSHOT is picked up immediately. Tomcat installs to `.gradle/tomcat/`; logs in `.gradle/tomcat/logs/`; runtime portal config in `.gradle/tomcat/portal/`.
+
+### Running more than one portal
+
+Ports are Gradle properties, default in parentheses: `tomcatHttpPort` (8080), `tomcatShutdownPort` (8005), `hsqlPort` (8887). To run a portal next to another one, give its checkout (e.g. a worktree) its own values in its `gradle.properties`, or pass `-P` to **every** Gradle command there; a command without them uses the default ports (`hsqlStop` would stop the other portal's database).
+
+```bash
+./gradlew -PtomcatHttpPort=8180 -PtomcatShutdownPort=8105 -PhsqlPort=8987 portalInit tomcatStart
+PORTAL_BASE_URL=http://localhost:8180/uPortal/ npx playwright test --config=tests/uportal-pw.config.ts
+```
+
+The values fill `@tokens@` in `etc/tomcat/conf/server.xml`, `etc/portal/global.properties`, `etc/hsql/hsqldb.sqltool.rc` and the cas overlay when they are deployed, so rerun `tomcatInstall` + `tomcatDeploy` (or `portalInit`) after changing them. `tests/general-config.ts` reads `PORTAL_BASE_URL` (default `http://localhost:8080/uPortal/`).
 
 ### Data
 
@@ -111,10 +124,11 @@ Conventions when writing tests:
 - Use `loginUrl()` / `logout()` and `config.users.*` rather than hardcoding credentials.
 - Scope portlet assertions with `.up-portlet-titlebar` to avoid strict-mode violations from duplicate matches.
 - For shadow-DOM web components (`waffle-menu`, `notification-icon`), rely on Playwright's built-in shadow piercing.
+- When a spec fails because a page answered HTTP 500, the JSP stack trace is in Tomcat's `.gradle/tomcat/logs/localhost.<date>.log`, not `portal.log`. Keep the logs of a failing run before you retry.
 
 ## Git
 
-Branch `GH-{issue}` off `master`. [Conventional Commits](https://www.conventionalcommits.org/): `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `build`, `ci`, `chore`, `perf`, `revert`. Subject imperative, lowercase, no period, ≤72 chars. Reference the issue in the footer (`Closes GH-42` / `Refs GH-42`).
+Branch `GH-{issue}` off `master`. [Conventional Commits](https://www.conventionalcommits.org/): `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `build`, `ci`, `chore`, `perf`, `revert`. Subject imperative, lowercase, no period, ≤72 chars. Reference the issue in the footer (`Closes GH-42` / `Refs GH-42`). `.github/scripts/check-commit-messages.sh origin/master..HEAD` checks subjects; CI runs it. `.github/scripts/vale.sh commits origin/master..HEAD` checks the prose of commit messages (Vale, MOD-D35), and `.github/scripts/vale.sh docs` checks the 6.0 docs; CI runs the commit check.
 
 ## Gotchas
 
@@ -122,6 +136,7 @@ Branch `GH-{issue}` off `master`. [Conventional Commits](https://www.conventiona
 - **Build order for core changes.** Always `./gradlew install` in `../uPortal` before `tomcatDeploy` here.
 - **`gradle.properties` not committed.** A fresh clone has only `.example` — copy it before building.
 - **`buildSrc` needs `uPortalVersion` resolvable.** If you bump it, the matching artifact must be in `~/.m2` or the build won't configure.
+- **Two namespaces.** uPortal 6 and its overlay use `jakarta.servlet`. The other overlays stay on `javax`, and `jakartaWar` transforms the finished WAR, so write their JSPs and classes against `javax`.
 - **Deploy caching.** When changes don't show up, `tomcatStop` + `tomcatDeploy`, not just a restart.
 
 ## Before declaring any task complete

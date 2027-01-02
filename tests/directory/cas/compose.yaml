@@ -1,0 +1,14 @@
+# The development CAS (docker/cas), with people who have attributes, for the specs of this directory:
+#
+#   docker compose -f docker/cas/compose.yaml -f tests/directory/cas/compose.yaml up -d --wait
+#
+# The paths are relative to docker/cas, the directory of the first file.
+services:
+  cas:
+    environment:
+      CAS_AUTHN_ACCEPT_USERS: admin::admin,student::student,cas-both::cas-both,cas-only::cas-only,cas-bare::cas-bare,cas-changes::cas-changes
+      CAS_AUTHN_ATTRIBUTEREPOSITORY_JSON_0_LOCATION: file:/etc/cas/people/attributes.json
+      CAS_AUTHN_ATTRIBUTEREPOSITORY_JSON_0_ID: people
+    volumes:
+      - ../../tests/directory/cas/attributes.json:/etc/cas/people/attributes.json:ro
+      - ../../tests/directory/cas/services:/etc/cas/services:ro

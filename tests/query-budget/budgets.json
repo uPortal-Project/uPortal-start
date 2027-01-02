@@ -1,0 +1,58 @@
+{
+  "guest-welcome": {
+    "first": 7,
+    "warm": 4
+  },
+  "guest-search": {
+    "first": 4,
+    "warm": 0
+  },
+  "student-login": {
+    "first": 108,
+    "warm": 12
+  },
+  "student-home": {
+    "first": 1,
+    "warm": 0
+  },
+  "student-layout-json": {
+    "first": 4,
+    "warm": 0
+  },
+  "student-portlet-registry": {
+    "first": 140,
+    "warm": 0
+  },
+  "student-portlet-list": {
+    "first": 1,
+    "warm": 0
+  },
+  "student-maximized-portlet": {
+    "first": 0,
+    "warm": 0
+  },
+  "admin-login": {
+    "first": 65,
+    "warm": 12
+  },
+  "admin-home": {
+    "first": 1,
+    "warm": 0
+  },
+  "admin-portlet-manager": {
+    "first": 0,
+    "warm": 0
+  },
+  "admin-groups-manager": {
+    "first": 0,
+    "warm": 0
+  },
+  "admin-permission-assignments": {
+    "first": 3,
+    "warm": 1
+  },
+  "admin-people-search": {
+    "first": 1,
+    "warm": 0
+  }
+}

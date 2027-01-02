@@ -16,6 +16,10 @@ rem CVE-2021-44228 Log4j2
 set CATALINA_OPTS=%CATALINA_OPTS% -Dcom.sun.jndi.ldap.object.trustURLCodebase=false
 set CATALINA_OPTS=%CATALINA_OPTS% -Dlog4j2.formatMsgNoLookups=true
 
+rem Since JDK 24, the JVM warns when a library loads native code, and a later JDK will refuse it.
+rem JDK 21 knows the option too.
+set CATALINA_OPTS=%CATALINA_OPTS% --enable-native-access=ALL-UNNAMED
+
 rem Checking if anyother garbage collectors have been defined. If no other garbage
 rem collector is present, default to G1GC
 rem List of options taken from:
@@ -38,12 +42,8 @@ if not errorlevel 1 (
     set CATALINA_OPTS=%CATALINA_OPTS% -Xms64m
 )
 
-echo.%CATALINA_OPTS%|findstr /C:"-Xmx"
-if not errorlevel 1 (
-    echo Already declared a maximum value for heap space
-) else (
-    set CATALINA_OPTS=%CATALINA_OPTS% -Xmx512m
-)
+rem Without -Xmx the JVM takes a quarter of the machine's memory for the heap.  To choose another part of
+rem it, set -XX:MaxRAMPercentage
 
 rem We need to send a 'portal.home' system property to the JVM;  use the value of PORTAL_HOME, if
 rem present, or fall back to a value calculated from %CATALINA_BASE%

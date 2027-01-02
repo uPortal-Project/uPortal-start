@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Licensed to Apereo under one or more contributor license
+    agreements. See the NOTICE file distributed with this work
+    for additional information regarding copyright ownership.
+    Apereo licenses this file to you under the Apache License,
+    Version 2.0 (the "License"); you may not use this file
+    except in compliance with the License.  You may obtain a
+    copy of the License at the following location:
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied.  See the License for the
+    specific language governing permissions and limitations
+    under the License.
+
+-->
+<!--
+ | As docs/implement/authentication/REMOTE_USER.md in uPortal describes it: uPortal's own filter, and
+ | the attributes that the service provider passes on as request attributes. An entry's key is the id in
+ | the service provider's attribute-map.xml, and its value the name of the person attribute.
+ +-->
+<beans xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xmlns="http://www.springframework.org/schema/beans"
+       xsi:schemaLocation="
+           http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd">
+    <bean id="requestAttributeSourceFilter" class="org.apereo.portal.persondir.support.RequestAttributeSourceFilter">
+        <property name="additionalDescriptors" ref="requestAdditionalDescriptors" />
+        <property name="usernameAttribute" value="remoteUser" />
+        <property name="remoteUserAttribute" value="remoteUser" />
+        <property name="serverNameAttribute" value="serverName" />
+        <property name="processingPosition" value="BOTH" />
+        <property name="headerAttributeMapping">
+            <map><entry key="User-Agent" value="agentDevice" /></map>
+        </property>
+        <property name="requestAttributeMapping">
+            <map>
+                <entry key="displayName" value="displayName" />
+                <entry key="mail" value="mail" />
+                <entry key="employeeType" value="employeeType" />
+                <entry key="unscoped-affiliation" value="eduPersonAffiliation" />
+            </map>
+        </property>
+    </bean>
+</beans>

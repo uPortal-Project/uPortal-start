@@ -5,8 +5,6 @@ announcementsPortletVersion=2.5.3
 basicltiPortletVersion=1.5.1
 bookmarksPortletVersion=1.3.1
 calendarPortletVersion=2.7.4
-# Do not upgrade bundled CAS -- Quickstart Customizations
-casServerVersion=3.6.0
 casProxyTestPortletVersion=1.0.2
 esupFilemanagerPortletVersion=4.0.0
 feedbackPortletVersion=1.3.2
@@ -22,6 +20,7 @@ webProxyPortletVersion=2.4.1
 
 # Versions of WebJars included with resource-server
 vueVersion=2.7.16
+bootstrapVersion=5.3.9
 uPortalWebComponentsVersion=1.40.1
 notificationWebComponentsVersion=1.0.4
 # 4.22.1 is the last truly free CKEditor 4 (4.23+ are LTS requiring a
@@ -31,8 +30,29 @@ notificationWebComponentsVersion=1.0.4
 ckeditor4Version=4.22.1
 
 # Dependencies driven by Tomcat version
-tomcatVersion=8.5.100
-servletApiDependency=javax.servlet:javax.servlet-api:3.0.1
+tomcatVersion=11.0.30
+# The Tomcat for uPortal 5, which runs on javax.servlet.  uPortalVersion decides which
+# of the two is installed, and whether the portlet WARs are transformed to jakarta.servlet.
+javaxTomcatVersion=9.0.122
+# SHA-512 of the Tomcat download, as archive.apache.org publishes it.  tomcatInstall checks it.
+# A version without a line here installs with a warning.
+tomcatSha512.11.0.30=52d494ecbae8359a086cca3cf5c378ca1fbecd226d1faa15df9d6c43947edbdaf392e56526ab14806628f97b014063f3849f11de6df61727c1a359eb5f2feec3
+tomcatSha512.9.0.122=1f2f7d822a407999d954e7eb4fb1e78998c2a9372bb466d27e8cefd2521ef779183744f39dfa50a77ce3b798e7fe30bf2fd43fd1d6a2e6135617af1ddda6ba2a
+servletApiDependency=javax.servlet:javax.servlet-api:4.0.1
+# The Servlet API of Tomcat 11, for the data tools
+jakartaServletApiDependency=jakarta.servlet:jakarta.servlet-api:6.1.0
+jspApiVersion=2.3.3
+elApiVersion=3.0.0
+# JSTL packaged into every overlaid WAR that ships one (MOD-I60, see overlays/build.gradle)
+taglibsStandardVersion=1.2.5
+# Libraries packaged into the overlaid WARs that ship an older one (see overlays/build.gradle).
+# Jackson is the version of uPortal
+jacksonVersion=2.22.3
+jacksonAnnotationsVersion=2.22
+commonsFileuploadVersion=1.6.0
+commonsIoVersion=2.22.0
+commonsCollectionsVersion=3.2.2
+# Only for uPortal 5
 ccppVersion=1.0
 
 # Dependencies driven by uPortal
@@ -43,29 +63,52 @@ plutoVersion=2.1.0-M3
 portletApiDependency=org.apache.portals:portlet-api_2.1.0_spec:1.0
 
 # Gradle Task Dependencies
-gradleDockerPluginVersion=3.2.4
-hsqldbVersion=2.5.1
-jasyptVersion=1.9.3
+asmVersion=9.11
+# Tomcat's Jakarta EE migration tool, for the transform of the portlet WARs
+jakartaeeMigrationVersion=1.0.13
+# SHA-256 of jakartaee-migration-<version>-shaded.jar;  buildSrc refuses a jar that doesn't match.
+# 1.0.13:  Central's SHA-1 matches, and its PGP signature is good (Mark Thomas, Tomcat's KEYS).
+jakartaeeMigrationSha256=9bab60b247930663924d3abb8332922229da766d60cfd6b8d251a4668771e708
+# The JSR-250 API that the transformed WARs need in Tomcat's shared/lib (gradle/tasks/tomcat.gradle)
+javaxAnnotationApiVersion=1.3.2
+junitJupiterVersion=5.13.4
+gradleDockerPluginVersion=10.0.0
+hsqldbVersion=2.7.4
+# The major version is in .node-version too, for shells and CI;  change both together
 nodejsVersion=24.11.1
 waroverlayPluginVersion=0.9.3
 
 # Dependencies used by overlays/ projects and custom code
 # N.B. should be prefixed with an abbreviation if not for all projects (unlikely)
 
-# CAS
-casCommonsCodecVersion=1.17.1
-casCommonsCollectionsVersion=3.2.2
-casCommonsDbcpVersion=1.4
-casEhcacheVersion=2.6.11
-casSlf4jVersion=1.7.36
-casSpringVersion=3.2.18.RELEASE
-casXercesImplVersion=2.12.1
+# Ports of the integrated Tomcat and HSQLDB (defaults shown).  Uncomment and change
+# them, or pass e.g. -PtomcatHttpPort=8180, to run more than one portal on the
+# same machine.  See "Running more than one portal" in README.md.
+#tomcatHttpPort=8080
+#tomcatShutdownPort=8005
+#hsqlPort=8887
 
+# How users sign in (docs/authentication.md):  local (uPortal's login form, the default) or cas.
+# casServerUrl defaults to the development CAS server (./gradlew casStart) on casHttpPort.
+#authMode=local
+#casServerUrl=https://cas.example.edu/cas
+#casHttpPort=8090
+
+# Test locales that users may choose besides uPortal's own, for the Playwright specs:  ar_XB
+# is the right-to-left pseudo-locale of tests/i18n (tests/ux/i18n/rtl-theme.spec.ts).  Not for
+# production.  tomcatConfig (and so portalInit) appends them to portal_locales in portal.home.
+#testPortalLocales=ar_XB
 
 org.gradle.parallel=true
+# Gradle's own default heap, 512 MB, is too small for the WARs, the removed-API scan and the
+# Jakarta transform at the same time ("Java heap space").  Setting this drops Gradle's default
+# limit for class metadata, so it is repeated here.
+org.gradle.jvmargs=-Xmx1g -XX:MaxMetaspaceSize=384m
 
 # These properties control image & version settings of Docker images built by the CLI.
 # Customize the first in this file, and the second with a -P argument
 # (e.g. $ ./gradlew dockerBuildImages -PdockerImageVersion=latest)
 dockerImageBaseName=apereo/uportal
 dockerImageVersion=latest
+# Webapps to leave out of the portal image, separated by spaces (docs/docker-images.md)
+dockerImageWithoutWebapps=

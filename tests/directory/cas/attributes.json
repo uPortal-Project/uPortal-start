@@ -1,0 +1,14 @@
+{
+  "cas-both": {
+    "displayName": ["Bao Of-Cas"],
+    "mail": ["bao@cas.example.edu"],
+    "eduPersonAffiliation": ["staff", "member"],
+    "badge": ["C-17"]
+  },
+  "cas-only": {
+    "displayName": ["Zoë Müller-Łukasz 学生"],
+    "givenName": ["Zoë"],
+    "mail": ["zoe@cas.example.edu"],
+    "employeeType": ["chemist"]
+  }
+}

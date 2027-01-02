@@ -1,3 +1,4 @@
+import org.apereo.portal.start.jakarta.PortalPlatform
 import org.gradle.internal.os.OperatingSystem
 
 plugins {
@@ -5,8 +6,7 @@ plugins {
     // dot file can be converted to an image using graphviz. `dot -Tsvg -O -v visteg.dot`
     // id 'cz.malohlava' version '1.0.3'
 
-    id 'net.foragerr.jmeter' version '1.1.0-4.0'
-    id 'com.github.node-gradle.node' version '7.0.2'
+    id 'com.github.node-gradle.node' version '7.1.0'
 }
 
 // support integration with intellij and eclipse
@@ -24,11 +24,96 @@ ext {
      * significantly different things on different operating systems.
      */
     isWindows = OperatingSystem.current().isWindows()
+    /*
+     * TCP ports of the integrated Tomcat and HSQLDB.  Set any of them in gradle.properties or
+     * with -P (e.g. -PtomcatHttpPort=8180) to run more than one portal on the same machine.
+     * They replace the matching @tokens@ in etc/tomcat, etc/portal and etc/hsql as those files
+     * are deployed.
+     */
+    tomcatHttpPort = findProperty('tomcatHttpPort') ?: '8080'
+    tomcatShutdownPort = findProperty('tomcatShutdownPort') ?: '8005'
+    hsqlPort = findProperty('hsqlPort') ?: '8887'
+    portTokens = [
+        tomcatHttpPort: tomcatHttpPort,
+        tomcatShutdownPort: tomcatShutdownPort,
+        hsqlPort: hsqlPort,
+    ]
+    /*
+     * Whether the portal runs on jakarta.servlet (docs/jakarta-war-transform.md):  a uPortal built on
+     * it, the portlet WARs transformed to it, and Tomcat 11.  uPortalVersion decides:  uPortal 5
+     * runs on javax.servlet, with the WARs as they are and Tomcat 9.  So a checkout that
+     * deploys 5.17 and then the current build (tests/db/equivalence.sh) changes both with the
+     * version.  -PjakartaTransform or -PjakartaTransform=false overrides it.
+     *
+     * The deploy, Tomcat's version, shared/lib and the class paths of the data tools follow it.
+     */
+    jakarta = PortalPlatform.isJakarta(uPortalVersion, findProperty('jakartaTransform'))
+    portalTomcatVersion = PortalPlatform.tomcatVersion(jakarta, tomcatVersion, findProperty('javaxTomcatVersion') ?: '9.0.122')
+    /*
+     * The portlet and Pluto jars of shared/lib and the data tools:  'uPortal' or 'apache'
+     * (gradle/tasks/tomcat.gradle says why).  uPortal 5 doesn't publish its own.
+     */
+    sharedPluto = findProperty('sharedPluto') ?:
+            (PortalPlatform.isJakarta(uPortalVersion, null) ? 'uPortal' : 'apache')
+    /*
+     * The Servlet and portlet APIs for the class paths of the data tools.  Tomcat provides them to a
+     * running portal.  Apache's portlet API names javax.servlet, and uPortal's own build of it names
+     * the Servlet API that uPortal is built on.  '@jar' leaves out its dependencies.
+     */
+    portalServletApi = jakarta ? (findProperty('jakartaServletApiDependency') ?: 'jakarta.servlet:jakarta.servlet-api:6.1.0')
+            : servletApiDependency
+    portalPortletApi = jakarta && sharedPluto == 'uPortal' ? "org.jasig.portal:uPortal-pluto-portlet-api:${uPortalVersion}@jar"
+            : portletApiDependency
+    /*
+     * The java command for the JVMs the CLI tools start besides Tomcat:  HSQLDB and the data
+     * import/export tools.  Like Tomcat's catalina.sh, it comes from JAVA_HOME (or the PATH), so the
+     * whole portal runs on one JDK, which need not be the JDK that runs Gradle itself (see
+     * gradle/gradle-daemon-jvm.properties).
+     *
+     * Reading portalJava checks its version first, so every task that starts a JVM with it is
+     * covered, whatever the task's name.
+     */
+    portalJavaCommand = System.getenv('JAVA_HOME') ? new File(System.getenv('JAVA_HOME'), 'bin/java').path : 'java'
+    portalJava = "${-> checkedPortalJava()}"
+    /*
+     * The JVM options of the data import/export tools.  Tomcat's catalina.sh opens these packages
+     * itself, and these JVMs start without them.  Without them, on JDK 17 and later, the steps
+     * below fail with InaccessibleObjectException.
+     */
+    portalJvmArgs = [
+        /*
+         * Released uPortal 5.17's dataInit, where Spring 4.3's cglib (ConfigurationClassEnhancer)
+         * calls ClassLoader.defineClass;  the CalendarPortlet and NewsReaderPortlet schema steps,
+         * where Hibernate 3's javassist proxies call it;  the Announcements import, where Spring's
+         * cglib (CglibAopProxy) calls it;  and the CalendarPortlet and NewsReaderPortlet imports,
+         * where the Groovy engine of the Cernunnos scripts opens a private String constructor.
+         */
+        '--add-opens=java.base/java.lang=ALL-UNNAMED',
+        /*
+         * The CalendarPortlet and NewsReaderPortlet imports, where that Groovy engine opens a
+         * HashSet constructor.
+         */
+        '--add-opens=java.base/java.util=ALL-UNNAMED',
+        /*
+         * The NewsReaderPortlet export (dataExport), where that Groovy engine opens a private File
+         * constructor.
+         */
+        '--add-opens=java.base/java.io=ALL-UNNAMED',
+    ]
+    /*
+     * The JVM options of dataInit.  Each of its JVMs ends within seconds, before the code of the
+     * optimizing compiler pays for the time it took to make:  without that compiler, uPortal's
+     * dataInit uses less than half of the CPU time, and takes 16 s in place of 20 s on two
+     * processors.  Not for dataImport and dataExport, which can run for hours.
+     */
+    dataInitJvmArgs = portalJvmArgs + '-XX:TieredStopAtLevel=1'
 }
 
 node {
     version = nodejsVersion
     download = true
+    // Install exactly what package-lock.json lists; `npm install` rewrites the lockfile (MOD-I106)
+    npmInstallCommand = 'ci'
 }
 
 /*
@@ -42,11 +127,15 @@ apply from: rootProject.file('gradle/tasks/properties.gradle')
  */
 apply from: rootProject.file('gradle/tasks/hsql.gradle')
 apply from: rootProject.file('gradle/tasks/tomcat.gradle')
+apply from: rootProject.file('gradle/tasks/auth.gradle')
 apply from: rootProject.file('gradle/tasks/portal.gradle')
 apply from: rootProject.file('gradle/tasks/portlet.gradle')
 apply from: rootProject.file('gradle/tasks/docker.gradle')
 apply from: rootProject.file('gradle/tasks/perf.gradle')
 apply from: rootProject.file('gradle/tasks/playwright.gradle')
+apply from: rootProject.file('gradle/tasks/db.gradle')
+apply from: rootProject.file('gradle/tasks/equivalence.gradle')
+apply from: rootProject.file('gradle/tasks/jakarta.gradle')
 
 /*
  * If gradle/tasks/custom.gradle exists, tasks from that
@@ -59,18 +148,10 @@ if(customTasks.isFile()) {
 }
 
 /*
- * Before compiling Java, ensure the Java version is correct.
+ * Before compiling Java, ensure that the portal's Java version is correct.  The tasks that start the
+ * portal's JVMs check it themselves (portalJava and tomcatStart).
  */
 apply plugin: 'java'
 compileJava {
     dependsOn javaVersionCheck
-}
-
-/*
- * Enable JMeter testing
- * TODO - enable:  jmSystemPropertiesFiles= [file("buildSrc/src/test/perf/smoke/smokeTest.properties")] 
- */
-jmeter {
-  jmTestFiles = [file("buildSrc/src/test/perf/smoke/smokeTest.jmx")]
-  enableExtendedReports = true
 }

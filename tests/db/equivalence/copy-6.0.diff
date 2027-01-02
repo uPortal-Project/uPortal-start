@@ -1,0 +1,111 @@
+--- 5.17/uportal/portlet-definition/fixture-old-favorites.portlet-definition.xml
++++ current/uportal/portlet-definition/fixture-old-favorites.portlet-definition.xml
+@@ -3,11 +3,11 @@
+   <name>Fixture Old Favorites</name>
+   <fname>fixture-old-favorites</fname>
+   <desc>A portlet that 6.0 replaced with a web component</desc>
+-  <type>Portlet</type>
++  <type>Web Component</type>
+   <timeout>30000</timeout>
+   <portlet-descriptor>
+     <up:isFramework>true</up:isFramework>
+-    <up:portletName>Favorites</up:portletName>
++    <up:portletName>WebComponent</up:portletName>
+   </portlet-descriptor>
+   <lifecycle>
+     <entry name="PUBLISHED" user="admin">2023-02-01T00:00:00Z</entry>
+@@ -20,12 +20,20 @@
+     </permission>
+   </permissions>
+   <parameter>
+-    <name>editable</name>
+-    <value>true</value>
+-  </parameter>
+-  <parameter>
+     <name>iconUrl</name>
+     <value>/resource-server/rs/tango/0.8.90/32x32/categories/preferences-system.png</value>
++  </parameter>
++  <parameter>
++    <name>webComponent.moduleUrl</name>
++    <value>up-favorites</value>
++  </parameter>
++  <parameter>
++    <name>webComponent.preferenceAttributes</name>
++    <value>max-height-pixels=FavoritesController.maxHeightPixels</value>
++  </parameter>
++  <parameter>
++    <name>webComponent.tagName</name>
++    <value>up-favorites</value>
+   </parameter>
+   <portlet-preference>
+     <name>FavoritesController.maxHeightPixels</name>
+--- 5.17/uportal/portlet-definition/fixture-old-search-launcher.portlet-definition.xml
++++ current/uportal/portlet-definition/fixture-old-search-launcher.portlet-definition.xml
+@@ -3,11 +3,11 @@
+   <name>Fixture Old Search Launcher</name>
+   <fname>fixture-old-search-launcher</fname>
+   <desc>A portlet that 6.0 replaced with a web component</desc>
+-  <type>Portlet</type>
++  <type>Web Component</type>
+   <timeout>30000</timeout>
+   <portlet-descriptor>
+     <up:isFramework>true</up:isFramework>
+-    <up:portletName>Search</up:portletName>
++    <up:portletName>WebComponent</up:portletName>
+   </portlet-descriptor>
+   <lifecycle>
+     <entry name="PUBLISHED" user="admin">2023-02-01T00:00:00Z</entry>
+@@ -22,6 +22,18 @@
+   <parameter>
+     <name>role</name>
+     <value>searchLauncher</value>
++  </parameter>
++  <parameter>
++    <name>webComponent.moduleUrl</name>
++    <value>up-search</value>
++  </parameter>
++  <parameter>
++    <name>webComponent.preferenceAttributes</name>
++    <value>search-fname=searchLaunchFname</value>
++  </parameter>
++  <parameter>
++    <name>webComponent.tagName</name>
++    <value>up-search-launcher</value>
+   </parameter>
+   <portlet-preference>
+     <name>autoSuggestResultsProcessor</name>
+--- 5.17/uportal/portlet-definition/fixture-old-session-timeout.portlet-definition.xml
++++ current/uportal/portlet-definition/fixture-old-session-timeout.portlet-definition.xml
+@@ -3,11 +3,11 @@
+   <name>Fixture Old Session Timeout</name>
+   <fname>fixture-old-session-timeout</fname>
+   <desc>A portlet that 6.0 replaced with a web component</desc>
+-  <type>Portlet</type>
++  <type>Web Component</type>
+   <timeout>30000</timeout>
+   <portlet-descriptor>
+     <up:isFramework>true</up:isFramework>
+-    <up:portletName>SessionTimeout</up:portletName>
++    <up:portletName>WebComponent</up:portletName>
+   </portlet-descriptor>
+   <lifecycle>
+     <entry name="PUBLISHED" user="admin">2023-02-01T00:00:00Z</entry>
+@@ -22,6 +22,18 @@
+   <parameter>
+     <name>hideFromMobile</name>
+     <value>true</value>
++  </parameter>
++  <parameter>
++    <name>webComponent.moduleUrl</name>
++    <value>up-session-timeout</value>
++  </parameter>
++  <parameter>
++    <name>webComponent.preferenceAttributes</name>
++    <value>enabled=enabled\ndialog-display-seconds=dialogDisplaySeconds\nlogout-url=logoutURLFragment</value>
++  </parameter>
++  <parameter>
++    <name>webComponent.tagName</name>
++    <value>up-session-timeout</value>
+   </parameter>
+   <portlet-preference>
+     <name>dialogDisplaySeconds</name>

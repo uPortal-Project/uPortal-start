@@ -1,0 +1,254 @@
+{
+ "logins": {
+  "admin": {
+   "portal": {
+    "password": "accepted",
+    "wrongPassword": "refused"
+   },
+   "cas": {
+    "password": "accepted",
+    "wrongPassword": "refused"
+   }
+  },
+  "student": {
+   "portal": {
+    "password": "accepted",
+    "wrongPassword": "refused"
+   },
+   "cas": {
+    "password": "accepted",
+    "wrongPassword": "refused"
+   }
+  },
+  "staff": {
+   "portal": {
+    "password": "accepted",
+    "wrongPassword": "refused"
+   },
+   "cas": {
+    "password": "accepted",
+    "wrongPassword": "refused"
+   }
+  },
+  "faculty": {
+   "portal": {
+    "password": "accepted",
+    "wrongPassword": "refused"
+   },
+   "cas": {
+    "password": "accepted",
+    "wrongPassword": "refused"
+   }
+  },
+  "developer": {
+   "portal": {
+    "password": "accepted",
+    "wrongPassword": "refused"
+   },
+   "cas": {
+    "password": "accepted",
+    "wrongPassword": "refused"
+   }
+  }
+ },
+ "loginCookies": [
+  {
+   "name": "JSESSIONID",
+   "value": "set",
+   "path": "/",
+   "httponly": true
+  }
+ ],
+ "headers": {
+  "guest /uPortal/": {
+   "status": 302,
+   "x-frame-options": "DENY",
+   "x-content-type-options": "nosniff",
+   "x-xss-protection": "1; mode=block",
+   "strict-transport-security": null,
+   "content-security-policy": null,
+   "content-security-policy-report-only": null,
+   "referrer-policy": null,
+   "permissions-policy": null,
+   "cross-origin-opener-policy": null,
+   "cross-origin-embedder-policy": null,
+   "cross-origin-resource-policy": null,
+   "cookies": [
+    {
+     "name": "UrlCanonicalizingFilter.REDIRECT_COUNT",
+     "value": "set",
+     "max-age": "30",
+     "expires": "set",
+     "path": "/uPortal",
+     "secure": true,
+     "httponly": true
+    }
+   ]
+  },
+  "guest /uPortal/f/welcome/normal/render.uP": {
+   "status": 200,
+   "x-frame-options": "DENY",
+   "x-content-type-options": "nosniff",
+   "x-xss-protection": "1; mode=block",
+   "strict-transport-security": null,
+   "content-security-policy": null,
+   "content-security-policy-report-only": null,
+   "referrer-policy": null,
+   "permissions-policy": null,
+   "cross-origin-opener-policy": null,
+   "cross-origin-embedder-policy": null,
+   "cross-origin-resource-policy": null,
+   "cookies": [
+    {
+     "name": "org.apereo.portal.PORTLET_COOKIE",
+     "value": "set",
+     "max-age": "31536000",
+     "expires": "set",
+     "path": "/uPortal/",
+     "httponly": true
+    },
+    {
+     "name": "UrlCanonicalizingFilter.REDIRECT_COUNT",
+     "value": "empty",
+     "max-age": "0",
+     "expires": "set",
+     "path": "/uPortal",
+     "secure": true,
+     "httponly": true
+    }
+   ]
+  },
+  "guest /uPortal/api/session.json": {
+   "status": 200,
+   "x-frame-options": "DENY",
+   "x-content-type-options": "nosniff",
+   "x-xss-protection": "1; mode=block",
+   "strict-transport-security": null,
+   "content-security-policy": null,
+   "content-security-policy-report-only": null,
+   "referrer-policy": null,
+   "permissions-policy": null,
+   "cross-origin-opener-policy": null,
+   "cross-origin-embedder-policy": null,
+   "cross-origin-resource-policy": null,
+   "cookies": []
+  },
+  "guest /uPortal/health-check": {
+   "status": 200,
+   "x-frame-options": "DENY",
+   "x-content-type-options": "nosniff",
+   "x-xss-protection": "1; mode=block",
+   "strict-transport-security": null,
+   "content-security-policy": null,
+   "content-security-policy-report-only": null,
+   "referrer-policy": null,
+   "permissions-policy": null,
+   "cross-origin-opener-policy": null,
+   "cross-origin-embedder-policy": null,
+   "cross-origin-resource-policy": null,
+   "cookies": [
+    {
+     "name": "JSESSIONID",
+     "value": "set",
+     "path": "/",
+     "httponly": true
+    }
+   ]
+  },
+  "guest /uPortal/media/skins/respondr/defaultSkin.css": {
+   "status": 200,
+   "x-frame-options": "DENY",
+   "x-content-type-options": "nosniff",
+   "x-xss-protection": "1; mode=block",
+   "strict-transport-security": null,
+   "content-security-policy": null,
+   "content-security-policy-report-only": null,
+   "referrer-policy": null,
+   "permissions-policy": null,
+   "cross-origin-opener-policy": null,
+   "cross-origin-embedder-policy": null,
+   "cross-origin-resource-policy": null,
+   "cookies": []
+  },
+  "admin /uPortal/f/welcome/normal/render.uP": {
+   "status": 302,
+   "x-frame-options": "DENY",
+   "x-content-type-options": "nosniff",
+   "x-xss-protection": "1; mode=block",
+   "strict-transport-security": null,
+   "content-security-policy": null,
+   "content-security-policy-report-only": null,
+   "referrer-policy": null,
+   "permissions-policy": null,
+   "cross-origin-opener-policy": null,
+   "cross-origin-embedder-policy": null,
+   "cross-origin-resource-policy": null,
+   "cookies": [
+    {
+     "name": "UrlCanonicalizingFilter.REDIRECT_COUNT",
+     "value": "set",
+     "max-age": "30",
+     "expires": "set",
+     "path": "/uPortal",
+     "secure": true,
+     "httponly": true
+    }
+   ]
+  },
+  "admin /uPortal/p/portlet-admin/max/render.uP": {
+   "status": 302,
+   "x-frame-options": "DENY",
+   "x-content-type-options": "nosniff",
+   "x-xss-protection": "1; mode=block",
+   "strict-transport-security": null,
+   "content-security-policy": null,
+   "content-security-policy-report-only": null,
+   "referrer-policy": null,
+   "permissions-policy": null,
+   "cross-origin-opener-policy": null,
+   "cross-origin-embedder-policy": null,
+   "cross-origin-resource-policy": null,
+   "cookies": [
+    {
+     "name": "UrlCanonicalizingFilter.REDIRECT_COUNT",
+     "value": "set",
+     "max-age": "30",
+     "expires": "set",
+     "path": "/uPortal",
+     "secure": true,
+     "httponly": true
+    }
+   ]
+  },
+  "admin /uPortal/api/v5-0/people/me": {
+   "status": 200,
+   "x-frame-options": "DENY",
+   "x-content-type-options": "nosniff",
+   "x-xss-protection": "1; mode=block",
+   "strict-transport-security": null,
+   "content-security-policy": null,
+   "content-security-policy-report-only": null,
+   "referrer-policy": null,
+   "permissions-policy": null,
+   "cross-origin-opener-policy": null,
+   "cross-origin-embedder-policy": null,
+   "cross-origin-resource-policy": null,
+   "cookies": []
+  },
+  "admin /uPortal/api/portlet-list/": {
+   "status": 200,
+   "x-frame-options": "DENY",
+   "x-content-type-options": "nosniff",
+   "x-xss-protection": "1; mode=block",
+   "strict-transport-security": null,
+   "content-security-policy": null,
+   "content-security-policy-report-only": null,
+   "referrer-policy": null,
+   "permissions-policy": null,
+   "cross-origin-opener-policy": null,
+   "cross-origin-embedder-policy": null,
+   "cross-origin-resource-policy": null,
+   "cookies": []
+  }
+ }
+}

@@ -9,11 +9,15 @@ import org.gradle.api.Plugin
 class GradlePlutoPlugin implements Plugin<Project> {
     @Override
     void apply(Project project) {
-        File destinationDir = new File (project.buildDir, 'pluto')
+        File destinationDir = project.layout.buildDirectory.dir('pluto').get().asFile
         File archiveOutput = new File(destinationDir, "${project.name}.war")
 
         project.task('plutoAssemble') {
             dependsOn project.tasks.war
+            // Without these the assembler rewrites the WAR on every run, and jakartaWar then
+            // transforms it again:  some 30 s of a dataInit on a deployed checkout
+            inputs.files(project.configurations.war.artifacts.files)
+            outputs.file(archiveOutput)
             doLast {
                 File archiveSource = project.configurations.war.artifacts.files.iterator().next()
 

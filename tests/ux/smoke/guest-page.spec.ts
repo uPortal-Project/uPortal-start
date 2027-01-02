@@ -43,4 +43,23 @@ test.describe("Guest page rendering", () => {
       page.locator("#region-footer-second")
     ).toContainText("Apereo");
   });
+
+  // The button was once as wide as the page, which pushed the links into a
+  // second row and over the logo. The visual suite can miss that: it changes
+  // less than 1 % of the picture.
+  test("the menu button on a phone leaves room for the sign-in link", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${config.url}f/welcome/normal/render.uP`);
+
+    const menu = await page.getByRole("button", { name: "Menu" }).boundingBox();
+    const signIn = await page.locator("#portalCASLoginLink").boundingBox();
+    if (!menu || !signIn) throw new Error("The header isn't complete");
+
+    expect(menu.width).toBeLessThan(80);
+    // In one row: the sign-in link begins above the button's lower end
+    expect(signIn.y).toBeLessThan(menu.y + menu.height);
+    expect(signIn.x).toBeGreaterThan(menu.x + menu.width);
+  });
 });

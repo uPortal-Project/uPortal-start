@@ -1,0 +1,37 @@
+/**
+ * Licensed to Apereo under one or more contributor license
+ * agreements. See the NOTICE file distributed with this work
+ * for additional information regarding copyright ownership.
+ * Apereo licenses this file to you under the Apache License,
+ * Version 2.0 (the "License"); you may not use this file
+ * except in compliance with the License.  You may obtain a
+ * copy of the License at the following location:
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied.  See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+
+/*
+ * Your colors. Remove the comment marks and change the values. The lighter and darker shades follow
+ * from these six. uPortal's file media/skins/respondr/common/css/variables.css has all variables.
+ */
+:root {
+  /* --up-color1: #4065b0; page header and tabs */
+  /* --up-color2: #f68923; buttons of the skin and tab groups */
+  /* --up-color3: #005aa9; links */
+  /* --up-color4: #adadad; text in the page footer */
+  /* --up-color5: #333333; background of the page footer */
+  /* --up-color6: #e5e5e5; borders of portlets */
+}
+
+/*
+ * Your own rules. They come after uPortal's. With margin-inline-start in place of margin-left, a
+ * rule also fits languages written from right to left. The address of an image in a rule is relative
+ * to this file, such as url("../images/mine.png"). In a variable it isn't, so use a rule for an image.
+ */

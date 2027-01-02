@@ -1,0 +1,20 @@
+--- reference/uportal/permission-owner/FIXTURE_OWNER.permission-owner.xml
++++ export/uportal/permission-owner/FIXTURE_OWNER.permission-owner.xml
+@@ -11,7 +11,6 @@
+   <activity>
+     <name>Second Activity</name>
+     <fname>FIXTURE_ACT_2</fname>
+-    <desc/>
+     <targetProvider>peopleAndGroupsTargetProvider</targetProvider>
+   </activity>
+ </permission-owner>
+--- reference/uportal/permission-owner/UP_ERROR_CHAN.permission-owner.xml
++++ export/uportal/permission-owner/UP_ERROR_CHAN.permission-owner.xml
+@@ -5,7 +5,6 @@
+   <activity>
+     <name>View</name>
+     <fname>VIEW</fname>
+-    <desc/>
+     <targetProvider>errorChannelTargetProvider</targetProvider>
+   </activity>
+ </permission-owner>

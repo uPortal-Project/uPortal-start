@@ -1,0 +1,38 @@
+# Accepted uses of APIs that Tomcat 11 (Servlet 6.0/6.1, Pages 4.0, EL 6.0) removed, found in the
+# overlay WARs by 'removedApiScan' (RemovedApiScanPlugin).  An unaccepted use fails 'check' and
+# 'tomcatDeploy';  each overlay's build/reports/removed-api.txt lists every use.
+#
+#   webapp | location | source | api | reason
+#
+# Globs:  * matches anything, / included.  'location' is a jar name, WEB-INF/classes or a JSP path;
+# 'source' the referencing class (or the JSP line);  'api' a class, or owner#member.  Accept a use
+# only when it cannot be reached on Tomcat 11, and say why:  a class that is never loaded, a method
+# that only overrides or forwards to the removed one.  Fix it instead when it can be reached.
+
+# --- Overrides and forwarders ------------------------------------------------------------------
+# A wrapper or proxy that implements or overrides a removed method and forwards it to the wrapped
+# object (or to super).  On Tomcat 11 the interface no longer declares the method, so nothing calls
+# it;  the class itself loads and works.  They go when each library moves to Servlet 6 (the
+# libraries with their portlets, MOD-D13).
+* | spring-web-*.jar | org/springframework/web/util/ContentCachingResponseWrapper* | javax/servlet/http/HttpServletResponseWrapper#setStatus(ILjava/lang/String;)V | forwarder:  overrides setStatus(int,String) and calls super
+* | spring-web-*.jar | org/springframework/web/filter/ShallowEtagHeaderFilter* | javax/servlet/http/HttpServletResponseWrapper#setStatus(ILjava/lang/String;)V | forwarder:  its response wrapper overrides setStatus(int,String) and calls super
+* | spring-security-web-*.jar | org/springframework/security/web/context/SaveContextOnUpdateOrErrorResponseWrapper | javax/servlet/http/HttpServletResponseWrapper#encode*Url(Ljava/lang/String;)Ljava/lang/String; | forwarder:  overrides encodeUrl/encodeRedirectUrl and calls super
+* | uPortal-rendering-5.17.*.jar | org/apereo/portal/portlet/rendering/worker/Guarding* | javax/servlet/* | forwarder:  uPortal's guarding request/response wrappers override every method.  In released uPortal 5.17 and in the 5.17.3 jars that WebProxyPortlet packages;  uPortal 6 has none
+* | uPortal-utils-core-5.17.*.jar | org/apereo/portal/utils/web/AbstractHttpServletResponseWrapper | javax/servlet/http/HttpServletResponse#* | forwarder:  delegates every HttpServletResponse method;  in released uPortal 5.17 and in the 5.17.3 jars that WebProxyPortlet packages;  uPortal 6 has none
+cas | esapi-*.jar | org/owasp/esapi/filters/SecurityWrapperRequest | javax/servlet/* | forwarder:  ESAPI's request wrapper forwards getRealPath/isRequestedSessionIdFromUrl
+esup-filemanager | jackrabbit-webdav-*.jar | org/apache/jackrabbit/webdav/Webdav*Impl | javax/servlet/* | forwarder:  WebdavRequestImpl/WebdavResponseImpl forward every method to the wrapped request/response
+CalendarPortlet | java-support-*.jar | net/shibboleth/utilities/java/support/net/ThreadLocalHttpServlet*Proxy | javax/servlet/* | forwarder:  thread-local request/response proxies forward every method
+
+# --- Removed types in signatures of classes that are never loaded or never called -----------------
+* | spring-webmvc-*.jar | org/springframework/web/servlet/tags/EvalTag* | javax/servlet/jsp/* | Spring's <spring:eval> tag (before Spring 5);  only loaded by a JSP that uses <spring:eval>, which the scan's spring:eval rule fails on, and no bundled JSP does
+* | spring-test-*.jar | org/springframework/mock/web/Mock* | javax/servlet/* | Spring's test mocks, packaged by mistake into production WARs;  nothing at runtime loads them (dependency hygiene in the portlet builds, MOD-D13)
+Announcements | freemarker-*.jar | freemarker/ext/jsp/_FreeMarkerPageContext2* | javax/servlet/jsp/el/* | FreeMarker's JSP taglib bridge for JSP 2.0/2.1 containers;  FreeMarker picks the page context for the container's JSP version, and only for templates that import JSP taglibs, which these portlets' templates do not
+SimpleContentPortlet | freemarker-*.jar | freemarker/ext/jsp/_FreeMarkerPageContext2* | javax/servlet/jsp/el/* | FreeMarker's JSP taglib bridge for JSP 2.0/2.1 containers;  FreeMarker picks the page context for the container's JSP version, and only for templates that import JSP taglibs, which these portlets' templates do not
+CalendarPortlet | freemarker-*.jar | freemarker/ext/jsp/FreeMarkerPageContext2* | javax/servlet/jsp/el/* | FreeMarker 2.3.8's JSP taglib bridge;  only loaded for templates that import JSP taglibs, which CalendarPortlet's templates do not
+uPortal | spring-session-*.jar | org/springframework/session/web/http/ExpiringSessionHttpSession* | javax/servlet/http/HttpSessionContext | Spring Session 1.3's getSessionContext() override and its anonymous HttpSessionContext, in released uPortal 5.17, which the CI and migration equivalence jobs deploy;  never called, and the JVM does not load a return type to link the class (tried on Tomcat 10.1 and 11).  Goes when no job deploys 5.17
+SimpleContentPortlet | portlet-servlet-adapter-*.jar | org/apache/pluto/portlet/servlet/adapter/HttpSessionAdapter | javax/servlet/http/HttpSessionContext | return type of the getSessionContext() override, never called;  the JVM does not load a return type to link the class (tried on Tomcat 11)
+cas-proxy-test-portlet | servlet-api-*.jar | javax/servlet/* | javax/servlet/* | a Servlet 2.x API jar packaged by mistake;  Tomcat always loads javax.servlet (jakarta.servlet) from its own lib, never from WEB-INF/lib
+
+# --- Tomcat internals ----------------------------------------------------------------------------
+NotificationPortlet | spring-boot-1.*.jar | org/springframework/boot/context/embedded/tomcat/TomcatEmbeddedServletContainerFactory | org/apache/coyote/http11/AbstractHttp11JsseProtocol | Spring Boot 1.5's embedded Tomcat;  its auto-configuration is excluded in overlays/NotificationPortlet/src/main/resources/config/application.properties (MOD-I62), so the class is never introspected
+resource-server | spring-boot-2.*.jar | org/springframework/boot/web/embedded/tomcat/SslConnectorCustomizer | org/apache/coyote/http11/AbstractHttp11JsseProtocol | Spring Boot 2.7's embedded-Tomcat SSL customizer;  only used when Boot starts its own Tomcat with SSL, never in a WAR deployment (resource-server deploys on Tomcat 11)

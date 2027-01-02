@@ -1,0 +1,5 @@
+{
+  "guest": { "p50": 1, "p95": 69, "errorRate": 0 },
+  "login": { "p50": 87, "p95": 228, "errorRate": 0 },
+  "portlet": { "p50": 2, "p95": 45, "errorRate": 0.0005 }
+}

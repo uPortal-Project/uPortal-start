@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The made-up people of start.sh and their attributes. -->
+<AttributeResolver
+    xmlns="urn:mace:shibboleth:2.0:resolver"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="urn:mace:shibboleth:2.0:resolver http://shibboleth.net/schema/idp/shibboleth-attribute-resolver.xsd">
+
+    <AttributeDefinition id="uid" xsi:type="PrincipalName"/>
+
+    <AttributeDefinition id="displayName" xsi:type="Mapped">
+        <InputAttributeDefinition ref="uid"/>
+        <ValueMap><ReturnValue>Cleo Chemist</ReturnValue><SourceValue>shib-chemist</SourceValue></ValueMap>
+        <ValueMap><ReturnValue>Zoë Müller-Łukasz 学生</ReturnValue><SourceValue>shib-names</SourceValue></ValueMap>
+    </AttributeDefinition>
+
+    <AttributeDefinition id="mail" xsi:type="Mapped">
+        <InputAttributeDefinition ref="uid"/>
+        <ValueMap><ReturnValue>cleo@example.org</ReturnValue><SourceValue>shib-chemist</SourceValue></ValueMap>
+    </AttributeDefinition>
+
+    <AttributeDefinition id="employeeType" xsi:type="Mapped">
+        <InputAttributeDefinition ref="uid"/>
+        <ValueMap><ReturnValue>chemist</ReturnValue><SourceValue>shib-chemist</SourceValue></ValueMap>
+    </AttributeDefinition>
+
+    <AttributeDefinition id="eduPersonAffiliation" xsi:type="Mapped">
+        <InputAttributeDefinition ref="uid"/>
+        <ValueMap><ReturnValue>staff</ReturnValue><SourceValue>shib-chemist</SourceValue></ValueMap>
+        <ValueMap><ReturnValue>member</ReturnValue><SourceValue>shib-chemist</SourceValue></ValueMap>
+    </AttributeDefinition>
+</AttributeResolver>

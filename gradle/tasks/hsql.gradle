@@ -1,3 +1,4 @@
+import org.apache.tools.ant.filters.ReplaceTokens
 import org.gradle.api.Project
 
 repositories {
@@ -9,9 +10,16 @@ configurations {
     hsqldb
 }
 
+/*
+ * Where the embedded server keeps the uPortal database. -PhsqlDatabaseDir (with -PhsqlPort and
+ * -PhsqldbVersion) serves another database next to the default one, e.g. a 5.17 database that
+ * HSQLDB 2.5.1 created, for dbMigrate to read (tests/db/vendors/hsqldb-2.5.1.properties).
+ */
+String hsqlDatabaseDir = findProperty('hsqlDatabaseDir') ?: '.gradle/hsqldb'
+
 dependencies {
     hsqldb "org.hsqldb:hsqldb:${hsqldbVersion}"
-    hsqldb "org.hsqldb:sqltool:${hsqldbVersion}"  // Needed for stopping the embedded HSQLDB
+    hsqldb "org.hsqldb:sqltool:${hsqldbVersion}"  // Needed for starting and stopping the embedded HSQLDB
 }
 
 /*
@@ -20,7 +28,7 @@ dependencies {
 private boolean verifyHsqlState(Project project, boolean verifyRunning) {
     project.ant {
         condition(property: 'hsqlIsRunning', value: true, else: false) {
-            socket(server: 'localhost', port: 8887)
+            socket(server: 'localhost', port: project.hsqlPort)
         }
         if (Boolean.valueOf(hsqlIsRunning) != verifyRunning) {
             logger.lifecycle("The embedded HSQLDB uPortal database ${verifyRunning ? 'is not currently' : 'is already'} running; nothing to do")
@@ -29,13 +37,51 @@ private boolean verifyHsqlState(Project project, boolean verifyRunning) {
     }
 }
 
+/*
+ * HSQLDB makes a checkpoint by itself when its log has hsqldb.log_size MB.  The checkpoint waits for
+ * every open transaction, and no new one starts before it is done.  uPortal then hangs for good if a
+ * thread with an open transaction needs a second connection, as in the event aggregation.  0 turns it
+ * off.  The log then grows until hsqlStop.  So does the file with the texts, and hsqlStop shrinks it only
+ * if nobody else is connected, with the statement CHECKPOINT.  Each text takes at least lob_file_scale KB
+ * there, and uPortal stores a short one for each event.
+ */
+String hsqlSettings = 'hsqldb.tx=mvcc;hsqldb.log_size=0;hsqldb.lob_file_scale=1'
+
+/** Returns the output, or null if SqlTool fails or takes 2 minutes.  With inBackground nobody waits for it. */
+private String runSqlTool(Project project, List<String> arguments, boolean inBackground = false) {
+    // SqlTool needs a copy of the rc file that points at this build's hsqlPort
+    File rcDir = project.layout.buildDirectory.dir('tmp/hsql').get().asFile
+    project.copy {
+        from 'etc/hsql/hsqldb.sqltool.rc'
+        into rcDir
+        filter(ReplaceTokens, tokens: project.portTokens)
+    }
+
+    String id = "sqlTool${System.nanoTime()}"
+    Map attributes = [executable: project.portalJava, spawn: inBackground]
+    if (!inBackground) {
+        attributes.resultproperty = "${id}.result"
+        attributes.outputproperty = "${id}.output"
+        attributes.timeout = 120000
+    }
+    project.ant.exec(attributes) {
+        arg(value: '-cp')
+        arg(value: project.configurations.hsqldb.asPath)
+        arg(value: 'org.hsqldb.cmdline.SqlTool')
+        arg(value: '--rcFile')
+        arg(value: "${rcDir}/hsqldb.sqltool.rc")
+        arguments.each { arg(value: it) }
+    }
+    return project.ant.properties["${id}.result".toString()] == '0' ? project.ant.properties["${id}.output".toString()] : null
+}
+
 task hsqlStart {
-    group 'HSQL'
-    description 'Start the embedded hsql server'
+    group = 'HSQL'
+    description = 'Start the embedded hsql server'
     dependsOn project.tasks.portalProperties
 
     doLast {
-        verifyHsqlState(project, false)
+        verifyHsqlState(rootProject, false)
 
         logger.lifecycle('Starting embedded HSQLDB uPortal database')
 
@@ -48,67 +94,59 @@ task hsqlStart {
             classpath += it.getAbsolutePath()
         }
 
-        ant.exec(executable: 'java', spawn: true) {
+        ant.exec(executable: portalJava, spawn: true) {
             arg(value: '-cp')
             arg(value: classpath)
             arg(value: 'org.hsqldb.server.Server')
             arg(value: '--database.0')
-            arg(value: 'file:./.gradle/hsqldb/uPortal;hsqldb.tx=mvcc')
+            arg(value: "file:./${hsqlDatabaseDir}/uPortal;${hsqlSettings}")
             arg(value: '--dbname.0')
             arg(value: 'uPortal')
             arg(value: '--address')
             arg(value: 'localhost')
             arg(value: '--port')
-            arg(value: '8887')
+            arg(value: hsqlPort)
         }
 
         ant.waitfor() {
-            socket(server: 'localhost', port: 8887)
+            socket(server: 'localhost', port: hsqlPort)
+        }
+        // The settings above apply only to a new database
+        if (runSqlTool(rootProject, ['--sql', 'SET FILES LOG SIZE 0;', 'uPortalDb']) == null) {
+            logger.warn("Couldn't turn off the automatic checkpoint of HSQLDB, which can stop uPortal for good")
         }
     }
 }
 
 task hsqlStop {
-    group 'HSQL'
-    description 'Stop the embedded hsql server'
+    group = 'HSQL'
+    description = 'Stop the embedded hsql server'
     dependsOn project.tasks.portalProperties
 
     doLast {
-        verifyHsqlState(project, true)
+        verifyHsqlState(rootProject, true)
 
         logger.lifecycle('Stopping embedded HSQLDB uPortal database')
 
-        String classpathSeparatorCharacter = isWindows ? ';' : ':'
-        String classpath = '';
-        configurations.hsqldb.resolve().each {
-            if (classpath.length() != 0) {
-                classpath += classpathSeparatorCharacter
-            }
-            classpath += it.getAbsolutePath()
+        String checkpoint = runSqlTool(rootProject, ['uPortalDb', file('etc/hsql/checkpoint.sql').path])
+        if (checkpoint == null) {
+            logger.lifecycle("The space of deleted texts isn't freed, because the checkpoint failed")
+        } else if (checkpoint.contains('IN USE')) {
+            logger.lifecycle("The space of deleted texts isn't freed, because others are connected to the database")
         }
-
-        ant.exec(executable: 'java', spawn: true) {
-            arg(value: '-cp')
-            arg(value: classpath)
-            arg(value: 'org.hsqldb.cmdline.SqlTool')
-            arg(value: '--rcFile')
-            arg(value: 'etc/hsql/hsqldb.sqltool.rc')
-            arg(value: '--sql')
-            arg(value: 'shutdown compact;')
-            arg(value: 'uPortalDb')
-        }
+        runSqlTool(rootProject, ['--sql', 'shutdown compact;', 'uPortalDb'], true)
 
         ant.waitfor() {
             not() {
-                socket(server: 'localhost', port: 8887)
+                socket(server: 'localhost', port: hsqlPort)
             }
         }
     }
 }
 
 task hsqlOpen {
-    group 'HSQL'
-    description 'Launch the HSQL Database Manager connected to the default HSQL database'
+    group = 'HSQL'
+    description = 'Launch the HSQL Database Manager connected to the default HSQL database'
     dependsOn project.tasks.portalProperties
     dependsOn hsqlStart
 
@@ -124,12 +162,12 @@ task hsqlOpen {
             classpath += it.getAbsolutePath()
         }
 
-        ant.exec(executable: 'java', spawn: true) {
+        ant.exec(executable: portalJava, spawn: true) {
             arg(value: '-cp')
             arg(value: classpath)
             arg(value: 'org.hsqldb.util.DatabaseManagerSwing')
             arg(value: '--url')
-            arg(value: 'jdbc:hsqldb:hsql://localhost:8887/uPortal')
+            arg(value: "jdbc:hsqldb:hsql://localhost:${hsqlPort}/uPortal")
             arg(value: '--user')
             arg(value: 'SA')
         }

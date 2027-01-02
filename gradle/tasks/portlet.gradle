@@ -2,11 +2,16 @@ import org.apache.pluto.util.assemble.Assembler
 import org.apache.pluto.util.assemble.AssemblerConfig
 import org.apache.pluto.util.assemble.AssemblerFactory
 import org.apache.commons.io.FilenameUtils
+import org.apereo.portal.start.gradle.plugins.JakartaTransformPlugin
+import org.apereo.portal.start.gradle.plugins.JakartaWarTask
+import org.apereo.portal.start.gradle.plugins.JarScanCheckPlugin
+import org.apereo.portal.start.tomcat.JarScanSkips
 
 task deployPortletApp() {
-    group 'Tomcat'
-    description 'Deploys a portlet application war file to Tomcat. Requires -Dwarpath=/path/to/warfile.war'
-    dependsOn project.tasks.portalProperties
+    group = 'Tomcat'
+    description = 'Deploys a portlet application war file to Tomcat. Requires -Dwarpath=/path/to/warfile.war'
+    dependsOn project.tasks.portalProperties, project.tasks.tomcatCheck
+    usesService(JakartaTransformPlugin.oneAtATime(project))
 
     doLast {
         String warpath = System.getProperty('warpath')
@@ -19,11 +24,15 @@ task deployPortletApp() {
             throw new GradleException("The specified portlet application does not exist: ${warfile}")
         }
 
-        File destinationDir = file(new File(buildDir, 'pluto'))
+        JarScanSkips.check(warfile, file('etc/tomcat/conf/catalina.properties'),
+                JarScanCheckPlugin.installedProperties(project),
+                JarScanCheckPlugin.tomcatLibraries(project).files, temporaryDir)
+
+        File destinationDir = layout.buildDirectory.dir('pluto').get().asFile
         destinationDir.mkdir()
         File archiveOutput = file(new File(destinationDir, warfile.getName()))
 
-        File serverBase = file(project.rootProject.ext['buildProperties'].getProperty('server.base'))
+        File serverBase = file(rootProject.ext['buildProperties'].getProperty('server.base'))
         File deployDir = file(new File(serverBase, "webapps/${FilenameUtils.removeExtension(warfile.getName())}"))
         logger.lifecycle("Deploying portlet application ${warfile} to location ${deployDir}")
 
@@ -33,9 +42,18 @@ task deployPortletApp() {
         Assembler assembler = AssemblerFactory.getFactory().createAssembler(config)
         assembler.assemble(config)
 
-        project.copy {
-            with project.copySpec {
-                from project.zipTree(archiveOutput)
+        if (jakarta) {
+            // As jakartaWar does for an overlay (docs/jakarta-war-transform.md)
+            String name = FilenameUtils.removeExtension(warfile.name)
+            File transformed = layout.buildDirectory.file("jakarta/${warfile.name}").get().asFile
+            JakartaWarTask.transform(logger, name, archiveOutput, transformed, file('overlays/jakarta-transform-excludes.txt'),
+                    layout.buildDirectory.file("reports/jakarta-transform-${name}.txt").get().asFile)
+            archiveOutput = transformed
+        }
+
+        copy {
+            with copySpec {
+                from zipTree(archiveOutput)
             }
             into deployDir
         }

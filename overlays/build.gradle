@@ -2,19 +2,18 @@ import scaldingspoon.gradle.WarOverlayPlugin
 
 subprojects {
 
-    apply plugin: 'maven'
     apply plugin: WarOverlayPlugin
     apply plugin: org.apereo.portal.start.gradle.plugins.GradleTomcatDeployPlugin
 
     repositories {
         mavenLocal()
         mavenCentral()
-        maven { url "https://jitpack.io" }
+        maven { url = "https://jitpack.io" }
     }
 
     warOverlay {
         // Include the jar files in the WAR (default is false).
-        includeWarJars true
+        includeWarJars = true
     }
 
     configurations {
@@ -30,6 +29,10 @@ subprojects {
          * do not remove the hsqldb driver jar that is already listed.
          */
         jdbc "org.hsqldb:hsqldb:${hsqldbVersion}"
+        // The database upgrade harness (-PdbVendor=..., see docs/db-upgrade-harness.md) adds its driver
+        if (rootProject.ext.dbHarness) {
+            jdbc rootProject.ext.dbHarness.driver
+        }
 
         /*
          * These are nearly the same uPortal dependencies declared by uPortal-webapp;
@@ -37,7 +40,6 @@ subprojects {
          */
         shell "org.jasig.portal:uPortal-groups-filesystem:${uPortalVersion}"
         shell "org.jasig.portal:uPortal-groups-grouper:${uPortalVersion}"
-        shell "org.jasig.portal:uPortal-groups-ldap:${uPortalVersion}"
         shell "org.jasig.portal:uPortal-groups-local:${uPortalVersion}"
         shell "org.jasig.portal:uPortal-groups-smartldap:${uPortalVersion}"
         shell "org.jasig.portal:uPortal-portlets:${uPortalVersion}"
@@ -45,16 +47,183 @@ subprojects {
         shell "org.jasig.portal:uPortal-security-xslt:${uPortalVersion}"
         shell "org.jasig.portal:uPortal-soffit-connector:${uPortalVersion}"
         shell "org.jasig.portal:uPortal-utils-jmx:${uPortalVersion}"
+        if (!rootProject.ext.jakarta) {
+            // uPortal 5 has the older LDAP group store, and 6.0 doesn't
+            shell "org.jasig.portal:uPortal-groups-ldap:${uPortalVersion}"
+        }
 
-        shell portletApiDependency
-        shell servletApiDependency
+        // The APIs that Tomcat gives the portal:  jakarta, or javax for uPortal 5
+        shell rootProject.ext.portalPortletApi
+        shell rootProject.ext.portalServletApi
 
-        shell "org.apache.portals.pluto:pluto-container-driver-api:${plutoVersion}"
-        shell "javax.ccpp:ccpp:${ccppVersion}"
+        if (rootProject.ext.jakarta && rootProject.ext.sharedPluto == 'uPortal') {
+            // Apache's Pluto APIs name javax.servlet
+            shell "org.jasig.portal:uPortal-pluto-container-api:${uPortalVersion}@jar"
+            shell "org.jasig.portal:uPortal-pluto-container-driver-api:${uPortalVersion}@jar"
+        } else {
+            shell "org.apache.portals.pluto:pluto-container-driver-api:${plutoVersion}"
+        }
+        if (!rootProject.ext.jakarta) {
+            shell "javax.ccpp:ccpp:${ccppVersion}"
+        }
     }
 
     artifacts {
         war tasks.war
+    }
+
+    /*
+     * Library fixes for Tomcat 11 (Jakarta Pages 4.0), made here while the WARs are still javax and
+     * run on Tomcat 9 (MOD-D13).  Each rule applies only to the overlays whose WAR needs it;
+     * build/reports/overlay-libraries.txt in each overlay lists what was done.  They belong in the
+     * portlet projects themselves;  drop a rule once every bundled WAR has the fix.
+     */
+    apply plugin: org.apereo.portal.start.gradle.plugins.OverlayLibrariesPlugin
+    overlayLibraries {
+        /*
+         * MOD-I60:  JSTL 1.1.2 (taglibs:standard) links against the JSP 2.0 javax.servlet.jsp.el API
+         * that Pages 4.0 removed, so on Tomcat 11 every JSP using <c:set> fails to compile.  Package
+         * Apache Taglibs 1.2.5 instead, in every WAR that ships a JSTL:  it removes the duplicate
+         * implementations some WARs carry (GlassFish jstl-1.2 next to standard-1.1.2), and the
+         * TLD URIs are unchanged.  jstlel keeps the JSTL 1.0 URIs (java.sun.com/jstl/*) that
+         * standard-1.1.2 also served, used by pluto-testsuite.
+         */
+        replace('jstl') {
+            jars = ~/(jstl|standard)-1\.[0-9.]+\.jar|taglibs-standard-[a-z]+-[0-9.]+\.jar/
+            libraries "org.apache.taglibs:taglibs-standard-impl:${taglibsStandardVersion}",
+                    "org.apache.taglibs:taglibs-standard-spec:${taglibsStandardVersion}",
+                    "org.apache.taglibs:taglibs-standard-jstlel:${taglibsStandardVersion}"
+            reason = 'MOD-I60, JSTL 1.1.2 uses the jsp.el API that Pages 4.0 removed'
+        }
+        // One Jackson 2 for the portlets, which ship versions from 2.8 to 2.18.  The modules have to
+        // be of the same version.
+        replace('jackson') {
+            jars = ~/jackson-(core|databind|annotations)-2\.[0-9.]+\.jar/
+            libraries "com.fasterxml.jackson.core:jackson-annotations:${jacksonAnnotationsVersion}",
+                    "com.fasterxml.jackson.core:jackson-core:${jacksonVersion}",
+                    "com.fasterxml.jackson.core:jackson-databind:${jacksonVersion}"
+            reason = 'one Jackson 2 version for the portlets'
+        }
+        replace('jacksonJoda') {
+            jars = ~/jackson-datatype-joda-2\.[0-9.]+\.jar/
+            libraries "com.fasterxml.jackson.datatype:jackson-datatype-joda:${jacksonVersion}"
+            reason = 'the same version as Jackson'
+        }
+        replace('jacksonJava8') {
+            jars = ~/jackson-(datatype-jdk8|datatype-jsr310|module-parameter-names)-2\.[0-9.]+\.jar/
+            libraries "com.fasterxml.jackson.datatype:jackson-datatype-jdk8:${jacksonVersion}",
+                    "com.fasterxml.jackson.datatype:jackson-datatype-jsr310:${jacksonVersion}",
+                    "com.fasterxml.jackson.module:jackson-module-parameter-names:${jacksonVersion}"
+            reason = 'the same version as Jackson'
+        }
+        // Commons FileUpload 1.6 needs a Commons IO 2, and the WARs with an old FileUpload can have
+        // Commons IO 1.4.  esup-filemanager.spec.ts uploads a file through it.
+        replace('commonsFileupload') {
+            jars = ~/commons-fileupload-1\.[0-5][0-9.]*\.jar/
+            libraries "commons-fileupload:commons-fileupload:${commonsFileuploadVersion}"
+            reason = 'one Commons FileUpload version for the portlets'
+        }
+        replace('commonsIo') {
+            jars = ~/commons-io-1\.[0-9.]+\.jar/
+            libraries "commons-io:commons-io:${commonsIoVersion}"
+            reason = 'Commons FileUpload 1.6 needs Commons IO 2'
+        }
+        replace('commonsCollections') {
+            jars = ~/commons-collections-(2\.[0-9.]+|3\.[01][0-9.]*|3\.2(\.1)?)\.jar/
+            libraries "commons-collections:commons-collections:${commonsCollectionsVersion}"
+            reason = 'one Commons Collections 3 version for the portlets'
+        }
+        /*
+         * MOD-I61:  Spring 3.1/3.2's ExpressionEvaluationUtils, which every Spring form and message
+         * tag calls, links against the same removed jsp.el API (CAS 3.6, FeedbackPortlet,
+         * ResourceServingWebapp and esup-filemanager).  Replace that one class with a copy that
+         * evaluates through the unified EL;  see overlays/patches/spring3-jsp-el.
+         */
+        patch('spring3JspEl') {
+            whenWarContains = ~/spring-web-3\.[0-9.]+(RELEASE)?\.jar/
+            source 'overlays/patches/spring3-jsp-el'
+            compileOnly servletApiDependency,
+                    "javax.servlet.jsp:javax.servlet.jsp-api:${jspApiVersion}",
+                    "javax.el:javax.el-api:${elApiVersion}"
+            reason = 'MOD-I61, Spring 3.x ExpressionEvaluationUtils uses the jsp.el API that Pages 4.0 removed'
+        }
+    }
+
+    /*
+     * Fail the build (check, tomcatDeploy) when a WAR uses an API that Tomcat 11 removed;
+     * accepted uses are listed, with reasons, in removed-api-allowlist.txt.
+     */
+    apply plugin: org.apereo.portal.start.gradle.plugins.RemovedApiScanPlugin
+
+    /*
+     * Fail the build (check, tomcatDeploy) when Tomcat's scan skips a jar that it needs to read;
+     * etc/tomcat/conf/catalina.properties has the list.
+     */
+    apply plugin: org.apereo.portal.start.gradle.plugins.JarScanCheckPlugin
+
+    /*
+     * For a uPortal on jakarta.servlet, 'jakartaWar' transforms the WAR from javax to jakarta
+     * (ADR 0011) into build/jakarta, with a report in build/reports/jakarta-transform.txt, and
+     * 'tomcatDeploy' deploys that WAR.  Not for the uPortal overlay, which moves to jakarta in its
+     * source.
+     */
+    if (rootProject.ext.jakarta && project.name != 'uPortal') {
+        apply plugin: org.apereo.portal.start.gradle.plugins.JakartaTransformPlugin
+    }
+    // The uPortal overlay isn't transformed:  warn about what a site added to it with javax names
+    if (rootProject.ext.jakarta && project.name == 'uPortal') {
+        apply plugin: org.apereo.portal.start.gradle.plugins.JavaxNamesPlugin
+    }
+
+    /*
+     * The uPortal overlay first (MOD-I343).  Its chain (war, plutoAssemble, removedApiScan,
+     * tomcatDeploy, dataInit) is the longest, and Gradle reached it near the end, in the order of
+     * the project names:  in portalInit it started at 86 s and ended the build at 175 s.  The other
+     * overlays' WARs, scans and data tasks now wait for the uPortal overlay's, so its chain runs
+     * while they fill the other workers.  Only the order changes, and only when the uPortal
+     * overlay's task is part of the build.  The portlets' dataInit after uPortal's is the order
+     * that tests/db/harness.sh --full-suite already uses.
+     */
+    if (project.name != 'uPortal') {
+        tasks.named('war') { mustRunAfter ':overlays:uPortal:war' }
+        tasks.named('removedApiScan') { mustRunAfter ':overlays:uPortal:removedApiScan' }
+        tasks.matching { it.name == 'dataInit' }.configureEach { mustRunAfter ':overlays:uPortal:dataInit' }
+    }
+    /*
+     * portalInit asks for each overlay's clean together with its deploy, with no order between
+     * them.  The project order used to put clean first;  now that the uPortal overlay starts at
+     * once, say so, or Gradle runs the clean after the tasks that use the outputs it deletes.
+     */
+    tasks.configureEach { Task task ->
+        if (task.name != 'clean') {
+            task.mustRunAfter 'clean'
+        }
+    }
+
+    /*
+     * Gradle 9 builds the jar of every project that applies 'java' as part of 'assemble';  the
+     * overlays only produce WARs.
+     */
+    tasks.named('jar') {
+        enabled = false
+    }
+
+    /*
+     * Classes compiled in an overlay run in the portal's JVM:  target Java 21, the version uPortal 6.0
+     * is built for, whatever JDK runs Gradle.
+     */
+    tasks.withType(JavaCompile).configureEach {
+        options.release = 21
+        /*
+         * Keep the names of method parameters in the class files, as uPortal's own build does.  Since
+         * Spring 6.1, a controller with '@RequestParam String x' answers 500 without them.
+         */
+        options.compilerArgs << '-parameters'
+    }
+    // An overlay that applies the groovy plugin
+    tasks.withType(GroovyCompile).configureEach {
+        groovyOptions.parameters = true
+        options.compilerArgs << '-parameters'  // Java files compiled together with the Groovy ones
     }
 
 }

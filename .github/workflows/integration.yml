@@ -1,0 +1,1985 @@
+name: Integration
+#
+# Tests uPortal-start against uPortal built from source, instead of the released uPortalVersion
+# in gradle.properties.example (MOD-D16):
+#
+#   1. builds uPortal (by default the branch of the same name in <owner>/uPortal, else
+#      master; the job summary says which, MOD-I307) with the JDK its .sdkmanrc names and its own
+#      Gradle wrapper, and installs it into ~/.m2, which is uploaded as an artifact;
+#   2. runs the full Playwright suite on HSQLDB against that build, with local login and the
+#      portlets of tests/failing-portlet and tests/caching-portlet, the soffit of tests/soffit,
+#      and the auth and proxy ticket specs with CAS
+#      (-PauthMode=cas, docs/authentication.md), also while CAS can't check tickets
+#      (tests/cas-away), with sessions in Valkey (tests/redis), and the main specs with
+#      Shibboleth (tests/shibboleth). Nightly it also runs the specs with CAS and an LDAP
+#      directory (tests/directory), the spec with a stand-in for Grouper (tests/grouper), all
+#      specs of sessions in Valkey and in Redis, and all specs with Shibboleth;
+#   3. runs the database upgrade harness (tests/db/harness.sh --portal) on every 6.0 runtime
+#      database (MOD-D25), comparing with the baseline tests/db/snapshots/6.0, unless one for the
+#      major.minor.patch of the built version exists;
+#   4. runs the full Playwright suite on PostgreSQL 18 and MariaDB 12.3, and nightly on MySQL 9.7
+#      (tests/db/harness.sh --full-suite);
+#   5. G-migrate: fills 5.17 databases on old servers and copies them into current ones with
+#      dbMigrate (tests/db/migrate.sh), the pairs coming from tests/db/migrate/matrix.json: a small
+#      set on every push, and nightly a set that covers every source version, every target and
+#      every pair of vendors.
+#
+# Every database runs as a throwaway container that the scripts start from the image (pinned by
+# digest) in tests/db/vendors/<vendor>.properties, or as uPortal-start's own HSQLDB server.
+#
+# A push to master and a manual run run everything above but the nightly parts. The schedule and a
+# manual run with nightly=true run those too.
+#
+on:
+  push:
+    branches:
+      - master
+  schedule:
+    - cron: '41 4 * * *'
+  workflow_dispatch:
+    inputs:
+      nightly:
+        description: 'Run the nightly sets: G-migrate on every pair of vendors, the Playwright suite on MySQL 9.7, and the directory, Grouper and Shibboleth specs'
+        type: boolean
+        required: false
+        default: false
+      uportal-repository:
+        description: 'uPortal repository (owner/name) to build; empty means <this owner>/uPortal'
+        required: false
+        default: ''
+      uportal-ref:
+        description: 'Branch, tag or commit of uPortal to build; empty means the branch of the same name, else master'
+        required: false
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  # One group per workflow, branch and event, so that a push never cancels a manual or scheduled
+  # run. A running run is never cancelled; GitHub still replaces an older waiting run of the same
+  # group with a newer one.
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  uportal:
+    name: "Build uPortal"
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read # to check out the repository
+      actions: read # to list and download earlier runs' uPortal builds (find-uportal-build.sh, MOD-I342)
+    outputs:
+      artifact: ${{ steps.reuse.outputs.artifact }}
+      version: ${{ steps.uportal.outputs.version }}
+      set: ${{ steps.set.outputs.set }}
+      migrate: ${{ steps.migrate.outputs.matrix }}
+    steps:
+      # The planning of the database jobs (MOD-I303) runs first in this job, not in a job of its
+      # own that the build would wait for: which set this event runs, and the G-migrate pairs. It
+      # needs only the matrix files of this repository.
+      - name: Checkout the scripts and the matrix
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts
+            tests/db/migrate
+            tests/db/vendors
+          path: plan
+      # nightly: the schedule or a manual nightly run; push: everything else
+      - name: Choose the set
+        id: set
+        env:
+          SET: ${{ (github.event_name == 'schedule' || inputs.nightly == true) && 'nightly' || 'push' }}
+        run: |
+          echo "set=$SET" >> "$GITHUB_OUTPUT"
+          echo "::notice title=Integration set::$SET"
+      # Checks the coverage rules too, so a pair list that misses a source or target fails here
+      - name: G-migrate pairs
+        id: migrate
+        env:
+          SET: ${{ steps.set.outputs.set }}
+        working-directory: plan
+        run: node tests/db/migrate/matrix.mjs "$SET" >> "$GITHUB_OUTPUT"
+      - name: Choose the uPortal repository and ref
+        id: source
+        env:
+          INPUT_REPOSITORY: ${{ inputs.uportal-repository }}
+          INPUT_REF: ${{ inputs.uportal-ref }}
+          OWNER: ${{ github.repository_owner }}
+          BRANCH: ${{ github.ref_name }}
+        run: plan/.github/scripts/choose-uportal.sh
+      # Reuse an earlier run's build of the same uPortal commit, if there is one (MOD-I342)
+      - name: Find an earlier build of this uPortal commit
+        id: reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          UPORTAL_REPOSITORY: ${{ steps.source.outputs.repository }}
+          UPORTAL_SHA: ${{ steps.source.outputs.sha }}
+        run: plan/.github/scripts/find-uportal-build.sh
+      - name: Checkout uPortal
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.source.outputs.repository }}
+          ref: ${{ steps.source.outputs.sha || steps.source.outputs.ref }}
+          persist-credentials: false
+      # uPortal's CI matrix includes the JDK its .sdkmanrc pins (java=25.0.4-tem, or
+      # java=11.0.30-amzn on a Gradle 6 ref); build with that major version and vendor.
+      - name: Read uPortal's JDK
+        id: jdk
+        run: |
+          sdk=$(sed -n 's/^java=//p' .sdkmanrc | tr -d '\r')
+          version=${sdk%%.*}
+          case "${sdk##*-}" in
+            amzn) distribution=corretto ;;
+            zulu) distribution=zulu ;;
+            *) distribution=temurin ;;
+          esac
+          if ! [[ "$version" =~ ^[0-9]+$ ]]; then
+            echo "Cannot read the JDK from uPortal's .sdkmanrc ('$sdk')" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "distribution=$distribution" >> "$GITHUB_OUTPUT"
+      - name: Download the earlier build
+        if: ${{ steps.reuse.outputs.run-id != '' }}
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ steps.reuse.outputs.artifact }}
+          path: ~/.m2/repository/org/jasig/portal
+          run-id: ${{ steps.reuse.outputs.run-id }}
+          github-token: ${{ github.token }}
+      # Used only if it names the chosen repository and commit; otherwise uPortal is built
+      - name: Check the earlier build's commit
+        id: earlier
+        if: ${{ steps.reuse.outputs.run-id != '' }}
+        env:
+          EXPECTED: ${{ steps.source.outputs.repository }}@${{ steps.source.outputs.sha }}
+          RUN: ${{ steps.reuse.outputs.run-id }}
+        run: |
+          built=$(cat ~/.m2/repository/org/jasig/portal/uportal-build.txt 2> /dev/null || true)
+          if [ "$built" = "$EXPECTED" ]; then
+            echo "reused=true" >> "$GITHUB_OUTPUT"
+            echo "::notice title=uPortal build reused::$EXPECTED, built in run $RUN"
+          else
+            echo "The build of run $RUN is of '$built', not $EXPECTED, so uPortal is built"
+            rm -rf ~/.m2/repository/org/jasig/portal
+          fi
+      - name: Setup Java
+        if: ${{ steps.earlier.outputs.reused != 'true' }}
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: ${{ steps.jdk.outputs.distribution }}
+          java-version: ${{ steps.jdk.outputs.version }}
+      - name: Setup Gradle
+        if: ${{ steps.earlier.outputs.reused != 'true' }}
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+          # No Gradle cache for the uPortal build: it saved 0.49 GB per branch, and with
+          # earlier builds reused (MOD-I342) a build is rare (MOD-I348)
+          cache-disabled: true
+      # `install` publishes to ~/.m2 on every uPortal build (an alias of publishToMavenLocal
+      # since Gradle 9); the tests already ran in uPortal's own CI. -PquietCompile (uPortal's
+      # build.gradle, ignored by a ref without it) leaves the compiler warnings out of the log
+      # and keeps every compile error.
+      - name: Build and install uPortal
+        if: ${{ steps.earlier.outputs.reused != 'true' }}
+        run: ./gradlew --no-daemon --no-parallel -PquietCompile install
+      - name: Mark the build with its commit
+        if: ${{ steps.earlier.outputs.reused != 'true' }}
+        env:
+          BUILT: ${{ steps.source.outputs.repository }}@${{ steps.source.outputs.sha }}
+        run: echo "$BUILT" > ~/.m2/repository/org/jasig/portal/uportal-build.txt
+      - name: Read the uPortal version
+        id: uportal
+        env:
+          REPOSITORY: ${{ steps.source.outputs.repository }}
+          REF: ${{ steps.source.outputs.ref }}
+        run: |
+          version=$(sed -n 's/^version=//p' gradle.properties | tr -d '\r')
+          if ! [[ "$version" =~ ^[0-9A-Za-z._+-]+$ ]]; then
+            echo "Unexpected uPortal version '$version'" >&2
+            exit 1
+          fi
+          ls ~/.m2/repository/org/jasig/portal/uPortal-webapp/"$version"/
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Built uPortal $version from $REPOSITORY@$REF ($(git rev-parse HEAD))" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the uPortal build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.reuse.outputs.artifact }}
+          path: ~/.m2/repository/org/jasig/portal/
+          if-no-files-found: error
+          retention-days: 7
+      # The other jobs take Gradle's dependencies from this job instead of from Maven Central. They
+      # can do without, so a failure here doesn't fail the run
+      - name: Checkout uPortal-start
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: start
+      - name: Setup Java for uPortal-start
+        continue-on-error: true
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Download Gradle's dependencies
+        id: downloads
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          UPORTAL_VERSION: ${{ steps.uportal.outputs.version }}
+        working-directory: start
+        run: |
+          cp gradle.properties.example gradle.properties
+          sed -i "s/^uPortalVersion=.*/uPortalVersion=$UPORTAL_VERSION/" gradle.properties
+          .github/scripts/gradle-downloads.sh "$RUNNER_TEMP/gradle-downloads"
+      - name: Upload Gradle's dependencies
+        if: ${{ steps.downloads.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gradle-downloads
+          path: ${{ runner.temp }}/gradle-downloads/
+          # Jars and WARs don't get smaller
+          compression-level: 0
+          retention-days: 1
+      # The last lines of the job's log say which uPortal was built, because the API doesn't return
+      # job summaries (MOD-I307)
+      - name: Say which uPortal was built
+        if: ${{ !cancelled() }}
+        env:
+          UPORTAL: ${{ steps.source.outputs.description }}
+          VERSION: ${{ steps.uportal.outputs.version }}
+          REUSED: ${{ steps.earlier.outputs.reused == 'true' && steps.reuse.outputs.run-id || '' }}
+          SET: ${{ steps.set.outputs.set }}
+        run: |
+          echo "uPortal under test: ${UPORTAL:-none chosen}"
+          echo "Built uPortal ${VERSION:-(no build)}${REUSED:+ in run $REUSED, reused}"
+          echo "Integration set: $SET"
+
+  playwright:
+    name: "Playwright: hsqldb"
+    needs: uportal
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the uPortal build
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ needs.uportal.outputs.artifact }}
+          path: ~/.m2/repository/org/jasig/portal
+      - name: Bootstrap gradle.properties for the uPortal build
+        env:
+          UPORTAL_VERSION: ${{ needs.uportal.outputs.version }}
+        run: |
+          cp gradle.properties.example gradle.properties
+          sed -i "s/^uPortalVersion=.*/uPortalVersion=$UPORTAL_VERSION/" gradle.properties
+          # The ar-XB test locale for the right-to-left spec (tests/ux/i18n/rtl-theme.spec.ts)
+          echo "testPortalLocales=ar_XB" >> gradle.properties
+          grep -E '^(uPortalVersion|testPortalLocales)=' gradle.properties
+      - name: Setup Java
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          # Runs the portal (JAVA_HOME) and the Gradle daemon
+          java-version: 21
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+          cache-read-only: true
+      - name: Use the Gradle downloads of this run
+        uses: ./.github/actions/gradle-downloads # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
+      - name: Point Gradle at the JDK 21 for its daemon
+        run: |
+          # setup-gradle may move GRADLE_USER_HOME (D:\a\.gradle on Windows runners)
+          gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$gradle_user_home"
+          echo "org.gradle.java.installations.fromEnv=JAVA_HOME_21_X64" >> "$gradle_user_home/gradle.properties"
+      - name: Initialize portal
+        run: ./gradlew -i portalInit
+      - name: Check the deployed uPortal version
+        env:
+          UPORTAL_VERSION: ${{ needs.uportal.outputs.version }}
+        run: ls -l ".gradle/tomcat/webapps/uPortal/WEB-INF/lib/uPortal-core-$UPORTAL_VERSION.jar"
+      # For tests/failing-portlet. No other job has it. "Wait for portal" waits for it too
+      - name: Deploy the failing portlet
+        run: tests/failing-portlet/deploy.sh .gradle/tomcat
+      # For tests/caching-portlet. No other job has it
+      - name: Deploy the caching portlet
+        run: tests/caching-portlet/deploy.sh .gradle/tomcat
+      # The mail server starts after the main suite. Until then every mail fails, and
+      # forgot-password.spec.ts checks what a user sees then
+      - name: Point the portal's mail at the test mail server
+        run: tests/mail/configure.sh .gradle/tomcat
+      - name: Set keys for the soffit's tokens and deploy the soffit
+        run: tests/soffit/deploy.sh .gradle/tomcat
+      - name: Start Tomcat
+        run: ./gradlew -i tomcatStart
+      - name: Wait for portal
+        run: |
+          for i in $(seq 1 60); do
+            if curl -s -o /dev/null -w "%{http_code}" http://localhost:8080/uPortal/ | grep -qE "200|302"; then
+              echo "Portal is up; waiting for its portlets to register"
+              exec .github/scripts/wait-for-portlets.sh
+            fi
+            echo "Attempt $i/60 - waiting 2s..."
+            sleep 2
+          done
+          echo "Portal did not become ready after 120s"
+          exit 1
+      - name: Install npm dependencies
+        run: npm ci
+      # Cached by Playwright version; each install has a time limit and one more try
+      - name: Install Playwright browsers
+        uses: ./.github/actions/playwright-browsers # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
+      - name: Run Playwright tests
+        env:
+          CACHING_PORTLET: required
+          FAILING_PORTLET: required
+          SOFFIT: required
+        run: npx playwright test --config=tests/uportal-pw.config.ts
+      # After the main suite, because a removed tenant leaves its fragments and groups in the database
+      - name: Add, change and remove a tenant
+        env:
+          RUN_RED_SPECS: 1
+        run: npx playwright test --config=tests/uportal-pw.config.ts tenant-manager-changes
+      # Last, for the same reason, and because the steps before it run without a mail server
+      - name: Run the mail specs with GreenMail
+        env:
+          MAIL_API: http://127.0.0.1:3080
+        run: |
+          tests/mail/start.sh "$RUNNER_TEMP/greenmail" 3025 3080
+          npx playwright test --config=tests/uportal-pw.config.ts tests/mail
+      - name: Dump the threads at the job's time limit
+        if: cancelled()
+        run: .github/scripts/thread-dumps.sh
+      - name: Stop GreenMail and show its log
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/greenmail/greenmail.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/greenmail/greenmail.pid")" || true
+            cat "$RUNNER_TEMP/greenmail/greenmail.log"
+          fi
+      - name: Show Tomcat startup errors
+        if: failure()
+        run: .github/scripts/tomcat-log-summary.sh
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-playwright-hsqldb
+          path: |
+            playwright-report/
+            test-results/
+            .gradle/tomcat/logs/
+      - name: Stop Tomcat
+        if: always()
+        run: ./gradlew -i tomcatStop
+
+  # SmartLDAP groups from a real OpenLDAP (slapd with the memberof overlay), with the portal's own
+  # LDAP sign-in (tests/directory/smartldap-groups.spec.ts), run once for each way SmartLDAP reads a
+  # person's groups (personGroupsFrom memberOf and members). Then person-attributes.spec.ts, with two
+  # LDAP sources of attributes. No CAS, so this stays in the core set.
+  smartldap:
+    name: "SmartLDAP groups: hsqldb"
+    needs: uportal
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      SMARTLDAP_DIRECTORY: "1"
+      # slapd's rootdn is under the suffix (configure.sh binds this)
+      LDAP_USER: cn=portal,dc=example,dc=edu
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the uPortal build
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ needs.uportal.outputs.artifact }}
+          path: ~/.m2/repository/org/jasig/portal
+      - name: Bootstrap gradle.properties for the uPortal build
+        env:
+          UPORTAL_VERSION: ${{ needs.uportal.outputs.version }}
+        run: |
+          cp gradle.properties.example gradle.properties
+          sed -i "s/^uPortalVersion=.*/uPortalVersion=$UPORTAL_VERSION/" gradle.properties
+          grep -E '^uPortalVersion=' gradle.properties
+      - name: Setup Java
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          # Runs the portal (JAVA_HOME) and the Gradle daemon
+          java-version: 21
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+          cache-read-only: true
+      - name: Use the Gradle downloads of this run
+        uses: ./.github/actions/gradle-downloads # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
+      - name: Point Gradle at the JDK 21 for its daemon
+        run: |
+          gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$gradle_user_home"
+          echo "org.gradle.java.installations.fromEnv=JAVA_HOME_21_X64" >> "$gradle_user_home/gradle.properties"
+      # From the runner's packages (no container). The package starts a slapd of its own on port 389,
+      # which isn't needed. Its AppArmor profile only lets slapd read and write in the system's
+      # directories, not in the work directory that start.sh is given.
+      - name: Install OpenLDAP
+        run: |
+          sudo DEBIAN_FRONTEND=noninteractive apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y slapd ldap-utils
+          sudo systemctl stop slapd
+          sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.slapd
+      - name: Start OpenLDAP with the memberof overlay
+        run: tests/directory/openldap/start.sh "$RUNNER_TEMP/slapd" 1390 portal
+      - name: Initialize portal
+        run: ./gradlew -i portalInit
+      - name: Install npm dependencies
+        run: npm ci
+      # Cached by Playwright version; each install has a time limit and one more try
+      - name: Install Playwright browsers
+        uses: ./.github/actions/playwright-browsers # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
+      # Once for each way SmartLDAP reads a person's groups, and then the attributes. configure.sh runs
+      # while Tomcat is down, so what it writes takes effect at the next start.
+      - name: Run the SmartLDAP group specs in both modes, and the attribute specs
+        run: |
+          set -euo pipefail
+          wait_for_portal() {
+            for _ in $(seq 1 60); do
+              code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8080/uPortal/ || true)
+              case "$code" in
+                200 | 302)
+                  exec .github/scripts/wait-for-portlets.sh .gradle/tomcat "$1"
+                  ;;
+              esac
+              sleep 2
+            done
+            echo "Portal did not become ready after 120s"
+            return 1
+          }
+          for mode in memberOf members; do
+            echo "::group::personGroupsFrom=$mode"
+            tests/directory/configure.sh .gradle/tomcat "$mode"
+            # The log has the portlets of the first start too
+            offset=$(wc -c < .gradle/tomcat/logs/portal/portal.log 2>/dev/null || echo 0)
+            ./gradlew -i tomcatStart
+            (wait_for_portal "$offset")
+            npx playwright test --config=tests/uportal-pw.config.ts --workers=1 \
+              tests/directory/smartldap-groups.spec.ts
+            ./gradlew -i tomcatStop
+            echo "::endgroup::"
+          done
+          export LDAP_ATTRIBUTES=1
+          tests/directory/configure.sh .gradle/tomcat members
+          offset=$(wc -c < .gradle/tomcat/logs/portal/portal.log)
+          ./gradlew -i tomcatStart
+          (wait_for_portal "$offset")
+          PLAYWRIGHT_HTML_OUTPUT_DIR="$PWD/playwright-report/attributes" npx playwright test \
+            --config=tests/uportal-pw.config.ts --workers=1 --output="$PWD/test-results/attributes" \
+            tests/directory/person-attributes.spec.ts
+      - name: Logs of OpenLDAP
+        if: always()
+        run: cat "$RUNNER_TEMP/slapd/slapd.err" || true
+      - name: Show Tomcat startup errors
+        if: failure()
+        run: .github/scripts/tomcat-log-summary.sh
+      - name: Dump the threads at the job's time limit
+        if: cancelled()
+        run: .github/scripts/thread-dumps.sh
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-smartldap
+          path: |
+            playwright-report/
+            test-results/
+            .gradle/tomcat/logs/
+      - name: Stop Tomcat
+        if: always()
+        run: ./gradlew -i tomcatStop
+
+  # SmartLDAP with an OpenLDAP that openldap/control.mjs runs and changes, nightly:
+  #   smartldap-groups.spec.ts   its basic tests, and those that change the directory meanwhile
+  #   smartldap-admin.spec.ts    the groups in the admin pages
+  #   smartldap-restart.spec.ts  a portal that starts while slapd is down
+  #   person-attributes.spec.ts  attributes and searches, and a sign-in while slapd is down
+  #   secure-ldap.spec.ts        ldaps and StartTLS
+  #   large-directory.spec.ts    50,000 people, in another slapd
+  smartldap-dynamic:
+    name: "SmartLDAP groups, live changes: hsqldb"
+    needs: uportal
+    if: ${{ needs.uportal.outputs.set == 'nightly' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SMARTLDAP_DIRECTORY: "1"
+      SLAPD_CONTROL_URL: http://localhost:1392/
+      # Without the URL above, the tests fail and don't skip
+      SMARTLDAP_CONTROL_REQUIRED: "1"
+      # The proxy of control.mjs
+      LDAP_URL: ldap://localhost:1391
+      LDAP_USER: cn=portal,dc=example,dc=edu
+      LDAP_REFRESH: "5"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the uPortal build
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ needs.uportal.outputs.artifact }}
+          path: ~/.m2/repository/org/jasig/portal
+      - name: Bootstrap gradle.properties for the uPortal build
+        env:
+          UPORTAL_VERSION: ${{ needs.uportal.outputs.version }}
+        run: |
+          cp gradle.properties.example gradle.properties
+          sed -i "s/^uPortalVersion=.*/uPortalVersion=$UPORTAL_VERSION/" gradle.properties
+          grep -E '^uPortalVersion=' gradle.properties
+      - name: Setup Java
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          # Runs the portal (JAVA_HOME) and the Gradle daemon
+          java-version: 21
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+          cache-read-only: true
+      - name: Use the Gradle downloads of this run
+        uses: ./.github/actions/gradle-downloads # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
+      - name: Point Gradle at the JDK 21 for its daemon
+        run: |
+          gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$gradle_user_home"
+          echo "org.gradle.java.installations.fromEnv=JAVA_HOME_21_X64" >> "$gradle_user_home/gradle.properties"
+      - name: Install OpenLDAP
+        run: |
+          sudo DEBIAN_FRONTEND=noninteractive apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y slapd ldap-utils
+          sudo systemctl stop slapd
+          sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.slapd
+      - name: Start OpenLDAP under its control process
+        run: |
+          mkdir -p build
+          nohup node tests/directory/openldap/control.mjs "$RUNNER_TEMP/slapd" 1390 1392 portal \
+            > build/control.log 2>&1 &
+          for _ in $(seq 1 60); do
+            curl -sf -o /dev/null -X POST "${SLAPD_CONTROL_URL}member/remove" && exit 0
+            sleep 1
+          done
+          cat build/control.log
+          exit 1
+      - name: Initialize portal
+        run: ./gradlew -i portalInit
+      - name: Install npm dependencies
+        run: npm ci
+      # Cached by Playwright version; each install has a time limit and one more try
+      - name: Install Playwright browsers
+        uses: ./.github/actions/playwright-browsers # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
+      - name: Run the live-change specs
+        run: |
+          set -euo pipefail
+          tests/directory/configure.sh .gradle/tomcat members
+          ./gradlew -i tomcatStart
+          for _ in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8080/uPortal/ || true)
+            case "$code" in 200 | 302) break ;; esac
+            sleep 2
+          done
+          .github/scripts/wait-for-portlets.sh
+          npx playwright test --config=tests/uportal-pw.config.ts --workers=1 \
+            tests/directory/smartldap-groups.spec.ts tests/directory/smartldap-admin.spec.ts
+      - name: Start the portal while slapd is down
+        run: |
+          set -euo pipefail
+          PLAYWRIGHT_HTML_OUTPUT_DIR="$PWD/playwright-report/before" SMARTLDAP_RESTART=before \
+            npx playwright test --config=tests/uportal-pw.config.ts --workers=1 \
+            --output="$PWD/test-results/before" tests/directory/smartldap-restart.spec.ts
+          ./gradlew -i tomcatStop
+          curl -sf -X POST "${SLAPD_CONTROL_URL}stop"
+          offset=$(wc -c < .gradle/tomcat/logs/portal/portal.log 2>/dev/null || echo 0)
+          ./gradlew -i tomcatStart
+          .github/scripts/wait-for-portlets.sh .gradle/tomcat "$offset"
+          PLAYWRIGHT_HTML_OUTPUT_DIR="$PWD/playwright-report/restart" SMARTLDAP_RESTART=after \
+            npx playwright test --config=tests/uportal-pw.config.ts --workers=1 \
+            --output="$PWD/test-results/restart" tests/directory/smartldap-restart.spec.ts
+      - name: Run the specs of the people's attributes
+        run: |
+          set -euo pipefail
+          ./gradlew -i tomcatStop
+          curl -sf -X POST "${SLAPD_CONTROL_URL}start"
+          export LDAP_ATTRIBUTES=1
+          tests/directory/configure.sh .gradle/tomcat members
+          offset=$(wc -c < .gradle/tomcat/logs/portal/portal.log)
+          ./gradlew -i tomcatStart
+          .github/scripts/wait-for-portlets.sh .gradle/tomcat "$offset"
+          PLAYWRIGHT_HTML_OUTPUT_DIR="$PWD/playwright-report/attributes" npx playwright test \
+            --config=tests/uportal-pw.config.ts --workers=1 --output="$PWD/test-results/attributes" \
+            tests/directory/person-attributes.spec.ts
+      # slapd makes the certificates before Tomcat starts, because Java reads trust.p12 only once
+      - name: Run the specs with ldaps and with StartTLS
+        env:
+          SECURE_LDAP: "1"
+          LDAP_TRUST: ${{ runner.temp }}/slapd/tls/trust.p12
+        run: |
+          set -euo pipefail
+          curl -sf -X POST "${SLAPD_CONTROL_URL}certificate/good"
+          for kind in ldaps starttls; do
+            ./gradlew -i tomcatStop
+            case "$kind" in
+              ldaps) export LDAP_URL=ldaps://localhost:1636 LDAP_STARTTLS= ;;
+              starttls) export LDAP_URL=ldap://localhost:1390 LDAP_STARTTLS=1 ;;
+            esac
+            tests/directory/configure.sh .gradle/tomcat members
+            offset=$(wc -c < .gradle/tomcat/logs/portal/portal.log 2>/dev/null || echo 0)
+            ./gradlew -i tomcatStart
+            .github/scripts/wait-for-portlets.sh .gradle/tomcat "$offset"
+            echo "== $kind"
+            PLAYWRIGHT_HTML_OUTPUT_DIR="$PWD/playwright-report/$kind" npx playwright test \
+              --config=tests/uportal-pw.config.ts --workers=1 --output="$PWD/test-results/$kind" \
+              tests/directory/secure-ldap.spec.ts
+          done
+      - name: Run the spec with 50,000 people
+        env:
+          LDAP_URL: ldap://localhost:1490
+          LDAP_USER: cn=reader,dc=example,dc=edu
+          LARGE_DIRECTORY: "1"
+        run: |
+          set -euo pipefail
+          ./gradlew -i tomcatStop
+          node tests/directory/openldap/large-ldif.mjs > "$RUNNER_TEMP/large.ldif"
+          LDAP_LDIF="$RUNNER_TEMP/large.ldif" tests/directory/openldap/start.sh "$RUNNER_TEMP/slapd-large" 1490
+          LDAP_REFRESH=900 LDAP_ATTRIBUTES=1 tests/directory/configure.sh .gradle/tomcat members
+          offset=$(wc -c < .gradle/tomcat/logs/portal/portal.log 2>/dev/null || echo 0)
+          ./gradlew -i tomcatStart
+          .github/scripts/wait-for-portlets.sh .gradle/tomcat "$offset"
+          PLAYWRIGHT_HTML_OUTPUT_DIR="$PWD/playwright-report/large" npx playwright test \
+            --config=tests/uportal-pw.config.ts --workers=1 --output="$PWD/test-results/large" \
+            tests/directory/large-directory.spec.ts
+      - name: Logs of the large OpenLDAP
+        if: failure()
+        run: cat "$RUNNER_TEMP/slapd-large/slapd.err" || true
+      - name: Logs of the control process
+        if: always()
+        run: cat build/control.log || true
+      - name: Show Tomcat startup errors
+        if: failure()
+        run: .github/scripts/tomcat-log-summary.sh
+      - name: Dump the threads at the job's time limit
+        if: cancelled()
+        run: .github/scripts/thread-dumps.sh
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-smartldap-dynamic
+          path: |
+            playwright-report/
+            test-results/
+            .gradle/tomcat/logs/
+      - name: Stop Tomcat
+        if: always()
+        run: ./gradlew -i tomcatStop
+
+  # The opt-in CAS mode (-PauthMode=cas, docs/authentication.md, MOD-Q3) on the uPortal build: the
+  # auth and proxy ticket specs against the development CAS 8 container, then once more with CAS
+  # stopped, which must fail. This is the one workflow that runs the CAS job (MOD-D30).
+  playwright-cas:
+    name: "Playwright: hsqldb, CAS"
+    needs: uportal
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      AUTH_MODE: cas
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the uPortal build
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ needs.uportal.outputs.artifact }}
+          path: ~/.m2/repository/org/jasig/portal
+      - name: Bootstrap gradle.properties for the uPortal build and CAS
+        env:
+          UPORTAL_VERSION: ${{ needs.uportal.outputs.version }}
+        run: |
+          cp gradle.properties.example gradle.properties
+          sed -i "s/^uPortalVersion=.*/uPortalVersion=$UPORTAL_VERSION/" gradle.properties
+          echo "authMode=cas" >> gradle.properties
+          grep -E '^(uPortalVersion|authMode)=' gradle.properties
+      - name: Setup Java
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          # Runs the portal (JAVA_HOME) and the Gradle daemon
+          java-version: 21
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+          cache-read-only: true
+      - name: Use the Gradle downloads of this run
+        uses: ./.github/actions/gradle-downloads # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
+      - name: Point Gradle at the JDK 21 for its daemon
+        run: |
+          gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$gradle_user_home"
+          echo "org.gradle.java.installations.fromEnv=JAVA_HOME_21_X64" >> "$gradle_user_home/gradle.properties"
+      - name: Start CAS
+        run: ./gradlew -i casStart
+      # For the Shibboleth specs below, while the portal is built
+      - name: Start to pull the Shibboleth images
+        run: |
+          mkdir -p "$RUNNER_TEMP/shibboleth"
+          nohup env SHIBBOLETH_OUT=/unused docker compose --file tests/shibboleth/compose.yaml pull --quiet \
+            > "$RUNNER_TEMP/shibboleth/pull.log" 2>&1 &
+      - name: Initialize portal
+        run: ./gradlew -i portalInit
+      - name: Start Tomcat
+        run: ./gradlew -i tomcatStart
+      - name: Wait for portal
+        run: |
+          for i in $(seq 1 60); do
+            if curl -s -o /dev/null -w "%{http_code}" http://localhost:8080/uPortal/ | grep -qE "200|302"; then
+              echo "Portal is up; waiting for its portlets to register"
+              exec .github/scripts/wait-for-portlets.sh
+            fi
+            echo "Attempt $i/60 - waiting 2s..."
+            sleep 2
+          done
+          echo "Portal did not become ready after 120s"
+          exit 1
+      - name: Install npm dependencies
+        run: npm ci
+      # Cached by Playwright version; each install has a time limit and one more try
+      - name: Install Playwright browsers
+        uses: ./.github/actions/playwright-browsers # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
+      - name: Run the auth and proxy ticket specs against CAS
+        run: npx playwright test --config=tests/uportal-pw.config.ts tests/ux/auth tests/ux/portlets/cas-proxy-test.spec.ts
+      # In this job because it has both ways to sign in. The job redis has the rest, nightly
+      - name: Run the core specs with sessions in Valkey
+        run: |
+          ./gradlew -i tomcatStop
+          tests/redis/run.sh valkey core
+      # The portal checks tickets through cas-validation.mjs from here on. Without that server the job
+      # fails here, and the spec doesn't skip.
+      - name: Send the ticket checks through cas-validation.mjs
+        run: |
+          mkdir -p build
+          nohup node tests/cas-away/cas-validation.mjs > build/cas-validation.log 2>&1 &
+          ./gradlew -i tomcatStop
+          tests/cas-away/configure.sh .gradle/tomcat
+          ./gradlew -i tomcatStart
+          for _ in $(seq 1 60); do
+            if curl -s -o /dev/null -w "%{http_code}" http://localhost:8080/uPortal/ | grep -qE "200|302" &&
+              curl -sf -o /dev/null -X POST "${CAS_VALIDATION_CONTROL_URL}pass"; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat build/cas-validation.log
+          exit 1
+        env:
+          CAS_VALIDATION_CONTROL_URL: http://127.0.0.1:8092/
+      # One worker: the spec takes the ticket checks away from every sign-in
+      - name: Run the spec for a CAS server that can't check tickets
+        run: npx playwright test --config=tests/uportal-pw.config.ts --workers=1 tests/cas-away
+        env:
+          CAS_VALIDATION_CONTROL_URL: http://127.0.0.1:8092/
+      - name: CAS log
+        if: always()
+        run: docker compose --file docker/cas/compose.yaml --project-name uportal-cas-8090 logs --no-color | tail -n 200 || true
+      # The auth spec must fail because CAS is down, at CAS's login form, and for no other reason
+      # (MOD-I241): the portal still answers, the run has no setup errors, only the auth spec fails
+      - name: "Seeded fault: the auth spec fails with CAS stopped"
+        run: |
+          # Playwright resolves a relative report path against the config's directory (tests/)
+          report="$GITHUB_WORKSPACE/build/cas-stopped.json"
+          ./gradlew -q casStop
+          if curl -s -o /dev/null http://localhost:8090/cas/login; then
+            echo "::error::CAS still answers on port 8090 after casStop"
+            exit 1
+          fi
+          if ! curl -s -o /dev/null -w "%{http_code}" http://localhost:8080/uPortal/ | grep -qE "200|302"; then
+            echo "::error::The portal doesn't answer, so the seeded fault can't be told apart from it"
+            exit 1
+          fi
+          if PLAYWRIGHT_JSON_OUTPUT_NAME="$report" npx playwright test --config=tests/uportal-pw.config.ts \
+              --retries=0 --reporter=line,json tests/ux/auth; then
+            echo "::error::The auth spec passed with the CAS server stopped"
+            exit 1
+          fi
+          # Chromium shows chrome-error://chromewebdata when the redirect to CAS's login is refused
+          python3 .github/scripts/check-expected-failure.py "$report" ux/auth/ \
+            "Sign In opens the login form of the portal's authMode" 'chrome-error://chromewebdata'
+          echo "The auth spec failed at CAS's login form with CAS stopped, as it should" >> "$GITHUB_STEP_SUMMARY"
+      # Docker Hub sometimes refuses a pull, so there is one more try. Most of the time the images are
+      # here already
+      - name: Pull the Shibboleth images
+        env:
+          SHIBBOLETH_OUT: /unused
+        run: |
+          pull() { docker compose --file tests/shibboleth/compose.yaml pull --quiet; }
+          pull || {
+            cat "$RUNNER_TEMP/shibboleth/pull.log"
+            sleep 20
+            pull
+          }
+      # The other single sign-on, on the portal of this job, because a portal of its own would take
+      # several minutes. The job "Shibboleth: hsqldb" runs all of its specs, nightly.
+      - name: Connect the portal to Shibboleth
+        run: |
+          ./gradlew -i tomcatStop
+          tests/shibboleth/start.sh
+          tests/shibboleth/configure.sh .gradle/tomcat
+          # The log has the portlets of the earlier starts too
+          offset=$(wc -c < .gradle/tomcat/logs/portal/portal.log 2>/dev/null || echo 0)
+          ./gradlew -i tomcatStart
+          for _ in $(seq 1 60); do
+            if curl -s -o /dev/null -w "%{http_code}" http://localhost:8080/uPortal/ | grep -qE "200|302"; then
+              exec .github/scripts/wait-for-portlets.sh .gradle/tomcat "$offset"
+            fi
+            sleep 2
+          done
+          echo "Portal did not become ready after 120s"
+          exit 1
+      - name: Run the main specs with Shibboleth
+        run: npx playwright test --config=tests/shibboleth-pw.config.ts --grep @core
+        env:
+          SHIBBOLETH_OUT: ${{ github.workspace }}/build/shibboleth
+          PORTAL_BASE_URL: https://localhost:8443/uPortal/
+      - name: Logs of Shibboleth
+        if: always()
+        run: SHIBBOLETH_OUT=/unused docker compose --file tests/shibboleth/compose.yaml logs --no-color --tail 200 || true
+      - name: Show Tomcat startup errors
+        if: failure()
+        run: .github/scripts/tomcat-log-summary.sh
+      - name: Dump the threads at the job's time limit
+        if: cancelled()
+        run: .github/scripts/thread-dumps.sh
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-playwright-hsqldb-cas
+          path: |
+            build/redis/
+            playwright-report/
+            test-results/
+            .gradle/tomcat/logs/
+      - name: Stop Tomcat, CAS and Shibboleth
+        if: always()
+        run: |
+          ./gradlew -i tomcatStop
+          ./gradlew -i casStop
+          tests/shibboleth/stop.sh
+
+  # Attributes from CAS and from an LDAP directory, and a sign-in while the directory is away
+  # (tests/directory), nightly
+  directory:
+    name: "Directory and CAS: hsqldb"
+    needs: uportal
+    if: ${{ needs.uportal.outputs.set == 'nightly' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      AUTH_MODE: cas
+      DIRECTORY_CONTROL_URL: http://localhost:1391/
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the uPortal build
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ needs.uportal.outputs.artifact }}
+          path: ~/.m2/repository/org/jasig/portal
+      - name: Bootstrap gradle.properties for the uPortal build and CAS
+        env:
+          UPORTAL_VERSION: ${{ needs.uportal.outputs.version }}
+        run: |
+          cp gradle.properties.example gradle.properties
+          sed -i "s/^uPortalVersion=.*/uPortalVersion=$UPORTAL_VERSION/" gradle.properties
+          echo "authMode=cas" >> gradle.properties
+          grep -E '^(uPortalVersion|authMode)=' gradle.properties
+      - name: Setup Java
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          # Runs the portal (JAVA_HOME) and the Gradle daemon
+          java-version: 21
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+          cache-read-only: true
+      - name: Use the Gradle downloads of this run
+        uses: ./.github/actions/gradle-downloads # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
+      - name: Point Gradle at the JDK 21 for its daemon
+        run: |
+          gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$gradle_user_home"
+          echo "org.gradle.java.installations.fromEnv=JAVA_HOME_21_X64" >> "$gradle_user_home/gradle.properties"
+      # The LDAP server that directory.mjs runs
+      - name: Download the LDAP server
+        env:
+          VERSION: 7.0.7
+          SHA256: b74d715785e2264549637b1a4edd20160e9ff8e4a96fc2811d58bfe98bb94997
+        run: |
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/ldapsdk.jar" \
+            "https://repo1.maven.org/maven2/com/unboundid/unboundid-ldapsdk/$VERSION/unboundid-ldapsdk-$VERSION.jar"
+          echo "$SHA256  $RUNNER_TEMP/ldapsdk.jar" | sha256sum --check
+      - name: Start CAS and the directory
+        run: |
+          docker compose --file docker/cas/compose.yaml --file tests/directory/cas/compose.yaml up --detach --wait
+          mkdir -p build
+          nohup node tests/directory/directory.mjs "$RUNNER_TEMP/ldapsdk.jar" > build/directory.log 2>&1 &
+          for _ in $(seq 1 30); do
+            curl -sf -o /dev/null -X POST "${DIRECTORY_CONTROL_URL}pass" && exit 0
+            sleep 1
+          done
+          cat build/directory.log
+          exit 1
+      - name: Initialize portal
+        run: |
+          ./gradlew -i portalInit
+          tests/directory/configure.sh .gradle/tomcat
+      - name: Start Tomcat
+        run: ./gradlew -i tomcatStart
+      - name: Wait for portal
+        run: |
+          for i in $(seq 1 60); do
+            if curl -s -o /dev/null -w "%{http_code}" http://localhost:8080/uPortal/ | grep -qE "200|302"; then
+              echo "Portal is up; waiting for its portlets to register"
+              exec .github/scripts/wait-for-portlets.sh
+            fi
+            echo "Attempt $i/60 - waiting 2s..."
+            sleep 2
+          done
+          echo "Portal did not become ready after 120s"
+          exit 1
+      - name: Install npm dependencies
+        run: npm ci
+      # Cached by Playwright version; each install has a time limit and one more try
+      - name: Install Playwright browsers
+        uses: ./.github/actions/playwright-browsers # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
+      # One worker: directory-away.spec.ts takes the directory away from every session
+      - name: Run the directory specs
+        run: npx playwright test --config=tests/uportal-pw.config.ts --workers=1 tests/directory
+      - name: Logs of CAS and the directory
+        if: always()
+        run: |
+          docker compose --file docker/cas/compose.yaml --file tests/directory/cas/compose.yaml logs --no-color | tail -n 200 || true
+          cat build/directory.log || true
+      - name: Show Tomcat startup errors
+        if: failure()
+        run: .github/scripts/tomcat-log-summary.sh
+      - name: Dump the threads at the job's time limit
+        if: cancelled()
+        run: .github/scripts/thread-dumps.sh
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-directory
+          path: |
+            playwright-report/
+            test-results/
+            .gradle/tomcat/logs/
+      - name: Stop Tomcat
+        if: always()
+        run: ./gradlew -i tomcatStop
+
+  # Sessions in Valkey and in Redis (tests/redis, docs/redis-sessions.md), nightly: sign-in, what
+  # the session keeps, its end, a restart of the portal, a server that goes away, a second portal
+  # with the same sessions, and attributes from CAS. run.sh starts the server, CAS and Tomcat.
+  redis:
+    name: "Sessions in ${{ matrix.server }}: hsqldb"
+    needs: uportal
+    if: ${{ needs.uportal.outputs.set == 'nightly' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        server: [valkey, redis]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the uPortal build
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ needs.uportal.outputs.artifact }}
+          path: ~/.m2/repository/org/jasig/portal
+      - name: Bootstrap gradle.properties for the uPortal build
+        env:
+          UPORTAL_VERSION: ${{ needs.uportal.outputs.version }}
+        run: |
+          cp gradle.properties.example gradle.properties
+          sed -i "s/^uPortalVersion=.*/uPortalVersion=$UPORTAL_VERSION/" gradle.properties
+          grep -E '^uPortalVersion=' gradle.properties
+      - name: Setup Java
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          # Runs the portal (JAVA_HOME) and the Gradle daemon
+          java-version: 21
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+          cache-read-only: true
+      - name: Use the Gradle downloads of this run
+        uses: ./.github/actions/gradle-downloads # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
+      - name: Point Gradle at the JDK 21 for its daemon
+        run: |
+          gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$gradle_user_home"
+          echo "org.gradle.java.installations.fromEnv=JAVA_HOME_21_X64" >> "$gradle_user_home/gradle.properties"
+      - name: Initialize portal
+        run: ./gradlew -i portalInit
+      - name: Install npm dependencies
+        run: npm ci
+      # Cached by Playwright version; each install has a time limit and one more try
+      - name: Install Playwright browsers
+        uses: ./.github/actions/playwright-browsers # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
+      - name: Run the specs
+        env:
+          SERVER: ${{ matrix.server }}
+        run: tests/redis/run.sh "$SERVER"
+      - name: Show Tomcat startup errors
+        if: failure()
+        run: .github/scripts/tomcat-log-summary.sh
+      - name: Dump the threads at the job's time limit
+        if: cancelled()
+        run: .github/scripts/thread-dumps.sh
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-sessions-${{ matrix.server }}
+          path: |
+            build/redis/
+            playwright-report/
+            test-results/
+            .gradle/tomcat/logs/
+            .gradle/tomcat-b/logs/
+
+  # A Grouper group drives a DLM fragment's tab, with grouper-ws.mjs standing in for Grouper and no
+  # network (tests/grouper). The stand-in has no CAS and no LDAP, so this is its own small job. The
+  # hanging tests expect the GrouperEntityGroupStore pause (MOD-I792). Nightly, like the directory.
+  grouper:
+    name: "Grouper: hsqldb"
+    needs: uportal
+    if: ${{ needs.uportal.outputs.set == 'nightly' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GROUPER_CONTROL_URL: http://127.0.0.1:18644/
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the uPortal build
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ needs.uportal.outputs.artifact }}
+          path: ~/.m2/repository/org/jasig/portal
+      - name: Bootstrap gradle.properties for the uPortal build
+        env:
+          UPORTAL_VERSION: ${{ needs.uportal.outputs.version }}
+        run: |
+          cp gradle.properties.example gradle.properties
+          sed -i "s/^uPortalVersion=.*/uPortalVersion=$UPORTAL_VERSION/" gradle.properties
+          grep -E '^uPortalVersion=' gradle.properties
+      - name: Setup Java
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          # Runs the portal (JAVA_HOME) and the Gradle daemon
+          java-version: 21
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+          cache-read-only: true
+      - name: Use the Gradle downloads of this run
+        uses: ./.github/actions/gradle-downloads # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
+      - name: Point Gradle at the JDK 21 for its daemon
+        run: |
+          gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$gradle_user_home"
+          echo "org.gradle.java.installations.fromEnv=JAVA_HOME_21_X64" >> "$gradle_user_home/gradle.properties"
+      # Fails the job rather than skipping the spec when the stand-in is not there.
+      - name: Start the stand-in Grouper
+        run: |
+          mkdir -p build
+          nohup node tests/grouper/grouper-ws.mjs > build/grouper-ws.log 2>&1 &
+          for _ in $(seq 1 30); do
+            curl -sf -o /dev/null "${GROUPER_CONTROL_URL}state" && exit 0
+            sleep 1
+          done
+          echo "the stand-in Grouper did not answer on its control port"
+          cat build/grouper-ws.log
+          exit 1
+      - name: Initialize portal
+        run: |
+          ./gradlew -i portalInit
+          tests/grouper/configure.sh .gradle/tomcat
+      - name: Start Tomcat
+        run: ./gradlew -i tomcatStart
+      - name: Wait for portal
+        run: |
+          for i in $(seq 1 60); do
+            if curl -s -o /dev/null -w "%{http_code}" http://localhost:8080/uPortal/ | grep -qE "200|302"; then
+              echo "Portal is up; waiting for its portlets to register"
+              exec .github/scripts/wait-for-portlets.sh
+            fi
+            echo "Attempt $i/60 - waiting 2s..."
+            sleep 2
+          done
+          echo "Portal did not become ready after 120s"
+          exit 1
+      - name: Install npm dependencies
+        run: npm ci
+      # Cached by Playwright version; each install has a time limit and one more try
+      - name: Install Playwright browsers
+        uses: ./.github/actions/playwright-browsers # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
+      # One worker: the spec opens sessions and changes one shared group's membership
+      - name: Run the grouper spec
+        run: npx playwright test --config=tests/uportal-pw.config.ts --workers=1 tests/grouper
+      - name: Grouper stand-in log
+        if: always()
+        run: cat build/grouper-ws.log || true
+      - name: Show Tomcat startup errors
+        if: failure()
+        run: .github/scripts/tomcat-log-summary.sh
+      - name: Dump the threads at the job's time limit
+        if: cancelled()
+        run: .github/scripts/thread-dumps.sh
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-grouper
+          path: |
+            playwright-report/
+            test-results/
+            .gradle/tomcat/logs/
+      - name: Stop Tomcat
+        if: always()
+        run: ./gradlew -i tomcatStop
+
+  # Sign-in with real Shibboleth: a service provider (Apache httpd with mod_shib) in front of Tomcat,
+  # and an identity provider with made-up people (tests/shibboleth, docs/shibboleth-tests.md). Nightly.
+  # The specs tagged @core also run on every push, in the CAS job.
+  shibboleth:
+    name: "Shibboleth: hsqldb"
+    needs: uportal
+    if: ${{ needs.uportal.outputs.set == 'nightly' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the uPortal build
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ needs.uportal.outputs.artifact }}
+          path: ~/.m2/repository/org/jasig/portal
+      - name: Bootstrap gradle.properties for the uPortal build
+        env:
+          UPORTAL_VERSION: ${{ needs.uportal.outputs.version }}
+        run: |
+          cp gradle.properties.example gradle.properties
+          sed -i "s/^uPortalVersion=.*/uPortalVersion=$UPORTAL_VERSION/" gradle.properties
+          grep -E '^uPortalVersion=' gradle.properties
+      - name: Setup Java
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          # Runs the portal (JAVA_HOME) and the Gradle daemon
+          java-version: 21
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+          cache-read-only: true
+      - name: Use the Gradle downloads of this run
+        uses: ./.github/actions/gradle-downloads # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
+      - name: Point Gradle at the JDK 21 for its daemon
+        run: |
+          gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$gradle_user_home"
+          echo "org.gradle.java.installations.fromEnv=JAVA_HOME_21_X64" >> "$gradle_user_home/gradle.properties"
+      - name: Initialize portal
+        run: ./gradlew -i portalInit
+      # Docker Hub sometimes refuses a pull, so there is one more try
+      - name: Pull the Shibboleth images
+        env:
+          SHIBBOLETH_OUT: /unused
+        run: |
+          pull() { docker compose --file tests/shibboleth/compose.yaml pull --quiet; }
+          pull || { sleep 20; pull; }
+      # After portalInit, which deletes build/. Fails the job when one of the two doesn't answer.
+      - name: Start Shibboleth and connect the portal to it
+        run: |
+          tests/shibboleth/start.sh
+          tests/shibboleth/configure.sh .gradle/tomcat
+      - name: Start Tomcat
+        run: ./gradlew -i tomcatStart
+      - name: Wait for portal
+        run: |
+          for i in $(seq 1 60); do
+            if curl -s -o /dev/null -w "%{http_code}" http://localhost:8080/uPortal/ | grep -qE "200|302"; then
+              echo "Portal is up; waiting for its portlets to register"
+              exec .github/scripts/wait-for-portlets.sh
+            fi
+            echo "Attempt $i/60 - waiting 2s..."
+            sleep 2
+          done
+          echo "Portal did not become ready after 120s"
+          exit 1
+      - name: Install npm dependencies
+        run: npm ci
+      # Cached by Playwright version; each install has a time limit and one more try
+      - name: Install Playwright browsers
+        uses: ./.github/actions/playwright-browsers # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
+      - name: Run the Shibboleth specs
+        run: npx playwright test --config=tests/shibboleth-pw.config.ts
+        env:
+          SHIBBOLETH_OUT: ${{ github.workspace }}/build/shibboleth
+          PORTAL_BASE_URL: https://localhost:8443/uPortal/
+      - name: Logs of Shibboleth
+        if: always()
+        run: SHIBBOLETH_OUT=/unused docker compose --file tests/shibboleth/compose.yaml logs --no-color --tail 200 || true
+      - name: Show Tomcat startup errors
+        if: failure()
+        run: .github/scripts/tomcat-log-summary.sh
+      - name: Dump the threads at the job's time limit
+        if: cancelled()
+        run: .github/scripts/thread-dumps.sh
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-shibboleth
+          path: |
+            playwright-report/
+            test-results/
+            .gradle/tomcat/logs/
+      - name: Stop Tomcat and Shibboleth
+        if: always()
+        run: |
+          ./gradlew -i tomcatStop
+          tests/shibboleth/stop.sh
+
+  # The database harness (G-db) on every 6.0 runtime database (MOD-D25). The scripts
+  # start each database themselves (MySQL and MariaDB need server options that a service container
+  # cannot be given), from the pinned image in its vendor file.
+  harness:
+    name: "DB harness: ${{ matrix.vendor }}"
+    needs: uportal
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        vendor: [hsqldb, postgres-18, mysql-9.7, mariadb-12.3, sqlserver-2025, oracle-23]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the uPortal build
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ needs.uportal.outputs.artifact }}
+          path: ~/.m2/repository/org/jasig/portal
+      - name: Bootstrap gradle.properties for the uPortal build
+        env:
+          UPORTAL_VERSION: ${{ needs.uportal.outputs.version }}
+        run: |
+          cp gradle.properties.example gradle.properties
+          sed -i "s/^uPortalVersion=.*/uPortalVersion=$UPORTAL_VERSION/" gradle.properties
+          grep '^uPortalVersion=' gradle.properties
+      - name: Setup Java
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          # Runs the portal (JAVA_HOME) and the Gradle daemon
+          java-version: 21
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+          cache-read-only: true
+      - name: Use the Gradle downloads of this run
+        uses: ./.github/actions/gradle-downloads # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
+      - name: Point Gradle at the JDK 21 for its daemon
+        run: |
+          # setup-gradle may move GRADLE_USER_HOME (D:\a\.gradle on Windows runners)
+          gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$gradle_user_home"
+          echo "org.gradle.java.installations.fromEnv=JAVA_HOME_21_X64" >> "$gradle_user_home/gradle.properties"
+      - name: Install npm dependencies
+        run: npm ci
+      # dbWait polls JDBC until the database accepts connections (Oracle and SQL Server need a
+      # minute or two after their container starts)
+      - name: Start the database, dataInit, snapshot, compare, then run the API specs
+        env:
+          VENDOR: ${{ matrix.vendor }}
+        run: tests/db/harness.sh --portal "$VENDOR" -- -PdbWaitSeconds=600
+      - name: Show Tomcat startup errors
+        if: failure()
+        run: .github/scripts/tomcat-log-summary.sh
+      - name: Dump the threads at the job's time limit
+        if: cancelled()
+        run: .github/scripts/thread-dumps.sh
+      - name: Upload snapshots and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-db-harness-${{ matrix.vendor }}
+          path: |
+            build/db-harness/
+            .gradle/tomcat/logs/
+
+  # MOD-D16: the whole Playwright suite with uPortal and the bundled portlets on a real
+  # database: PostgreSQL 18 and MariaDB 12.3 on every push, MySQL 9.7 nightly as well.
+  playwright-database:
+    name: "Playwright: ${{ matrix.vendor }}"
+    needs: uportal
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        vendor: ${{ fromJSON(needs.uportal.outputs.set == 'nightly' && '["postgres-18", "mariadb-12.3", "mysql-9.7"]' || '["postgres-18", "mariadb-12.3"]') }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the uPortal build
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ needs.uportal.outputs.artifact }}
+          path: ~/.m2/repository/org/jasig/portal
+      - name: Bootstrap gradle.properties for the uPortal build
+        env:
+          UPORTAL_VERSION: ${{ needs.uportal.outputs.version }}
+        run: |
+          cp gradle.properties.example gradle.properties
+          sed -i "s/^uPortalVersion=.*/uPortalVersion=$UPORTAL_VERSION/" gradle.properties
+          # The ar-XB test locale for the right-to-left spec (tests/ux/i18n/rtl-theme.spec.ts)
+          echo "testPortalLocales=ar_XB" >> gradle.properties
+          grep -E '^(uPortalVersion|testPortalLocales)=' gradle.properties
+      - name: Setup Java
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          # Runs the portal (JAVA_HOME) and the Gradle daemon
+          java-version: 21
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+          # One job per runner OS, architecture and set of build files saves the Gradle cache,
+          # because the first job of a key to finish saves it, and GitHub never replaces an entry
+          # (MOD-D53). On x64 Linux that is the PostgreSQL 18 cell of this job, whose Gradle work
+          # is the broadest. The other x64 Linux jobs of every workflow only read it, so they have
+          # `cache-read-only: true`. Like the action's default, this saves only on the default
+          # branch. Also read-only for the post step once a step of this job failed (see the
+          # job's last step).
+          cache-read-only: ${{ (github.event.repository != null && github.ref_name != github.event.repository.default_branch) || matrix.vendor != 'postgres-18' || env.GRADLE_CACHE_JOB_FAILED == 'true' }}
+      # Not where this job saves the Gradle cache, because the cache would lack these files
+      - name: Use the Gradle downloads of this run
+        if: ${{ matrix.vendor != 'postgres-18' || (github.event.repository != null && github.ref_name != github.event.repository.default_branch) }}
+        uses: ./.github/actions/gradle-downloads # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
+      - name: Point Gradle at the JDK 21 for its daemon
+        run: |
+          # setup-gradle may move GRADLE_USER_HOME (D:\a\.gradle on Windows runners)
+          gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$gradle_user_home"
+          echo "org.gradle.java.installations.fromEnv=JAVA_HOME_21_X64" >> "$gradle_user_home/gradle.properties"
+      - name: Install npm dependencies
+        run: npm ci
+      # Cached by Playwright version; each install has a time limit and one more try
+      - name: Install Playwright browsers
+        uses: ./.github/actions/playwright-browsers # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
+      - name: Start the database, deploy everything, dataInit, compare, then run every spec
+        env:
+          VENDOR: ${{ matrix.vendor }}
+        run: tests/db/harness.sh --full-suite "$VENDOR" -- -PdbWaitSeconds=600
+      - name: Show Tomcat startup errors
+        if: failure()
+        run: .github/scripts/tomcat-log-summary.sh
+      - name: Dump the threads at the job's time limit
+        if: cancelled()
+        run: .github/scripts/thread-dumps.sh
+      - name: Upload snapshots, test results and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-playwright-${{ matrix.vendor }}
+          path: |
+            build/db-harness/
+            .gradle/tomcat/logs/
+      # This job saves the Gradle cache (MOD-D53), and GitHub never replaces an entry. A
+      # job that fails in the wrapper download leaves an almost empty Gradle home, which every
+      # later job of that key would restore. The runner evaluates cache-read-only again for
+      # setup-gradle's post step, so a failed or cancelled job saves nothing and leaves the key
+      # to a later job.
+      - name: Keep a failed job's Gradle home out of the cache
+        if: ${{ !success() }}
+        run: echo "GRADLE_CACHE_JOB_FAILED=true" >> "$GITHUB_ENV"
+
+  # G-migrate (MOD-D11, MOD-D25): a used 5.17 portal's database on an old server, copied with
+  # dbMigrate into a current server and verified; for some pairs the whole Playwright suite then
+  # runs on the migrated portal. The pairs come from tests/db/migrate/matrix.json (the first steps of the uPortal job).
+  migrate:
+    name: "G-migrate: ${{ matrix.source }} to ${{ matrix.target }}"
+    needs: uportal
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      # The nightly set has 36 pairs, about 420 runner minutes. Run at most 6 at once, so that a
+      # nightly run leaves most of the account's runners to the pushes. With all 36 queued at once,
+      # the 6 pairs of a push run took 88 minutes instead of 24. The push set has 6 pairs,
+      # so only the nightly set waits: it takes about 70 minutes with free runners instead of 25.
+      max-parallel: 6
+      matrix: ${{ fromJSON(needs.uportal.outputs.migrate) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the uPortal build
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ needs.uportal.outputs.artifact }}
+          path: ~/.m2/repository/org/jasig/portal
+      - name: Bootstrap gradle.properties for the uPortal build
+        env:
+          UPORTAL_VERSION: ${{ needs.uportal.outputs.version }}
+        run: |
+          cp gradle.properties.example gradle.properties
+          sed -i "s/^uPortalVersion=.*/uPortalVersion=$UPORTAL_VERSION/" gradle.properties
+          grep '^uPortalVersion=' gradle.properties
+      - name: Setup Java
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          # Runs the portal (JAVA_HOME) and the Gradle daemon
+          java-version: 21
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+          cache-read-only: true
+      - name: Use the Gradle downloads of this run
+        uses: ./.github/actions/gradle-downloads # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
+      - name: Point Gradle at the JDK 21 for its daemon
+        run: |
+          # setup-gradle may move GRADLE_USER_HOME (D:\a\.gradle on Windows runners)
+          gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$gradle_user_home"
+          echo "org.gradle.java.installations.fromEnv=JAVA_HOME_21_X64" >> "$gradle_user_home/gradle.properties"
+      - name: Install npm dependencies
+        run: npm ci
+      # Cached by Playwright version; each install has a time limit and one more try
+      - name: Install Playwright browsers
+        if: ${{ matrix.playwright }}
+        uses: ./.github/actions/playwright-browsers # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
+      - name: Fill the source, prepare the target, copy, verify${{ matrix.playwright && ', run every spec' || '' }}
+        env:
+          SOURCE: ${{ matrix.source }}
+          TARGET: ${{ matrix.target }}
+          PLAYWRIGHT: ${{ matrix.playwright }}
+          RAW_EVENTS: ${{ matrix.rawEvents }}
+        run: |
+          options=()
+          if [ "$RAW_EVENTS" = true ]; then options+=(--raw-events); fi
+          if [ "$PLAYWRIGHT" = true ]; then options+=(--playwright); fi
+          tests/db/migrate.sh "${options[@]}" "$SOURCE" "$TARGET" -- -PdbWaitSeconds=600
+      - name: Show Tomcat startup errors
+        if: failure()
+        run: .github/scripts/tomcat-log-summary.sh
+      - name: Dump the threads at the job's time limit
+        if: cancelled()
+        run: .github/scripts/thread-dumps.sh
+      - name: Upload the report and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-migrate-${{ matrix.source }}-to-${{ matrix.target }}
+          path: |
+            build/db-migrate/
+            .gradle/tomcat/logs/
+
+  # MOD-D29: two uPortal nodes on one PostgreSQL 18 database, with uPortal's default
+  # cluster configuration (cache removals sent through the database, UP_MUTEX cluster locks). Checks cache
+  # invalidation across the nodes, that clustered jobs run once, and lock failover when the node
+  # holding a lock dies (tests/cluster/cluster.sh, docs/cluster-tests.md).
+  cluster:
+    name: "Cluster: two nodes${{ matrix.transport && format(', {0}', matrix.transport) || '' }}${{ matrix.fault && format(', seeded fault {0}', matrix.fault) || '' }}"
+    needs: [uportal]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # Nightly, the checks also run over JGroups, and each seeded fault must make the checks meant
+        # to catch it fail
+        include: ${{ fromJSON(needs.uportal.outputs.set == 'nightly' && '[{"fault":""}, {"transport":"jgroups"}, {"fault":"replication-off"}, {"fault":"lock-ignored"}, {"fault":"event-flush-delayed"}, {"fault":"join-gives-up"}, {"fault":"merge-clear-off"}]' || '[{"fault":""}]') }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the uPortal build
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ needs.uportal.outputs.artifact }}
+          path: ~/.m2/repository/org/jasig/portal
+      - name: Bootstrap gradle.properties for the uPortal build
+        env:
+          UPORTAL_VERSION: ${{ needs.uportal.outputs.version }}
+        run: |
+          cp gradle.properties.example gradle.properties
+          sed -i "s/^uPortalVersion=.*/uPortalVersion=$UPORTAL_VERSION/" gradle.properties
+          grep '^uPortalVersion=' gradle.properties
+      - name: Setup Java
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          # Runs the portal (JAVA_HOME) and the Gradle daemon
+          java-version: 21
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+          cache-read-only: true
+      - name: Use the Gradle downloads of this run
+        uses: ./.github/actions/gradle-downloads # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
+      - name: Point Gradle at the JDK 21 for its daemon
+        run: |
+          # setup-gradle may move GRADLE_USER_HOME (D:\a\.gradle on Windows runners)
+          gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$gradle_user_home"
+          echo "org.gradle.java.installations.fromEnv=JAVA_HOME_21_X64" >> "$gradle_user_home/gradle.properties"
+      - name: Deploy two nodes on PostgreSQL 18 and run the cluster checks
+        env:
+          FAULT: ${{ matrix.fault }}
+          TRANSPORT: ${{ matrix.transport }}
+        run: |
+          options=()
+          if [ -n "$TRANSPORT" ]; then options+=(--transport "$TRANSPORT"); fi
+          if [ -n "$FAULT" ]; then options+=(--fault "$FAULT"); fi
+          tests/cluster/cluster.sh "${options[@]}" -- -PdbWaitSeconds=600
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Two-node cluster${TRANSPORT:+, $TRANSPORT}${FAULT:+, seeded fault $FAULT}"
+            echo '```'
+            cat build/cluster/results.txt 2> /dev/null || echo "no results"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+        env:
+          FAULT: ${{ matrix.fault }}
+          TRANSPORT: ${{ matrix.transport }}
+      - name: Dump the threads at the job's time limit
+        if: cancelled()
+        run: .github/scripts/thread-dumps.sh build/cluster
+      - name: Upload results and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-cluster${{ matrix.transport && format('-{0}', matrix.transport) || '' }}${{ matrix.fault && format('-{0}', matrix.fault) || '' }}
+          path: build/cluster/
+
+  # MOD-D29: the UI specs on Firefox, WebKit and a phone viewport, the axe-core accessibility
+  # ratchet and the visual snapshots of the key pages, nightly, on HSQLDB
+  # (docs/browser-a11y-tests.md).
+  browsers:
+    name: "Browsers: ${{ matrix.suite }}"
+    needs: [uportal]
+    if: ${{ needs.uportal.outputs.set == 'nightly' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: firefox
+            browser: firefox
+            args: --config=tests/browsers-pw.config.ts --project=firefox
+          - suite: webkit
+            browser: webkit
+            args: --config=tests/browsers-pw.config.ts --project=webkit
+          - suite: phone
+            browser: chromium
+            args: --config=tests/browsers-pw.config.ts --project=phone
+          - suite: a11y
+            browser: chromium
+            args: --config=tests/a11y-pw.config.ts
+          - suite: visual
+            browser: chromium
+            args: --config=tests/visual-pw.config.ts
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the uPortal build
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ needs.uportal.outputs.artifact }}
+          path: ~/.m2/repository/org/jasig/portal
+      - name: Bootstrap gradle.properties for the uPortal build
+        env:
+          UPORTAL_VERSION: ${{ needs.uportal.outputs.version }}
+        run: |
+          cp gradle.properties.example gradle.properties
+          sed -i "s/^uPortalVersion=.*/uPortalVersion=$UPORTAL_VERSION/" gradle.properties
+          # The ar-XB test locale for the right-to-left spec (tests/ux/i18n/rtl-theme.spec.ts)
+          echo "testPortalLocales=ar_XB" >> gradle.properties
+          grep -E '^(uPortalVersion|testPortalLocales)=' gradle.properties
+      - name: Setup Java
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          # Runs the portal (JAVA_HOME) and the Gradle daemon
+          java-version: 21
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+          cache-read-only: true
+      - name: Use the Gradle downloads of this run
+        uses: ./.github/actions/gradle-downloads # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
+      - name: Point Gradle at the JDK 21 for its daemon
+        run: |
+          # setup-gradle may move GRADLE_USER_HOME (D:\a\.gradle on Windows runners)
+          gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$gradle_user_home"
+          echo "org.gradle.java.installations.fromEnv=JAVA_HOME_21_X64" >> "$gradle_user_home/gradle.properties"
+      - name: Initialize portal
+        run: ./gradlew -S portalInit
+      - name: Start Tomcat
+        run: ./gradlew -S tomcatStart && .github/scripts/wait-for-portlets.sh
+      - name: Install npm dependencies
+        run: npm ci
+      - name: Install the browser
+        uses: ./.github/actions/playwright-browsers # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
+        with:
+          browsers: ${{ matrix.browser }}
+      - name: Run ${{ matrix.suite }}
+        env:
+          ARGS: ${{ matrix.args }}
+        run: |
+          read -r -a args <<< "$ARGS"
+          npx playwright test "${args[@]}" --reporter=list 2>&1 | tee build-playwright.log
+          exit "${PIPESTATUS[0]}"
+      - name: Report failures and new snapshots
+        if: always()
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          {
+            echo "### Browsers: $SUITE"
+            echo '```'
+            sed -n '/^  [0-9]* \(passed\|failed\|flaky\|skipped\)/,$p' build-playwright.log 2> /dev/null | head -n 60
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          # The accessibility ratchet prints what it observed; keep it where the run shows it
+          grep -o 'observed={.*}' build-playwright.log 2> /dev/null | sort -u | head -n 10 |
+            while read -r line; do echo "::warning title=a11y observed::${line:0:4000}"; done
+          # A snapshot written by this run (none existed) is printed in the log as base64, between
+          # markers, so it can be committed (tests/visual/fetch-snapshots.sh)
+          if [ "$SUITE" = visual ]; then
+            git status --porcelain --untracked-files=all tests/visual/snapshots | sed 's/^?? //' |
+              while read -r file; do
+                echo "::notice title=new visual snapshot::$file"
+                echo "=== BEGIN SNAPSHOT $file"
+                base64 -w 0 "$file"
+                echo
+                echo "=== END SNAPSHOT $file"
+              done
+          fi
+      - name: Dump the threads at the job's time limit
+        if: cancelled()
+        run: .github/scripts/thread-dumps.sh
+      # The actual and diff images of a failed visual snapshot, and the screenshots and traces of
+      # the other suites, are only in test-results/
+      - name: Upload the failures
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-browsers-${{ matrix.suite }}
+          path: |
+            test-results/
+            .gradle/tomcat/logs/
+      - name: Stop Tomcat
+        if: always()
+        run: ./gradlew -S tomcatStop
+
+  # MOD-D29: SQL statements per key request against tests/query-budget/budgets.json, with
+  # p6spy in front of uPortal's JDBC driver in the deployed copy only (docs/query-budgets.md)
+  query-budgets:
+    name: "Query budgets: hsqldb"
+    # On every run of this workflow, because a change to uPortal's dependencies alone can raise the
+    # statement counts (MOD-D60).
+    needs: [uportal]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the uPortal build
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ needs.uportal.outputs.artifact }}
+          path: ~/.m2/repository/org/jasig/portal
+      - name: Bootstrap gradle.properties for the uPortal build
+        env:
+          UPORTAL_VERSION: ${{ needs.uportal.outputs.version }}
+        run: |
+          cp gradle.properties.example gradle.properties
+          sed -i "s/^uPortalVersion=.*/uPortalVersion=$UPORTAL_VERSION/" gradle.properties
+          grep '^uPortalVersion=' gradle.properties
+      - name: Setup Java
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          # Runs the portal (JAVA_HOME) and the Gradle daemon
+          java-version: 21
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+          cache-read-only: true
+      - name: Use the Gradle downloads of this run
+        uses: ./.github/actions/gradle-downloads # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
+      - name: Point Gradle at the JDK 21 for its daemon
+        run: |
+          # setup-gradle may move GRADLE_USER_HOME (D:\a\.gradle on Windows runners)
+          gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$gradle_user_home"
+          echo "org.gradle.java.installations.fromEnv=JAVA_HOME_21_X64" >> "$gradle_user_home/gradle.properties"
+      - name: Initialize portal
+        run: ./gradlew -S portalInit
+      - name: Count the statements of each key request
+        run: tests/query-budget/run.sh
+      - name: Check that key requests don't grow with the data
+        run: tests/query-budget/growth.sh
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Query budgets"
+            echo '```'
+            cat build/query-budget/results.txt 2> /dev/null || echo "no results"
+            echo '```'
+            echo "### Growth with the data"
+            echo '```'
+            cat build/query-budget/growth.txt 2> /dev/null || echo "no results"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Dump the threads at the job's time limit
+        if: cancelled()
+        run: .github/scripts/thread-dumps.sh build/query-budget
+      # The statements themselves, to compare with a run that passed
+      - name: Upload the statement log
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-query-budgets
+          path: |
+            build/query-budget/results.txt
+            build/query-budget/sql.log
+            build/query-budget/growth.txt
+            build/query-budget/growth-*.log
+            build/query-budget/threads-*.txt
+
+  # MOD-D29: a k6 load baseline (guest browsing, login, portlet rendering) against the stored
+  # baseline in tests/load/baseline.json, nightly, on PostgreSQL 18 (docs/load-tests.md)
+  load:
+    name: "Load baseline: postgres-18"
+    needs: [uportal]
+    if: ${{ needs.uportal.outputs.set == 'nightly' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # k6's official image, pinned by digest
+      K6_IMAGE: grafana/k6@sha256:e66db15b860113878fa74670e31f5e274830b7b6e42c8bff28b2f2d86a257603 # v2.3.0
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the uPortal build
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ needs.uportal.outputs.artifact }}
+          path: ~/.m2/repository/org/jasig/portal
+      - name: Bootstrap gradle.properties for the uPortal build
+        env:
+          UPORTAL_VERSION: ${{ needs.uportal.outputs.version }}
+        run: |
+          cp gradle.properties.example gradle.properties
+          sed -i "s/^uPortalVersion=.*/uPortalVersion=$UPORTAL_VERSION/" gradle.properties
+          grep '^uPortalVersion=' gradle.properties
+      - name: Setup Java
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          # Runs the portal (JAVA_HOME) and the Gradle daemon
+          java-version: 21
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+          cache-read-only: true
+      - name: Use the Gradle downloads of this run
+        uses: ./.github/actions/gradle-downloads # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
+      - name: Point Gradle at the JDK 21 for its daemon
+        run: |
+          # setup-gradle may move GRADLE_USER_HOME (D:\a\.gradle on Windows runners)
+          gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$gradle_user_home"
+          echo "org.gradle.java.installations.fromEnv=JAVA_HOME_21_X64" >> "$gradle_user_home/gradle.properties"
+      - name: Deploy on PostgreSQL 18 and start the portal
+        run: |
+          # The harness's helpers (tests/db/lib.sh) start the database and the portal
+          ROOT=$(pwd)
+          GRADLE_EXTRA=()
+          HTTP_PORT=8080
+          export ROOT HTTP_PORT
+          . tests/db/lib.sh
+          start_database postgres-18
+          use_vendor postgres-18
+          gradle -PdbVendor=postgres-18 tomcatInstall tomcatDeploy dbWait dbSetup dataInit -PdbWaitSeconds=600
+          start_portal postgres-18
+      - name: Run the load scenario
+        run: |
+          mkdir -p build/load
+          docker run --rm --network host --user "$(id -u):$(id -g)" -v "$PWD:/w" -w /w "$K6_IMAGE" \
+            run --quiet tests/load/portal.js
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Load baseline (k6, PostgreSQL 18)"
+            echo '```'
+            cat build/load/summary.txt 2> /dev/null || echo "no results"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -f build/load/summary.txt ]; then
+            echo "::notice title=load observed::$(grep '^observed=' build/load/summary.txt)"
+          fi
+      - name: Stop the portal
+        if: always()
+        run: ./gradlew -S tomcatStop -PdbVendor=postgres-18

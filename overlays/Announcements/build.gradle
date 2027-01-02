@@ -5,12 +5,16 @@ apply plugin: GradleImportExportPlugin
 apply plugin: GradlePlutoPlugin
 
 dependencies {
-    runtime "org.jasig.portlet:Announcements:${announcementsPortletVersion}@war"
-    compile configurations.jdbc
+    runtimeOnly "org.jasig.portlet:Announcements:${announcementsPortletVersion}@war"
+}
+
+configurations {
+    // Package the JDBC drivers declared in overlays/build.gradle into WEB-INF/lib
+    implementation.extendsFrom jdbc
 }
 
 war {
-    archiveName 'Announcements.war'
+    archiveFileName = 'Announcements.war'
     /*
      * For uPortal 5 (and beyond), the Community Best Practice for WAR files published to Maven
      * Central is that they should *not* contain JDBC driver jars;  all such WAR files are
@@ -35,32 +39,47 @@ war {
 
 import org.apereo.portal.start.shell.PortalShellInvoker
 
+// The deployed webapp's name;  task actions use this (Task.project is off limits at execution time)
+String webappName = project.name
+
 dependencies {
-    impexp configurations.jdbc
-    impexp "${portletApiDependency}"
-    impexp "${servletApiDependency}"
+    impexp rootProject.ext.portalPortletApi
+    impexp rootProject.ext.portalServletApi
 
     jdbc "org.jasig.portal:uPortal-hibernate3-dialects:${uPortalVersion}"
 }
 
+configurations {
+    impexp.extendsFrom jdbc
+}
+
 dataInit {
+    /*
+     * The portlets' dataInit tasks run one at a time (GradleImportExportPlugin). This fixes their
+     * order, CalendarPortlet, NewsReaderPortlet, Announcements, so that every run gives the same
+     * ids (MOD-I351). On PostgreSQL and Oracle the schema export of each of the three drops and
+     * creates the hibernate_sequence they share, and the root task dataInitHibernateSequence then
+     * moves it past their ids.
+     */
+    mustRunAfter ':overlays:NewsReaderPortlet:dataInit'
     /*
      * Drop (if present) then create the Hibernate-managed schema.
      */
     doLast {
         File serverBase = rootProject.file(rootProject.ext['buildProperties'].getProperty('server.base'))
-        File deployDir = rootProject.file(new File(serverBase, "webapps/${project.name}"))
+        File deployDir = rootProject.file(new File(serverBase, "webapps/${webappName}"))
 
         ant.setLifecycleLogLevel('INFO')
-        ant.java(fork: true, failonerror: true, dir: rootProject.projectDir, classname: 'org.jasig.portlet.announcements.SchemaCreator') {
+        ant.java(fork: true, jvm: rootProject.ext.portalJava, failonerror: true, dir: rootProject.projectDir, classname: 'org.jasig.portlet.announcements.SchemaCreator') {
+            rootProject.ext.dataInitJvmArgs.each { jvmarg(value: it) }
             classpath {
                 pathelement(location: "${deployDir}/WEB-INF/classes")
                 pathelement(location: "${deployDir}/WEB-INF/lib/*")
-                project.configurations.impexp.files.each {
+                configurations.impexp.files.each {
                     pathelement(location: it.absolutePath)
                 }
             }
-            sysproperty(key: 'portal.home', value: project.rootProject.ext['buildProperties'].getProperty('portal.home'))
+            sysproperty(key: 'portal.home', value: rootProject.ext['buildProperties'].getProperty('portal.home'))
             sysproperty(key: 'log4j.configuration', value: 'command-line.log4j.properties')
         }
     }
@@ -70,19 +89,20 @@ dataInit {
      */
     doLast {
         File serverBase = rootProject.file(rootProject.ext['buildProperties'].getProperty('server.base'))
-        File deployDir = rootProject.file(new File(serverBase, "webapps/${project.name}"))
+        File deployDir = rootProject.file(new File(serverBase, "webapps/${webappName}"))
         String implementationEntitiesLocation = PortalShellInvoker.createGroovySafePath(rootProject.ext['buildProperties'].getProperty('implementation.entities.location'))
 
         ant.setLifecycleLogLevel('INFO')
-        ant.java(fork: true, failonerror: true, dir: rootProject.projectDir, classname: 'org.jasig.portlet.announcements.Importer') {
+        ant.java(fork: true, jvm: rootProject.ext.portalJava, failonerror: true, dir: rootProject.projectDir, classname: 'org.jasig.portlet.announcements.Importer') {
+            rootProject.ext.dataInitJvmArgs.each { jvmarg(value: it) }
             classpath {
                 pathelement(location: "${deployDir}/WEB-INF/classes")
                 pathelement(location: "${deployDir}/WEB-INF/lib/*")
-                project.configurations.impexp.files.each {
+                configurations.impexp.files.each {
                     pathelement(location: it.absolutePath)
                 }
             }
-            sysproperty(key: 'portal.home', value: project.rootProject.ext['buildProperties'].getProperty('portal.home'))
+            sysproperty(key: 'portal.home', value: rootProject.ext['buildProperties'].getProperty('portal.home'))
             sysproperty(key: 'log4j.configuration', value: 'command-line.log4j.properties')
             arg(value: "${implementationEntitiesLocation}")
         }

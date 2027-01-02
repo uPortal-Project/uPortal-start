@@ -164,6 +164,8 @@ fabric.properties
 
 # Log file
 *.log
+# Cluster lock logs the overlap check is tested on (tests/cluster/cluster.sh)
+!tests/cluster/fixtures/*.log
 
 # BlueJ files
 *.ctxt
@@ -433,3 +435,15 @@ modules.xml
 ### Playwright ###
 test-results/
 playwright-report/
+
+# Vale (MOD-D35): downloaded by .github/scripts/vale.sh
+.github/vale/bin/
+.github/vale/styles/ai-tells/
+.github/vale/styles/ai-tells-commits/
+.github/vale/styles/.version
+
+# Left by a JVM that another one attaches to (TomcatProcess)
+.attach_pid*
+
+### Database dumps (etc/db/dump.sh) ###
+/db-dumps/

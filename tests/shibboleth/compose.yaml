@@ -1,0 +1,57 @@
+# Shibboleth's service provider (Apache httpd with mod_shib, and shibd) in front of the portal, and its
+# identity provider, for the specs of this directory. start.sh sets SHIBBOLETH_OUT and runs this.
+#
+# The images are the ones that Internet2 maintains for universities (InCommon Trusted Access Platform).
+name: uportal-shibboleth
+services:
+  idp:
+    image: i2incommon/shib-idp:5.3.0_20261202_rocky10_multiarch@sha256:d7f83cfc460c8120effb973f178cccae4d4c33b4847ee935c689791034b42417
+    environment:
+      JAVA_OPTS: -Xmx768m
+    ports:
+      - 127.0.0.1:9443:443
+    volumes:
+      - ./idp/attribute-filter.xml:/opt/shibboleth-idp/conf/attribute-filter.xml:ro
+      - ./idp/attribute-resolver.xml:/opt/shibboleth-idp/conf/attribute-resolver.xml:ro
+      - ./idp/metadata-providers.xml:/opt/shibboleth-idp/conf/metadata-providers.xml:ro
+      - ./idp/password-authn-config.xml:/opt/shibboleth-idp/conf/authn/password-authn-config.xml:ro
+      - ${SHIBBOLETH_OUT:?run start.sh}/idp/people.htpasswd:/opt/shibboleth-idp/credentials/people.htpasswd:ro
+      - ${SHIBBOLETH_OUT}/idp/idp-signing.crt:/opt/shibboleth-idp/credentials/idp-signing.crt:ro
+      - ${SHIBBOLETH_OUT}/idp/idp-signing.key:/opt/shibboleth-idp/credentials/idp-signing.key:ro
+      - ${SHIBBOLETH_OUT}/idp/idp-encryption.crt:/opt/shibboleth-idp/credentials/idp-encryption.crt:ro
+      - ${SHIBBOLETH_OUT}/idp/idp-encryption.key:/opt/shibboleth-idp/credentials/idp-encryption.key:ro
+      - ${SHIBBOLETH_OUT}/metadata/sp-metadata.xml:/opt/shibboleth-idp/metadata/sp-metadata.xml:ro
+      - ${SHIBBOLETH_OUT}/tls/localhost.crt:/opt/certs/idp-default.crt:ro
+      - ${SHIBBOLETH_OUT}/tls/localhost.key:/opt/certs/idp-default.key:ro
+  sp:
+    image: i2incommon/shibboleth_sp:3.6.1_11302026_rocky10_multiarch@sha256:1f8b971f1c6d676dd2eac055fdc0adacdbbc581bdc4f356a291e916d52492bb4
+    # The host's network, so that httpd reaches Tomcat's AJP connector on 127.0.0.1 and nothing else
+    # can. httpd listens only on the ports of portal.conf.
+    network_mode: host
+    command:
+      - sh
+      - -c
+      - |
+        sed -i '/^Listen 80$$/d' /etc/httpd/conf/httpd.conf
+        install -o shibd -g shibd -m 600 /out/sp/*.key /etc/shibboleth/
+        install -o shibd -g shibd -m 644 /out/sp/*.crt /etc/shibboleth/
+        exec /usr/local/bin/startup.sh
+    healthcheck:
+      # The image's own check asks port 443
+      test:
+        [
+          CMD,
+          curl,
+          --fail,
+          --silent,
+          --cacert,
+          /out/tls/ca.crt,
+          --output,
+          /dev/null,
+          "https://localhost:8443/Shibboleth.sso/Status",
+        ]
+    volumes:
+      - ./sp/portal.conf:/etc/httpd/conf.d/ssl.conf:ro
+      - ./sp/shibboleth2.xml:/etc/shibboleth/shibboleth2.xml:ro
+      - ./sp/attribute-map.xml:/etc/shibboleth/attribute-map.xml:ro
+      - ${SHIBBOLETH_OUT}:/out:ro

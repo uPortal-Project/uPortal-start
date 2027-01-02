@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Licensed to Apereo under one or more contributor license
+    agreements. See the NOTICE file distributed with this work
+    for additional information regarding copyright ownership.
+    Apereo licenses this file to you under the Apache License,
+    Version 2.0 (the "License"); you may not use this file
+    except in compliance with the License.  You may obtain a
+    copy of the License at the following location:
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied.  See the License for the
+    specific language governing permissions and limitations
+    under the License.
+
+-->
+<!--
+ | The logging of the data import, export and schema tools in CI (MOD-D53), used instead of
+ | command-line.logback.xml when PortalShellInvoker.quietImport() is true: the CI environment
+ | variable is set, or -PquietImport is given. It keeps warnings and errors and drops the INFO
+ | line that each imported entity, each SQL statement and each Cernunnos script run wrote, about
+ | 5000 lines for one dataInit. The data import prints one summary line per entity type instead.
+ |
+ | The portlet overlays' import scripts (Calendar, News Reader, Simple Content) also load this file,
+ | by its path, in place of the command-line.logback.xml their own WEB-INF/classes holds.
+ +-->
+<configuration>
+  <contextName>uPortal-command-line</contextName>
+
+  <contextListener class="ch.qos.logback.classic.jul.LevelChangePropagator">
+    <resetJUL>true</resetJUL>
+  </contextListener>
+
+  <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <pattern>%-5level [%date{mm:ss.SSS}] %m%n</pattern>
+    </encoder>
+  </appender>
+
+  <root level="WARN">
+    <appender-ref ref="CONSOLE"/>
+  </root>
+
+  <!-- tests/db/harness.sh reads the dialect Hibernate chose (HHH000400) from this line -->
+  <logger name="org.hibernate.dialect" additivity="false" level="INFO">
+    <appender-ref ref="CONSOLE"/>
+  </logger>
+
+  <!--
+   | The same quiet loggers as command-line.logback.xml. org.apereo.portal stays at WARN, so a
+   | failed entity ("Failed: ...") and the exception that stops the import are still printed.
+   +-->
+  <logger name="org.apereo.portal" additivity="false" level="WARN">
+    <appender-ref ref="CONSOLE"/>
+  </logger>
+
+  <!--
+   | Tomcat's JDBC pool reports each SQL statement that failed (java.util.logging, which
+   | LevelChangePropagator sets from this level): the drops of objects that do not exist, 117 lines
+   | for one dataInit. A statement that must succeed throws instead.
+   +-->
+  <logger name="org.apache.tomcat.jdbc.pool.interceptor.SlowQueryReport" additivity="false" level="ERROR">
+    <appender-ref ref="CONSOLE"/>
+  </logger>
+
+  <!-- Hide Validation Query Resolution Warnings, not all DBs may be working during import/export -->
+  <logger name="org.apereo.portal.utils.jdbc.DelayedValidationQueryResolverImpl" additivity="false" level="ERROR"/>
+  <logger name="org.apereo.portal.jdbc.TomcatDataSourceFactory" additivity="false" level="ERROR"/>
+
+  <!-- Hide some bad Hibernate log messages -->
+  <logger name="org.hibernate.cfg.annotations.reflection.JPAOverriddenAnnotationReader" additivity="false" level="ERROR"/>
+  <logger name="org.hibernate.ejb.metamodel.MetadataContext" additivity="false" level="FATAL"/>
+  <logger name="org.hibernate.orm.jdbc.error" additivity="false" level="OFF"/>
+  <logger name="org.hibernate.orm.jdbc.warn" additivity="false" level="OFF"/>
+
+  <!-- Hide some bad JGroups log messages -->
+  <logger name="org.jgroups.protocols" additivity="false" level="WARN"/>
+
+  <!-- Hide some warning messages associated with PAGS and Person Directory for group import -->
+  <logger name="org.jasig.services.persondir.support.MergingPersonAttributeDaoImpl" additivity="false" level="ERROR"/>
+  <logger name="org.apereo.portal.persondir.support.PersonManagerCurrentUserProvider" additivity="false" level="ERROR"/>
+  <logger name="org.jasig.services.persondir.support.AdditionalDescriptorsPersonAttributeDao" additivity="false" level="ERROR"/>
+  <logger name="org.apereo.portal.groups.pags.testers.ThemeNameEqualsIgnoreCaseTester" additivity="false" level="ERROR"/>
+  <logger name="org.hibernate.engine.jdbc.internal.JdbcResourceRegistryImpl" additivity="false" level="ERROR"/>
+</configuration>

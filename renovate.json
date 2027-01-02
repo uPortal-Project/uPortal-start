@@ -2,14 +2,50 @@
   "extends": [
     "config:base",
     ":preserveSemverRanges",
-    ":masterIssue"
+    ":masterIssue",
+    "helpers:pinGitHubActionDigests"
   ],
   "gradle-lite": {
     "enabled": true
   },
   "major": { "masterIssueApproval": true },
   "renovateFork": true,
+  "ignorePaths": [
+    "**/node_modules/**",
+    "**/bower_components/**",
+    "**/vendor/**",
+    "**/examples/**",
+    "**/__tests__/**",
+    "**/test/**",
+    "**/__fixtures__/**"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Database images in the workflow matrices, pinned as name:tag@digest (MOD-D25). The github-actions manager reads only literal service and container images, not matrix values.",
+      "managerFilePatterns": ["/^\\.github/workflows/[^/]+\\.ya?ml$/"],
+      "matchStrings": [
+        "image: (?<depName>[a-z0-9][a-z0-9./_-]*):(?<currentValue>[A-Za-z0-9][A-Za-z0-9._-]*)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "Database images of the harness and copy-migration vendors (tests/db/vendors), the session stores of tests/redis, and the scanner of tests/docker, pinned as name:tag@digest. ignorePaths repeats the preset's list without **/tests/**, so these files are read; no other package file lives under tests/.",
+      "managerFilePatterns": ["/^tests/db/vendors/[^/]+\\.properties$/", "/^tests/redis/servers\\.properties$/", "/^tests/docker/scanner\\.properties$/"],
+      "matchStrings": [
+        "\\w+\\.image=(?<depName>[a-z0-9][a-z0-9./_-]*):(?<currentValue>[A-Za-z0-9][A-Za-z0-9._-]*)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ],
   "packageRules": [
+    {
+      "description": "Redis has the BSD license up to 7.2 only (tests/redis/servers.properties)",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["redis"],
+      "allowedVersions": "<7.3"
+    },
     {
       "groupName": "uPortal",
       "packagePatterns": [
@@ -41,12 +77,6 @@
       ]
     },
     {
-      "groupName": "User Type",
-      "packagePatterns": [
-        "^org.jadira.usertype:usertype.core"
-      ]
-    },
-    {
       "groupName": "JAXB2",
       "packagePatterns": [
         "^org.jvnet.jaxb2_commons"
@@ -69,6 +99,52 @@
         "^com.amazonaws"
       ],
       "schedule": "on Monday"
+    },
+    {
+      "groupName": "database images",
+      "matchManagers": ["custom.regex"],
+      "matchDatasources": ["docker"]
+    },
+    {
+      "description": "A database server's release series (PostgreSQL 18, MySQL 8.4, MariaDB 10.11) is part of the supported matrix (MOD-D25): a new runtime series needs a new vendor file and baseline, and a migration source stays on its series. Only digests and patch versions are updated automatically.",
+      "matchManagers": ["custom.regex"],
+      "matchDatasources": ["docker"],
+      "matchUpdateTypes": ["major", "minor"],
+      "enabled": false
+    },
+    {
+      "description": "The scanner of the Docker images (tests/docker/scan.sh) is no part of a supported matrix, so it takes every version. It waits a week, because bad releases of a scanner have been published before.",
+      "groupName": "image scanner",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["aquasec/trivy"],
+      "matchUpdateTypes": ["major", "minor", "patch", "digest"],
+      "minimumReleaseAge": "7 days",
+      "enabled": true
+    },
+    {
+      "description": "A new version of an action waits a week, so that others notice a bad one first. Those of publish-demo-image.yml decide what is published.",
+      "matchManagers": ["github-actions"],
+      "minimumReleaseAge": "7 days"
+    },
+    {
+      "description": "A tag of an action that points to another commit than before isn't taken over. Renovate would count its week from the first release of that version, so there would be no wait. A new version is a new update.",
+      "matchManagers": ["github-actions"],
+      "matchDatasources": ["github-tags", "github-releases", "github-digest"],
+      "matchUpdateTypes": ["digest"],
+      "enabled": false
+    },
+    {
+      "description": "The registry in the rehearsal of publish-demo-image.yml. The base image, eclipse-temurin, has no wait, because its new digests bring the fixes for Java.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["registry"],
+      "minimumReleaseAge": "7 days"
+    },
+    {
+      "description": "The Java version of the Docker images (docker/Dockerfile*) is a decision. Only its updates are automatic.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["eclipse-temurin"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
     }
   ]
 }

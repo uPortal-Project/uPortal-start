@@ -1,0 +1,670 @@
+import java.sql.Connection
+import java.util.concurrent.TimeUnit
+import org.apereo.portal.start.db.DatabaseContents
+import org.apereo.portal.start.db.DbConnector
+import org.apereo.portal.start.db.GeneratorInventory
+import org.apereo.portal.start.db.PostgresLobReport
+import org.apereo.portal.start.db.SchemaSnapshot
+import org.apereo.portal.start.db.SnapshotComparison
+import org.apereo.portal.start.db.SourceSeed
+
+/*
+ * Database upgrade harness (see docs/db-upgrade-harness.md).
+ *
+ * -PdbVendor=<name> selects tests/db/vendors/<name>.properties. With it set:
+ *   - the vendor's JDBC driver is added to the overlays' 'jdbc' configuration (overlays/build.gradle);
+ *   - tomcatConfig (run by tomcatInstall) appends the vendor's connection settings to
+ *     ${server.home}/portal/global.properties, so dataInit and Tomcat use that database;
+ *   - the db* tasks below can wait for, snapshot and verify that database.
+ * -PdbHost, -PdbPort, -PdbUrl, -PdbUser and -PdbPassword override the vendor defaults
+ * (or set ORG_GRADLE_PROJECT_dbPassword etc. in the environment). -PdbExternal=true says that the
+ * database at the default address isn't in the container that tests/db/lib.sh starts.
+ */
+
+/*
+ * The baseline is tests/db/snapshots/<major.minor.patch of uPortalVersion> when one is recorded
+ * there, else 5.17 for uPortal 5 and 6.0 for any other; -PdbBaseline overrides it.
+ */
+String defaultDbBaseline() {
+    def version = (uPortalVersion =~ /^(\d+\.\d+\.\d+)/)
+    if (version.find() && file("tests/db/snapshots/${version.group(1)}").directory) {
+        return version.group(1)
+    }
+    return jakarta ? '6.0' : '5.17'
+}
+
+ext {
+    dbVendor = findProperty('dbVendor')
+    dbBaseline = findProperty('dbBaseline') ?: defaultDbBaseline()
+    dbHarness = null
+}
+
+configurations {
+    dbHarnessDriver
+}
+
+/*
+ * Reads tests/db/vendors/<vendor>.properties into a map of connection settings. Gradle properties
+ * named <prefix>Host, <prefix>Port, <prefix>Url, <prefix>User and <prefix>Password override the
+ * vendor defaults (prefix 'db' for -PdbVendor; 'sourceDb' / 'targetDb' for dbMigrate).
+ */
+Closure<Map> loadDbVendor = { String vendor, String prefix ->
+    File vendorFile = file("tests/db/vendors/${vendor}.properties")
+    if (!vendorFile.file) {
+        String known = file('tests/db/vendors').list()?.findAll { it.endsWith('.properties') }?.collect { it - '.properties' }?.sort()?.join(', ')
+        throw new GradleException("Unknown ${prefix}Vendor '${vendor}'; expected one of: ${known}")
+    }
+    Properties v = new Properties()
+    vendorFile.withInputStream { v.load(it) }
+    Map<String, String> tokens = [
+        dbHost: findProperty("${prefix}Host") ?: 'localhost',
+        dbPort: findProperty("${prefix}Port") ?: v.getProperty('host.port', ''),
+        hsqlPort: hsqlPort,
+        hsqldbVersion: hsqldbVersion,
+    ]
+    Closure<String> fill = { String s ->
+        s == null ? null : tokens.inject(s) { String acc, String k, String val -> acc.replace("@${k}@", val) }
+    }
+    return [
+        vendor: vendor,
+        driver: fill(v.getProperty('jdbc.driver')),
+        driverClass: v.getProperty('hibernate.connection.driver_class'),
+        url: findProperty("${prefix}Url") ?: fill(v.getProperty('hibernate.connection.url')),
+        username: findProperty("${prefix}User") ?: v.getProperty('hibernate.connection.username'),
+        password: findProperty("${prefix}Password") ?: v.getProperty('hibernate.connection.password', ''),
+        validationQuery: v.getProperty('hibernate.connection.validationQuery'),
+        // Used by the bundled portlets only; uPortal resolves its dialect from the JDBC metadata
+        dialect: v.getProperty('hibernate.dialect'),
+        setupUrl: fill(v.getProperty('setup.url')),
+        setupUser: findProperty("${prefix}SetupUser") ?: v.getProperty('setup.username'),
+        setupPassword: findProperty("${prefix}SetupPassword") ?: v.getProperty('setup.password'),
+        setupSql: v.stringPropertyNames().findAll { it.startsWith('setup.sql.') }
+                .sort { it.substring('setup.sql.'.length()) as int }.collect { fill(v.getProperty(it)) },
+        sequenceValues: SnapshotComparison.SequenceValues.valueOf(
+                v.getProperty('verify.sequenceValues', 'exact').trim().toUpperCase(Locale.ROOT)),
+        // portlet.<file>.<key>=<value>: <key>=<value> for ${portal.home}/<file>.properties
+        portletSettings: v.stringPropertyNames().findAll { it ==~ /portlet\.[^.]+\..+/ }.sort()
+                .groupBy { it.split('\\.')[1] }
+                .collectEntries { name, keys -> [(name): keys.collectEntries { [(it.substring("portlet.${name}.".length())): fill(v.getProperty(it))] }] },
+    ]
+}
+
+if (dbVendor) {
+    project.ext.dbHarness = loadDbVendor(dbVendor, 'db')
+    dependencies {
+        dbHarnessDriver dbHarness.driver
+    }
+
+    /*
+     * Point ${portal.home}/global.properties at the harness database. Later lines of a properties
+     * file win, so the appended block overrides the HSQLDB defaults copied from etc/portal.
+     */
+    tomcatConfig.doLast {
+        String serverHome = rootProject.ext['buildProperties'].getProperty('server.home')
+        File global = file("${serverHome}/portal/global.properties")
+        Closure<String> esc = { String s -> (s ?: '').replace('\\', '\\\\') }
+        global.append("""
+
+##
+## Database upgrade harness (-PdbVendor=${dbVendor}); overrides the settings above.
+##
+hibernate.connection.driver_class=${esc(dbHarness.driverClass)}
+hibernate.connection.url=${esc(dbHarness.url)}
+hibernate.connection.username=${esc(dbHarness.username)}
+hibernate.connection.password=${esc(dbHarness.password)}
+hibernate.connection.validationQuery=${esc(dbHarness.validationQuery)}
+hibernate.dialect=${esc(dbHarness.dialect)}
+""", 'ISO-8859-1')
+        logger.lifecycle("Pointed ${global} at the ${dbVendor} database ${dbHarness.url}")
+
+        /*
+         * A portlet that reads ${portal.home}/<file>.properties after global.properties gets the
+         * vendor's portlet.<file>.* settings there, e.g. a dialect its own Hibernate knows.
+         */
+        dbHarness.portletSettings.each { String name, Map<String, String> settings ->
+            File portletFile = file("${serverHome}/portal/${name}.properties")
+            portletFile.append("""
+
+##
+## Database upgrade harness (-PdbVendor=${dbVendor}); overrides global.properties for this portlet.
+##
+${settings.collect { k, val -> "${k}=${esc(val)}" }.join('\n')}
+""", 'ISO-8859-1')
+            logger.lifecycle("Wrote the ${dbVendor} settings ${settings.keySet()} to ${portletFile}")
+        }
+    }
+}
+
+Map requireHarness() {
+    if (!dbHarness) {
+        throw new GradleException('This task needs -PdbVendor=<name>; see tests/db/vendors and docs/db-upgrade-harness.md')
+    }
+    return dbHarness
+}
+
+DbConnector harnessConnector() {
+    Map h = requireHarness()
+    return new DbConnector(configurations.dbHarnessDriver.files, h.driverClass, h.url, h.username, h.password)
+}
+
+File harnessOutputDir() {
+    return file("build/db-harness/${requireHarness().vendor}")
+}
+
+File harnessBaselineDir() {
+    return file("tests/db/snapshots/${dbBaseline}/${requireHarness().vendor}")
+}
+
+DbConnector setupConnector() {
+    Map h = requireHarness()
+    return new DbConnector(configurations.dbHarnessDriver.files, h.driverClass, h.setupUrl, h.setupUser, h.setupPassword)
+}
+
+/*
+ * Why the container that tests/db/lib.sh starts for the vendor can't answer any more, or null when
+ * it still can or when that isn't known. A database given by -PdbHost, -PdbPort, -PdbUrl or
+ * -PdbExternal isn't in that container, and an old one can still be there.
+ */
+String stoppedContainer() {
+    if (['dbHost', 'dbPort', 'dbUrl', 'dbExternal'].any { findProperty(it) }) {
+        return null
+    }
+    String name = "uportal-dbh-${dbVendor}"
+    try {
+        Process inspect = ['docker', 'inspect', '-f', '{{.State.Status}}, exit code {{.State.ExitCode}}', name].execute()
+        if (!inspect.waitFor(5, TimeUnit.SECONDS)) {
+            inspect.destroyForcibly()
+            return null
+        }
+        String state = inspect.inputStream.text.trim()
+        return inspect.exitValue() == 0 && state.startsWith('exited') ? "the container ${name} has ${state}" : null
+    } catch (IOException ignored) {
+        return null
+    }
+}
+
+task dbWait {
+    group 'Database harness'
+    description 'Waits until the -PdbVendor database server accepts JDBC connections (-PdbWaitSeconds, default 300)'
+
+    doLast {
+        int seconds = (findProperty('dbWaitSeconds') ?: '300') as int
+        // A vendor with setup statements has no application database yet; wait for the server
+        DbConnector connector = requireHarness().setupSql ? setupConnector() : harnessConnector()
+        connector.waitUntilAvailable(seconds, { logger.lifecycle(it) }, { stoppedContainer() })
+    }
+}
+
+task dbSetup {
+    group 'Database harness'
+    description 'Runs the vendor\'s one-time setup statements (setup.sql.N), e.g. CREATE DATABASE on SQL Server'
+    mustRunAfter dbWait
+
+    doLast {
+        Map h = requireHarness()
+        if (!h.setupSql) {
+            logger.lifecycle("No setup statements for ${h.vendor}")
+            return
+        }
+        int seconds = (findProperty('dbWaitSeconds') ?: '300') as int
+        DbConnector admin = setupConnector()
+        admin.waitUntilAvailable(seconds, { logger.lifecycle(it) }, { stoppedContainer() })
+        Connection c = admin.connect()
+        try {
+            h.setupSql.each { String sql ->
+                logger.lifecycle("Setup: ${sql}")
+                c.createStatement().withCloseable { it.execute(sql) }
+            }
+        } finally {
+            c.close()
+        }
+        harnessConnector().waitUntilAvailable(seconds, { logger.lifecycle(it) }, { stoppedContainer() })
+    }
+}
+
+task dbSnapshot {
+    group 'Database harness'
+    description 'Writes schema.txt, schema-normalized.txt and generators.txt for -PdbVendor to build/db-harness/<vendor>'
+    dependsOn portalProperties
+
+    doLast {
+        Map h = requireHarness()
+        String serverHome = rootProject.ext['buildProperties'].getProperty('server.home')
+        String serverBase = rootProject.ext['buildProperties'].getProperty('server.base')
+        File webapp = file("${serverBase}/webapps/uPortal")
+        File webLib = new File(webapp, 'WEB-INF/lib')
+        if (!webLib.directory) {
+            throw new GradleException("${webLib} not found; deploy uPortal first (:overlays:uPortal:tomcatDeploy). " +
+                    'The generator inventory reads the entity classes of the deployed uPortal.')
+        }
+        // Without logback, uPortal's logback.xml (which logs under ${catalina.base}) stays inactive
+        List<File> jars = (webLib.listFiles() as List).findAll { it.name.endsWith('.jar') && !it.name.startsWith('logback-') }.sort()
+        List<File> classpath = [new File(webapp, 'WEB-INF/classes')] + jars +
+                (file("${serverHome}/lib").listFiles() ?: []).findAll { it.name.endsWith('.jar') } +
+                (file("${serverHome}/shared/lib").listFiles() ?: []).findAll { it.name.endsWith('.jar') }
+        List<File> scanned = jars.findAll { it.name.startsWith('uPortal-') } + [new File(webapp, 'WEB-INF/classes')]
+
+        File out = harnessOutputDir()
+        out.mkdirs()
+        Connection c = harnessConnector().connect()
+        try {
+            GeneratorInventory inventory = GeneratorInventory.scan(classpath, scanned, c)
+            Set<String> generatorObjects = new TreeSet<>(String.CASE_INSENSITIVE_ORDER)
+            inventory.generatorsByName.values().flatten().each { GeneratorInventory.GeneratorDef d ->
+                if (d.kind == 'sequence' && d.attrs.sequenceName) generatorObjects << (String) d.attrs.sequenceName
+                if (d.kind == 'table') generatorObjects << ((String) d.attrs.table ?: 'hibernate_sequences')
+            }
+            SchemaSnapshot snapshot = SchemaSnapshot.read(c, generatorObjects)
+            Map<String, String> header = [
+                'vendor': h.vendor,
+                'uPortalVersion': uPortalVersion,
+                'dialect (resolved by the deployed uPortal)': inventory.dialect,
+            ]
+            new File(out, SnapshotComparison.SCHEMA).setText(snapshot.render(false, header).join('\n') + '\n', 'UTF-8')
+            new File(out, SnapshotComparison.NORMALIZED).setText(snapshot.render(true, header).join('\n') + '\n', 'UTF-8')
+            new File(out, SnapshotComparison.NEXT_VALUES).setText(
+                    snapshot.nextValues(c).collect { String name, String value -> "${name} ${value}\n" }.join(''), 'UTF-8')
+            new File(out, SnapshotComparison.GENERATORS).setText(inventory.render(snapshot, c, header).join('\n') + '\n', 'UTF-8')
+            logger.lifecycle("Snapshot of ${h.vendor} (${snapshot.productName} ${snapshot.productVersion}) written to ${out}")
+            logger.lifecycle("  ${snapshot.tableNames.size()} tables, ${snapshot.sequenceInfo.size()} sequences, " +
+                    "${inventory.ids.size()} generated ids; uPortal dialect: ${inventory.dialect}")
+        } finally {
+            c.close()
+        }
+    }
+}
+
+task dbClearDescriptions {
+    group 'Database harness'
+    description 'Test helper of tests/db/round-trip.sh: clears the description of some generated groups and of every user\'s respondr profile'
+
+    doLast {
+        harnessConnector().connect().withCloseable { Connection c ->
+            c.autoCommit = true
+            c.createStatement().withCloseable { statement ->
+                int groups = statement.executeUpdate(
+                        "UPDATE UP_GROUP SET DESCRIPTION = NULL WHERE GROUP_NAME LIKE 'RT Group 0000%'")
+                int profiles = statement.executeUpdate(
+                        "UPDATE UP_USER_PROFILE SET DESCRIPTION = NULL WHERE PROFILE_FNAME = 'respondr'")
+                logger.lifecycle("${groups} groups and ${profiles} profiles have no description now")
+            }
+        }
+    }
+}
+
+task dbContents {
+    group 'Database harness'
+    description 'Writes the contents of uPortal\'s tables without generated ids to -PcontentsDir, for a comparison of two databases'
+
+    doLast {
+        if (!findProperty('contentsDir')) {
+            throw new GradleException('dbContents needs -PcontentsDir=<dir>')
+        }
+        File out = file(findProperty('contentsDir'))
+        harnessConnector().connect().withCloseable { Connection c -> DatabaseContents.read(c).write(out) }
+        logger.lifecycle("Contents of ${requireHarness().vendor} written to ${out}")
+    }
+}
+
+task dbVerify {
+    group 'Database harness'
+    description 'Compares build/db-harness/<vendor> with tests/db/snapshots/<dbBaseline>/<vendor> (-PdbBaseline, default 5.17 or 6.0 by uPortalVersion), ' +
+            'plus the row-count deltas, removed generator definitions and added indexes in tests/db/snapshots/<dbBaseline>/intended-changes.txt; ' +
+            'fails on any drift'
+    mustRunAfter dbSnapshot
+
+    doLast {
+        Map h = requireHarness()
+        File baseline = harnessBaselineDir()
+        File current = harnessOutputDir()
+        File intendedFile = new File(baseline.parentFile, SnapshotComparison.INTENDED_CHANGES)
+        List<SnapshotComparison.IntendedChange> intended
+        try {
+            intended = SnapshotComparison.readIntendedChanges(intendedFile)
+        } catch (IllegalArgumentException e) {
+            throw new GradleException(e.message)
+        }
+        List<SnapshotComparison.DeclarationChange> declarations = SnapshotComparison.readDeclarationChanges(intendedFile)
+        List<SnapshotComparison.IndexChange> indexes = SnapshotComparison.readIndexChanges(intendedFile, h.vendor)
+        SnapshotComparison result = SnapshotComparison.compare(baseline, current, h.sequenceValues, intended, declarations, indexes)
+        List<String> report = result.report("Database harness: ${h.vendor} (${current}) compared with ${baseline}")
+        File reportFile = new File(current, 'drift-report.txt')
+        reportFile.setText(report.join('\n') + '\n', 'UTF-8')
+        report.take(200).each { logger.lifecycle(it) }
+        if (report.size() > 200) {
+            logger.lifecycle("... ${report.size() - 200} more lines in ${reportFile}")
+        }
+        if (!result.zeroDrift) {
+            throw new GradleException("Database drift for ${h.vendor}; see ${reportFile}")
+        }
+    }
+}
+
+task dbVerifyCopy {
+    group 'Database harness'
+    description 'Checks a snapshot of a database that dbMigrate filled: the schema of the baseline, and no generator behind the ids in use'
+    mustRunAfter dbSnapshot
+
+    doLast {
+        List<String> problems = SnapshotComparison.problemsOfCopy(harnessBaselineDir(), harnessOutputDir())
+        if (problems) {
+            throw new GradleException("The copy in ${requireHarness().vendor} differs from ${harnessBaselineDir()}:\n" + problems.join('\n'))
+        }
+        logger.lifecycle("The copy in ${requireHarness().vendor} has the schema of ${harnessBaselineDir()}, and the generators are above the ids in use")
+    }
+}
+
+int seedLength() {
+    return (findProperty('dbSeedLength') ?: '40000') as int
+}
+
+task dbSeed {
+    group 'Database harness'
+    description 'G-migrate: adds rows to the tables of uPortal 5.17 that a short use leaves empty (-PdbSeedCharset for a database without Unicode, -PdbSeedLength for the longest event)'
+
+    doLast {
+        harnessConnector().connect().withCloseable { Connection c ->
+            SourceSeed.write(c, findProperty('dbSeedCharset'), seedLength()).each { String table, Integer rows -> logger.lifecycle("  ${table}: ${rows}") }
+        }
+    }
+}
+
+task dbVerifySeed {
+    group 'Database harness'
+    description 'G-migrate: checks that the rows of dbSeed and of the use of the portal are in the target'
+
+    doLast {
+        Map<String, Integer> fresh = [:]
+        SnapshotComparison.sections(new File(harnessBaselineDir(), SnapshotComparison.NORMALIZED).readLines('UTF-8'))['[row counts]'].each {
+            fresh[it.split(' ')[0]] = it.split(' ')[1] as int
+        }
+        harnessConnector().connect().withCloseable { Connection c ->
+            List<String> missing = SourceSeed.missing(c, fresh, findProperty('dbSeedCharset'), seedLength())
+            if (missing) throw new GradleException("Not in ${requireHarness().vendor} after the copy:\n" + missing.join('\n'))
+        }
+        logger.lifecycle('The rows of the source are in the target')
+    }
+}
+
+task dbRecord {
+    group 'Database harness'
+    description 'Records build/db-harness/<vendor> as the baseline tests/db/snapshots/<dbBaseline>/<vendor> (a new one; -PdbRecordReplace to overwrite)'
+    mustRunAfter dbSnapshot
+
+    doLast {
+        File from = harnessOutputDir()
+        File to = harnessBaselineDir()
+        // A recorded baseline is a contract: replacing one needs a logged reason (e.g. MOD-I83)
+        if (new File(to, SnapshotComparison.SCHEMA).file && !project.hasProperty('dbRecordReplace')) {
+            throw new GradleException("${to} is already recorded; record a new baseline directory instead, " +
+                    'or pass -PdbRecordReplace when the replacement has a logged reason (docs/db-upgrade-harness.md)')
+        }
+        to.mkdirs()
+        (SnapshotComparison.FILES + ['lob-report.txt']).each { String name ->
+            File f = new File(from, name)
+            if (f.file) {
+                new File(to, name).bytes = f.bytes
+                logger.lifecycle("Recorded ${new File(to, name)}")
+            }
+        }
+    }
+}
+
+task dbLobReport {
+    group 'Database harness'
+    description 'PostgreSQL only: lists the columns that hold large-object OIDs and what vacuumlo would delete (MOD-I24)'
+    mustRunAfter dbSnapshot
+
+    doLast {
+        Connection c = harnessConnector().connect()
+        try {
+            if (SchemaSnapshot.familyOf(c.metaData.databaseProductName, c.metaData.databaseProductVersion) != SchemaSnapshot.Family.POSTGRESQL) {
+                logger.lifecycle("dbLobReport only applies to PostgreSQL; skipping ${dbVendor}")
+                return
+            }
+            List<String> report = PostgresLobReport.run(c)
+            File out = harnessOutputDir()
+            out.mkdirs()
+            String name = findProperty('dbLobReportName') ?: 'lob-report.txt'
+            new File(out, name).setText(report.join('\n') + '\n', 'UTF-8')
+            report.each { logger.lifecycle(it) }
+        } finally {
+            c.close()
+        }
+    }
+}
+
+/*
+ * Ordering when the tasks share one command line: database ready -> dataInit -> snapshot.
+ */
+subprojects {
+    tasks.matching { it.name == 'dataInit' }.all { Task t ->
+        t.mustRunAfter rootProject.tasks.dbWait, rootProject.tasks.dbSetup
+        rootProject.tasks.dbSnapshot.mustRunAfter t
+        rootProject.tasks.dbLobReport.mustRunAfter t
+    }
+}
+
+/*
+ * The bundled portlets that map their ids with Hibernate's "native" generator (and
+ * NotificationPortlet's JPA AUTO ids) draw them from one sequence, hibernate_sequence, on
+ * PostgreSQL and Oracle. The other databases give these tables identity columns. The schema
+ * export in the dataInit of Announcements, CalendarPortlet and NewsReaderPortlet drops and creates
+ * that sequence, so the sequence hands out again the ids that a portlet imported before it already
+ * uses. When Calendar's dataInit came last, Announcements' EMERGENCY topic took a used id and
+ * Announcements failed to start (MOD-I351). After the dataInit tasks, this task
+ * moves the sequence past the highest id in every table that uses it. It never moves it back.
+ */
+Map<String, String> hibernateSequenceIds = [
+    // Announcements, CalendarPortlet, NewsReaderPortlet, BookmarksPortlet and FeedbackPortlet:
+    // <generator class="native"/> in their hibernate-mappings/*.hbm.xml
+    ANNOUNCEMENT: 'ANN_ID', TOPIC: 'TOPIC_ID', SUBSCRIPTION: 'SUB_ID',
+    CALENDAR_CONFIGURATION: 'CALENDAR_CONFIGURATION_ID', CALENDAR_STORE: 'CALENDAR_ID',
+    NEWS_CONFIGURATION: 'NEWS_CONFIGURATION_ID', NEWS_DEFINITION: 'NEWS_ID', NEWS_SET: 'SET_ID',
+    BOOKMARK_STORE: 'ENTRY_ID', BOOKMARK_PREFS: 'PREF_ID',
+    FEEDBACK_STORE: 'ITEM_ID',
+    // NotificationPortlet: @GeneratedValue(strategy = AUTO) on Hibernate 5
+    NOTICE_ACTION: 'ID', NOTICE_ADDRESSEE: 'ID', NOTICE_ATTRIBUTE: 'ID', NOTICE_ENTRY: 'ID',
+    NOTICE_EVENT: 'ID', NOTICE_RECIPIENT: 'ID',
+]
+
+task dataInitHibernateSequence {
+    group = 'Data'
+    description = 'PostgreSQL and Oracle: moves hibernate_sequence, which several bundled portlets share, past their highest id (MOD-I351)'
+    dependsOn portalProperties
+
+    doLast {
+        String serverBase = rootProject.ext['buildProperties'].getProperty('server.base')
+        String portalHome = rootProject.ext['buildProperties'].getProperty('portal.home')
+        Properties settings = new Properties()
+        file("${portalHome}/global.properties").withInputStream { settings.load(it) }
+        String url = settings.getProperty('hibernate.connection.url', '')
+        boolean postgres = url.startsWith('jdbc:postgresql:')
+        if (!postgres && !url.startsWith('jdbc:oracle:')) {
+            logger.lifecycle("hibernate_sequence: ${url} isn't PostgreSQL or Oracle, where the portlets share it; nothing to do")
+            return
+        }
+        // The JDBC driver the portal uses, from a deployed webapp (dataInit deploys first)
+        File lib = ['uPortal', 'Announcements', 'CalendarPortlet', 'NewsReaderPortlet']
+                .collect { file("${serverBase}/webapps/${it}/WEB-INF/lib") }.find { it.directory }
+        if (lib == null) {
+            throw new GradleException("No deployed webapp in ${serverBase}/webapps holds the JDBC driver; run tomcatDeploy first")
+        }
+        DbConnector connector = new DbConnector(lib.listFiles().findAll { it.name.endsWith('.jar') },
+                settings.getProperty('hibernate.connection.driver_class'), url,
+                settings.getProperty('hibernate.connection.username'), settings.getProperty('hibernate.connection.password'))
+        Connection c = connector.connect()
+        try {
+            Closure<Long> single = { String sql ->
+                c.createStatement().withCloseable { st ->
+                    st.executeQuery(sql).withCloseable { rs -> rs.next() ? rs.getObject(1) as Long : null }
+                }
+            }
+            Set<String> tables = new TreeSet<>(String.CASE_INSENSITIVE_ORDER)
+            c.metaData.getTables(null, c.schema, '%', ['TABLE'] as String[]).withCloseable { rs ->
+                while (rs.next()) tables << rs.getString('TABLE_NAME')
+            }
+            long highest = 0
+            String highestIn = 'none of the tables'
+            hibernateSequenceIds.each { String table, String column ->
+                if (!tables.contains(table)) return
+                Long max = single("select max(${column}) from ${table}")
+                if (max != null && max > highest) {
+                    highest = max
+                    highestIn = table
+                }
+            }
+            if (postgres) {
+                Long increment = single("select increment_by from pg_sequences where schemaname = current_schema() and sequencename = 'hibernate_sequence'")
+                if (increment == null) {
+                    logger.lifecycle('hibernate_sequence: no such sequence; nothing to do')
+                    return
+                }
+                // The value the next nextval() returns
+                Long next = single('select case when is_called then last_value + ' + increment + ' else last_value end from hibernate_sequence')
+                if (next > highest) {
+                    logger.lifecycle("hibernate_sequence: next value ${next}, above the highest id ${highest} (${highestIn})")
+                } else {
+                    // A pooled optimizer takes the value as the top of a block of 'increment' ids
+                    single("select setval('hibernate_sequence', ${highest + increment - 1})")
+                    logger.lifecycle("hibernate_sequence: moved from ${next} past the highest id ${highest} (${highestIn})")
+                }
+            } else {
+                Long increment = single("select increment_by from user_sequences where sequence_name = 'HIBERNATE_SEQUENCE'")
+                if (increment == null) {
+                    logger.lifecycle('hibernate_sequence: no such sequence; nothing to do')
+                    return
+                }
+                // Oracle hands out cached values below user_sequences.last_number, so take one
+                Long next = single('select hibernate_sequence.nextval from dual')
+                if (next > highest) {
+                    logger.lifecycle("hibernate_sequence: value ${next}, above the highest id ${highest} (${highestIn})")
+                } else {
+                    c.createStatement().withCloseable { it.execute("alter sequence hibernate_sequence restart start with ${highest + increment}") }
+                    logger.lifecycle("hibernate_sequence: moved from ${next} past the highest id ${highest} (${highestIn})")
+                }
+            }
+        } finally {
+            c.close()
+        }
+    }
+}
+
+// Every dataInit, uPortal's too: the harness runs only uPortal's, and the task's line in its log
+// shows that the task works on that database
+subprojects {
+    tasks.matching { it.name == 'dataInit' }.all { Task t ->
+        rootProject.tasks.dataInitHibernateSequence.mustRunAfter t
+        t.finalizedBy rootProject.tasks.dataInitHibernateSequence
+    }
+}
+
+/*
+ * Copy migration (MOD-D11): copies a whole uPortal database into an empty uPortal schema, on the
+ * same or another vendor, with uPortal's copy tool (org.jasig.portal:uPortal-db-migrate), then
+ * positions the ID generators and verifies every table. See "Copy migration" in
+ * docs/db-upgrade-harness.md.
+ *
+ *   ./gradlew dbMigrate -PsourceDbVendor=postgres-16 -PtargetDbVendor=mariadb-11.4 -PtargetDbPort=16608
+ *
+ * -PsourceDbVendor / -PtargetDbVendor name tests/db/vendors/<name>.properties; -P<side>DbHost,
+ * -P<side>DbPort, -P<side>DbUrl, -P<side>DbUser and -P<side>DbPassword override their settings.
+ * Options: -PskipRawEvents, -PdbMigrateClearTarget (delete the target rows first, e.g. after
+ * dataInit), -PdbMigrateDryRun, -PdbMigrateVerifyOnly, -PdbMigrateTargetProfile=<5.17|6.0>,
+ * -PdbMigrateSourceZone=<IANA zone of the source portal's JVM> (MOD-I141),
+ * -PdbMigrateArgs='<more tool options>', -PdbMigrateVersion (default uPortalVersion). The report
+ * goes to build/db-migrate/.
+ */
+configurations {
+    // The tool's executable jar (Spring Boot, Java 21); it brings its own dependencies
+    dbMigrateTool {
+        transitive = false
+    }
+    dbMigrateDrivers
+}
+
+String sourceDbVendor = findProperty('sourceDbVendor')
+String targetDbVendor = findProperty('targetDbVendor')
+Map dbMigrateSource = sourceDbVendor ? loadDbVendor(sourceDbVendor, 'sourceDb') : null
+Map dbMigrateTarget = targetDbVendor ? loadDbVendor(targetDbVendor, 'targetDb') : null
+
+dependencies {
+    dbMigrateTool "org.jasig.portal:uPortal-db-migrate:${findProperty('dbMigrateVersion') ?: uPortalVersion}:exec@jar"
+    if (dbMigrateSource) {
+        dbMigrateDrivers dbMigrateSource.driver
+    }
+    if (dbMigrateTarget) {
+        dbMigrateDrivers dbMigrateTarget.driver
+    }
+}
+
+task dbMigrate(type: JavaExec) {
+    group 'Database harness'
+    description 'Copies the -PsourceDbVendor database into the -PtargetDbVendor one and verifies it (uPortal copy migration tool)'
+    classpath = configurations.dbMigrateTool
+    // PropertiesLauncher (the jar's Main-Class) adds the JDBC drivers from loader.path
+    mainClass = 'org.springframework.boot.loader.launch.PropertiesLauncher'
+    FileCollection drivers = configurations.dbMigrateDrivers
+    File outDir = file('build/db-migrate')
+    File rules = file('tests/db/migrate/uportal-start-portlets.rules')
+    String name = "${sourceDbVendor}-to-${targetDbVendor}"
+    boolean skipRawEvents = project.hasProperty('skipRawEvents')
+    boolean clearTarget = project.hasProperty('dbMigrateClearTarget')
+    boolean dryRun = project.hasProperty('dbMigrateDryRun')
+    boolean verifyOnly = project.hasProperty('dbMigrateVerifyOnly')
+    String targetProfile = findProperty('dbMigrateTargetProfile')
+    String sourceZone = findProperty('dbMigrateSourceZone')
+    String extraArgs = findProperty('dbMigrateArgs') ?: ''
+    jvmArgs = ['-Xmx' + (findProperty('dbMigrateHeap') ?: '512m')]
+
+    doFirst {
+        if (!dbMigrateSource || !dbMigrateTarget) {
+            throw new GradleException('dbMigrate needs -PsourceDbVendor=<name> and -PtargetDbVendor=<name>; see tests/db/vendors')
+        }
+        outDir.mkdirs()
+        systemProperty 'loader.path', drivers.files*.absolutePath.join(',')
+        // Credentials go through files in build/, not the command line
+        Closure<File> props = { String side, Map v ->
+            File f = new File(outDir, "${side}.properties")
+            Properties p = new Properties()
+            p.setProperty('url', v.url)
+            p.setProperty('user', v.username ?: '')
+            p.setProperty('password', v.password ?: '')
+            f.withOutputStream { p.store(it, "dbMigrate ${side}: ${v.vendor}") }
+            f.setReadable(false, false)
+            f.setReadable(true, true)
+            return f
+        }
+        List<String> a = [
+            '--source-properties', props('source', dbMigrateSource).path,
+            '--target-properties', props('target', dbMigrateTarget).path,
+            '--rules', rules.path,
+            '--report', new File(outDir, "${name}.json").path,
+        ]
+        if (skipRawEvents) a << '--skip-raw-events'
+        if (clearTarget) a << '--clear-target'
+        if (dryRun) a << '--dry-run'
+        if (verifyOnly) a << '--verify-only'
+        if (targetProfile) a.addAll(['--target-profile', targetProfile])
+        if (sourceZone) a.addAll(['--source-zone', sourceZone])
+        a.addAll(extraArgs.tokenize())
+        args(a)
+        logger.lifecycle("dbMigrate: ${dbMigrateSource.vendor} ${dbMigrateSource.url} -> ${dbMigrateTarget.vendor} ${dbMigrateTarget.url}")
+    }
+    finalizedBy 'dbMigrateRemoveCredentials'
+}
+
+// A finalizer, because a dbMigrate that fails skips its own doLast
+task dbMigrateRemoveCredentials {
+    doLast {
+        delete 'build/db-migrate/source.properties', 'build/db-migrate/target.properties'
+    }
+}
+// The tool is a Spring Boot 4 application and needs Java 21, like the Gradle daemon; the portal
+// itself runs on JAVA_HOME. (The java plugin, and its toolchains, come after this script.)
+plugins.withType(JavaBasePlugin).configureEach {
+    JavaToolchainService toolchains = project.extensions.getByType(JavaToolchainService)
+    tasks.named('dbMigrate', JavaExec) {
+        javaLauncher = toolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+    }
+}

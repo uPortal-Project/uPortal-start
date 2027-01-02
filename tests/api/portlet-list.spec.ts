@@ -1,4 +1,5 @@
-import { test, expect } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./utils/csrf-request";
 import { config } from "../general-config";
 import {
   createPortletList,
@@ -9,13 +10,33 @@ import {
   getAllPortletLists,
   createPortletListFailsWith409,
   updatePortletListFailsWith409,
+  expectEqualExceptUpdatedOn,
 } from "./utils/api-portlet-list-utils";
 import { loginViaApi, logoutViaApi } from "../ux/utils/ux-general-utils";
 
-const REGEX_TEST_ARRAY = [`TEST spaces`, `TEST!`, `TEST"`, `TEST'`, `TEST&`];
+// A list name is text in any script, without control characters (MOD-D49).
+const NAME_RULE = "must have 1 to 255 characters and no control characters.";
+const NAMES_IN_ANY_SCRIPT = [
+  `TEST spaces`,
+  `TEST!`,
+  `TEST"`,
+  `TEST'`,
+  `TEST&`,
+  `Liste préférée`,
+  `Λίστα`,
+  `收藏列表`,
+  `قائمة`,
+];
+const NOT_NAMES = [`TEST\u0007bell`, `TEST\nnewline`, `TEST\ttab`, "x".repeat(256)];
+// An owner is a user name: no whitespace or control characters (MOD-I270).
+const USER_NAME_RULE = "must have 1 to 100 characters and no spaces.";
+const NOT_USER_NAMES = [`TEST spaces`, `TEST\ttab`, "x".repeat(101)];
+// An entity ID is an fname: ASCII letters, digits, _ and -.
+const WORD_RULE = "must have 1 to 500 of the characters A-Z, a-z, 0-9, _ and -.";
+const NOT_FNAMES = [`TEST spaces`, `TEST!`, `TEST"`, `TEST'`, `TEST&`, `Λίστα`];
 
 test("GET ALL - not logged in", async ({ request }) => {
-  const response = await request.get(`${config.url}api/portlet-list/`);
+  const response = await request.get<unknown>(`${config.url}api/portlet-list/`);
   expect(response.status()).toEqual(401); // Unauthorized
   expect(await response.json()).toEqual({
     message: "Not authorized",
@@ -23,7 +44,7 @@ test("GET ALL - not logged in", async ({ request }) => {
 });
 
 test("GET specific - not logged in", async ({ request }) => {
-  const response = await request.get(
+  const response = await request.get<unknown>(
     `${config.url}api/portlet-list/aaa-bbb-ccc`
   );
   expect(response.status()).toEqual(401); // Unauthorized
@@ -36,7 +57,7 @@ test("GET Confirm retrieval of a specific bogus list nicely fails", async ({
   request,
 }) => {
   await loginViaApi(request, config.users.staff);
-  const response = await request.get(
+  const response = await request.get<unknown>(
     `${config.url}api/portlet-list/aaa-bbb-ccc`
   );
   expect(response.status()).toEqual(404);
@@ -170,14 +191,14 @@ test("POST confirm disallow duplicate name", async ({ request }) => {
     },
   };
   // Create a portlet-list
-  const responseCreation = await request.post(
+  const responseCreation = await request.post<unknown>(
     `${config.url}api/portlet-list/`,
     payload
   );
   expect(responseCreation.status()).toEqual(201);
 
   // Try to create another one with the same name
-  const responseCreation2 = await request.post(
+  const responseCreation2 = await request.post<unknown>(
     `${config.url}api/portlet-list/`,
     payload
   );
@@ -198,7 +219,7 @@ test("POST confirm disallow extra fields", async ({ request }) => {
     },
   };
   // Create a portlet-list
-  const responseCreation = await request.post(
+  const responseCreation = await request.post<unknown>(
     `${config.url}api/portlet-list/`,
     payload
   );
@@ -210,10 +231,11 @@ test("POST confirm disallow extra fields", async ({ request }) => {
 
 test("POST name regex", async ({ request }) => {
   await loginViaApi(request, config.users.admin);
-  for (const valueToTest of REGEX_TEST_ARRAY) {
+  for (const valueToTest of NOT_NAMES) {
     await createPortletListFailsWith409(
       request,
       "name",
+      NAME_RULE,
       config.users.admin.username,
       valueToTest,
       [{ entityId: "fname1" }]
@@ -221,12 +243,25 @@ test("POST name regex", async ({ request }) => {
   }
 });
 
+test("POST accepts names in any script", async ({ request }) => {
+  await loginViaApi(request, config.users.admin);
+  const suffix = Date.now();
+  for (const valueToTest of NAMES_IN_ANY_SCRIPT) {
+    const name = `${valueToTest} POST ${suffix}`;
+    const listId = await createPortletList(request, name, [{ entityId: "fname1" }]);
+    const list = await getPortletList(request, listId);
+    expect(list.name).toBe(name);
+    await removePortletList(request, listId);
+  }
+});
+
 test("POST ownerUsername regex", async ({ request }) => {
   await loginViaApi(request, config.users.admin);
-  for (const valueToTest of REGEX_TEST_ARRAY) {
+  for (const valueToTest of NOT_USER_NAMES) {
     await createPortletListFailsWith409(
       request,
       "ownerUsername",
+      USER_NAME_RULE,
       valueToTest,
       `TESTING_regex`,
       [{ entityId: "fname1" }]
@@ -236,10 +271,11 @@ test("POST ownerUsername regex", async ({ request }) => {
 
 test("POST items entityId regex", async ({ request }) => {
   await loginViaApi(request, config.users.admin);
-  for (const valueToTest of REGEX_TEST_ARRAY) {
+  for (const valueToTest of NOT_FNAMES) {
     await createPortletListFailsWith409(
       request,
       "items > entityId",
+      WORD_RULE,
       config.users.admin.username,
       `TESTING_regex`,
       [{ entityId: valueToTest }]
@@ -252,7 +288,7 @@ test("POST disallow non-admin to specify ownerUsername", async ({
 }) => {
   await loginViaApi(request, config.users.staff);
 
-  const response = await request.post(`${config.url}api/portlet-list/`, {
+  const response = await request.post<unknown>(`${config.url}api/portlet-list/`, {
     data: {
       name: `TESTING_-_portlet-list_disallow_non-admin_to_specify_ownerUsername_-_${Date.now()}`,
       ownerUsername: config.users.admin.username,
@@ -269,7 +305,7 @@ test("POST disallow non-admin to specify name as favorites", async ({
 }) => {
   await loginViaApi(request, config.users.staff);
 
-  const response = await request.post(`${config.url}api/portlet-list/`, {
+  const response = await request.post<unknown>(`${config.url}api/portlet-list/`, {
     data: {
       name: `favorites`,
     },
@@ -283,7 +319,7 @@ test("POST disallow non-admin to specify name as favorites", async ({
 test("POST disallow duplicate entity ids", async ({ request }) => {
   await loginViaApi(request, config.users.staff);
 
-  const response = await request.post(`${config.url}api/portlet-list/`, {
+  const response = await request.post<unknown>(`${config.url}api/portlet-list/`, {
     data: {
       name: `POST_disallow_duplicate_entity_ids_${Date.now()}`,
       items: [
@@ -308,11 +344,12 @@ test("PUT name regex", async ({ request }) => {
     [{ entityId: "fname1" }]
   );
   const baselineState = await getPortletList(request, listId);
-  for (const valueToTest of REGEX_TEST_ARRAY) {
+  for (const valueToTest of NOT_NAMES) {
     await updatePortletListFailsWith409(
       request,
       listId,
       "name",
+      NAME_RULE,
       config.users.admin.username,
       valueToTest,
       [{ entityId: `fname1` }]
@@ -320,6 +357,23 @@ test("PUT name regex", async ({ request }) => {
     const currentState = await getPortletList(request, listId);
     expect(currentState).toEqual(baselineState);
   }
+});
+
+test("PUT accepts names in any script", async ({ request }) => {
+  await loginViaApi(request, config.users.admin);
+  const suffix = Date.now();
+  const listId = await createPortletList(
+    request,
+    `PUT_portlet-list_names_in_any_script_${suffix}`,
+    [{ entityId: "fname1" }]
+  );
+  for (const valueToTest of NAMES_IN_ANY_SCRIPT) {
+    const name = `${valueToTest} PUT ${suffix}`;
+    await updatePortletList(request, listId, name, [{ entityId: "fname1" }]);
+    const list = await getPortletList(request, listId);
+    expect(list.name).toBe(name);
+  }
+  await removePortletList(request, listId);
 });
 
 test("PUT ownerUsername regex", async ({ request }) => {
@@ -330,11 +384,12 @@ test("PUT ownerUsername regex", async ({ request }) => {
     [{ entityId: "fname1" }]
   );
   const baselineState = await getPortletList(request, listId);
-  for (const valueToTest of REGEX_TEST_ARRAY) {
+  for (const valueToTest of NOT_USER_NAMES) {
     await updatePortletListFailsWith409(
       request,
       listId,
       "ownerUsername",
+      USER_NAME_RULE,
       valueToTest,
       "Test_regex",
       [{ entityId: `fname1` }]
@@ -352,11 +407,12 @@ test("PUT items entityId regex", async ({ request }) => {
     [{ entityId: "fname1" }]
   );
   const baselineState = await getPortletList(request, listId);
-  for (const valueToTest of REGEX_TEST_ARRAY) {
+  for (const valueToTest of NOT_FNAMES) {
     await updatePortletListFailsWith409(
       request,
       listId,
       "items > entityId",
+      WORD_RULE,
       config.users.admin.username,
       "Test_regex",
       [{ entityId: valueToTest }]
@@ -375,7 +431,7 @@ test("PUT disallow non-admin to specify ownerUsername", async ({ request }) => {
   );
   const baselineState = await getPortletList(request, listId);
 
-  const responseFailed = await request.put(
+  const responseFailed = await request.put<unknown>(
     `${config.url}api/portlet-list/${listId}`,
     {
       data: {
@@ -403,7 +459,7 @@ test("PUT disallow non-admin to specify name as favorites", async ({
   );
   const baselineState = await getPortletList(request, listId);
 
-  const responseFailed = await request.put(
+  const responseFailed = await request.put<unknown>(
     `${config.url}api/portlet-list/${listId}`,
     {
       data: {
@@ -429,7 +485,7 @@ test("PUT confirm disallow extra fields", async ({ request }) => {
   );
   const baselineState = await getPortletList(request, listId);
 
-  const responseFailed = await request.put(
+  const responseFailed = await request.put<unknown>(
     `${config.url}api/portlet-list/${listId}`,
     {
       data: {
@@ -459,7 +515,7 @@ test("PUT Confirm guest user cannot update a real portlet list", async ({
   const baselineState = await getPortletList(request, listId);
   await logoutViaApi(request);
 
-  const responseFailed = await request.put(
+  const responseFailed = await request.put<unknown>(
     `${config.url}api/portlet-list/${listId}`,
     {
       data: {
@@ -487,7 +543,7 @@ test("PUT Confirm non-admin cannot update someone elses list", async ({
   await logoutViaApi(request);
 
   await loginViaApi(request, config.users.student);
-  const responseFailed = await request.put(
+  const responseFailed = await request.put<unknown>(
     `${config.url}api/portlet-list/${listId}`,
     {
       data: {
@@ -513,7 +569,7 @@ test("PUT Confirm non-admin is blocked from changing the list ownership", async 
   );
   const baselineState = await getPortletList(request, listId);
 
-  const responseFailed = await request.put(
+  const responseFailed = await request.put<unknown>(
     `${config.url}api/portlet-list/${listId}`,
     {
       data: {
@@ -539,7 +595,7 @@ test("PUT Confirm admin can change ownership of someone elses list", async ({
   await logoutViaApi(request);
 
   await loginViaApi(request, config.users.admin);
-  const updateResponse = await request.put(
+  const updateResponse = await request.put<unknown>(
     `${config.url}api/portlet-list/${listId}`,
     {
       data: {
@@ -564,7 +620,7 @@ test("PUT Confirm duplicate items are disallowed", async ({ request }) => {
   );
   const baselineState = await getPortletList(request, listId);
 
-  const updateResponse = await request.put(
+  const updateResponse = await request.put<unknown>(
     `${config.url}api/portlet-list/${listId}`,
     {
       data: {
@@ -596,7 +652,7 @@ test("PUT confirm disallow duplicate name", async ({ request }) => {
   ]);
   const baselineState = await getPortletList(request, listId);
 
-  const responseFailed = await request.put(
+  const responseFailed = await request.put<unknown>(
     `${config.url}api/portlet-list/${listId}`,
     {
       data: {
@@ -620,19 +676,27 @@ test("PUT confirm disallow duplicate name", async ({ request }) => {
 test("PUT confirm noop resave", async ({ request }) => {
   const key = `PUT_confirm_noop_resave_${Date.now()}`;
   await loginViaApi(request, config.users.staff);
+  const writesStarted = Date.now();
   const listId = await createPortletList(request, key, [
     { entityId: "fname1" },
   ]);
   const baselineState = await getPortletList(request, listId);
 
-  const response = await request.put(
+  const response = await request.put<unknown>(
     `${config.url}api/portlet-list/${listId}`,
     { data: {} }
   );
   expect(response.status()).toEqual(200);
+  const writesElapsed = Date.now() - writesStarted;
 
+  // Nothing changes, but the resave re-stamps updatedOn
   const currentState = await getPortletList(request, listId);
-  expect(currentState).toEqual(baselineState);
+  expectEqualExceptUpdatedOn(
+    currentState,
+    baselineState,
+    baselineState.updatedOn,
+    writesElapsed
+  );
 
   await removePortletList(request, listId);
 });
@@ -650,7 +714,8 @@ test("POST / PUT allow admin to specify name as favorites", async ({
   const baselineState = await getPortletList(request, listId);
 
   // Change to a unique name that is not 'favorites'
-  const responseUpdate1 = await request.put(
+  const updatesStarted = Date.now();
+  const responseUpdate1 = await request.put<unknown>(
     `${config.url}api/portlet-list/${listId}`,
     {
       data: {
@@ -662,7 +727,7 @@ test("POST / PUT allow admin to specify name as favorites", async ({
   const updatedState = await getPortletList(request, listId);
 
   // Change the name back to 'favorites'
-  const responseUpdate2 = await request.put(
+  const responseUpdate2 = await request.put<unknown>(
     `${config.url}api/portlet-list/${listId}`,
     {
       data: {
@@ -671,10 +736,15 @@ test("POST / PUT allow admin to specify name as favorites", async ({
     }
   );
   expect(responseUpdate2.status()).toEqual(200);
+  const updatesElapsed = Date.now() - updatesStarted;
 
   const currentState = await getPortletList(request, listId);
-  baselineState.updatedOn = updatedState.updatedOn;
-  expect(currentState).toEqual(baselineState);
+  expectEqualExceptUpdatedOn(
+    currentState,
+    baselineState,
+    updatedState.updatedOn,
+    updatesElapsed
+  );
 
   // Clean up
   await removePortletList(request, listId);
@@ -693,7 +763,7 @@ test("DELETE Confirm guest user cannot delete a real portlet list", async ({
   await logoutViaApi(request);
 
   // Try to delete, and confirm failure
-  const response = await request.delete(
+  const response = await request.delete<unknown>(
     `${config.url}api/portlet-list/${portletListUuid}`
   );
   expect(response.status()).toEqual(401);
@@ -749,7 +819,7 @@ test("DELETE Confirm non-admin cannot delete someone elses list", async ({
   await loginViaApi(request, config.users.student);
 
   // Try to delete, and confirm failure
-  const response = await request.delete(
+  const response = await request.delete<unknown>(
     `${config.url}api/portlet-list/${portletListUuid}`
   );
   expect(response.status()).toEqual(400);
@@ -764,10 +834,6 @@ test("happy path", async ({ request }) => {
   const portletListName = `portlet-list_happy_path_${dateString}`;
 
   await loginViaApi(request, config.users.student);
-
-  const jsonBaseline = await getAllPortletLists(request);
-  const jsonBaselineWithNewList = await getAllPortletLists(request);
-  const jsonBaselineWithUpdatedList = await getAllPortletLists(request);
 
   const itemsOfNewList = [
     { entityId: "fname1" },
@@ -795,10 +861,12 @@ test("happy path", async ({ request }) => {
   };
   expect(jsonSpecificList).toEqual(expectedCreatedList);
 
-  // Retrieve all lists and confirm baseline portlet-lists and the new list equals the current set of lists
-  const jsonCurrentListWithNewList = await getAllPortletLists(request);
-  jsonBaselineWithNewList.push(jsonSpecificList);
-  expect(jsonCurrentListWithNewList).toEqual(jsonBaselineWithNewList);
+  // Retrieve all lists and confirm the new list is there once. The user can have
+  // other lists, and the API returns them in no particular order.
+  const listsWithNewList = await getAllPortletLists(request);
+  expect(listsWithNewList.filter((list) => list.id === idOfNewList)).toEqual([
+    jsonSpecificList,
+  ]);
 
   // login_via_api with a different user
   await loginViaApi(request, config.users.staff);
@@ -839,15 +907,18 @@ test("happy path", async ({ request }) => {
   };
   expect(jsonSpecificListUpdated).toEqual(expectedUpdatedList);
 
-  // Retrieve all lists and confirm baseline portlet-lists and the new list equals the current set of lists
-  const jsonCurrentListWithUpdatedList = await getAllPortletLists(request);
-  jsonBaselineWithUpdatedList.push(expectedUpdatedList);
-  expect(jsonCurrentListWithUpdatedList).toEqual(jsonBaselineWithUpdatedList);
+  // Retrieve all lists and confirm the updated list is there once
+  const listsWithUpdatedList = await getAllPortletLists(request);
+  expect(
+    listsWithUpdatedList.filter((list) => list.id === idOfNewList)
+  ).toEqual([expectedUpdatedList]);
 
   // Remove portlet list
   await removePortletList(request, idOfNewList);
 
-  // Retrieve all lists and confirm baseline portlet-lists equals the current set of lists
-  const jsonCurrentListWithRemovedList = await getAllPortletLists(request);
-  expect(jsonCurrentListWithRemovedList).toEqual(jsonBaseline);
+  // Retrieve all lists and confirm the list is gone
+  const listsWithoutTheList = await getAllPortletLists(request);
+  expect(
+    listsWithoutTheList.filter((list) => list.id === idOfNewList)
+  ).toEqual([]);
 });

@@ -1,0 +1,32 @@
+<!--
+  The shibboleth2.xml of the service provider's distribution, with the entity IDs, REMOTE_USER,
+  attributePrefix and MetadataProvider of this setup, and without the parts that stay at their defaults.
+-->
+<SPConfig xmlns="urn:mace:shibboleth:3.0:native:sp:config" clockSkew="180">
+    <OutOfProcess tranLogFormat="%u|%s|%IDP|%i|%ac|%t|%attr|%n|%b|%E|%S|%SS|%L|%UA|%a" />
+
+    <!-- mod_proxy_ajp sends the variables whose names begin with AJP_ to Tomcat, without the prefix -->
+    <ApplicationDefaults entityID="https://portal.example.org/shibboleth"
+        REMOTE_USER="uid" attributePrefix="AJP_">
+
+        <Sessions lifetime="28800" timeout="3600" relayState="ss:mem"
+                  checkAddress="false" handlerSSL="true" cookieProps="https"
+                  redirectLimit="exact">
+            <SSO entityID="https://idp.example.org/idp/shibboleth">SAML2</SSO>
+            <Logout>SAML2 Local</Logout>
+            <Handler type="Status" Location="/Status" acl="127.0.0.1 ::1"/>
+        </Sessions>
+
+        <Errors supportContact="root@localhost" helpLocation="/about.html"
+            styleSheet="/shibboleth-sp/main.css"/>
+
+        <MetadataProvider type="XML" validate="true" path="/out/metadata/idp-metadata.xml"/>
+        <AttributeExtractor type="XML" validate="true" reloadChanges="false" path="attribute-map.xml"/>
+        <AttributeFilter type="XML" validate="true" path="attribute-policy.xml"/>
+        <CredentialResolver type="File" use="signing" key="sp-signing.key" certificate="sp-signing.crt"/>
+        <CredentialResolver type="File" use="encryption" key="sp-encryption.key" certificate="sp-encryption.crt"/>
+    </ApplicationDefaults>
+
+    <SecurityPolicyProvider type="XML" validate="true" path="security-policy.xml"/>
+    <ProtocolProvider type="XML" validate="true" reloadChanges="false" path="protocols.xml"/>
+</SPConfig>

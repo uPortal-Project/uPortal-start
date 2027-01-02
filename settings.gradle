@@ -4,7 +4,6 @@ include 'overlays:Announcements'
 include 'overlays:basiclti-portlet'
 include 'overlays:BookmarksPortlet'
 include 'overlays:CalendarPortlet'
-include 'overlays:cas'
 include 'overlays:cas-proxy-test-portlet'
 include 'overlays:esup-filemanager'
 include 'overlays:FeedbackPortlet'
@@ -16,3 +15,16 @@ include 'overlays:ResourceServingWebapp'
 include 'overlays:SimpleContentPortlet'
 include 'overlays:uPortal'
 include 'overlays:WebProxyPortlet'
+
+/*
+ * A gradle.properties copied from an older example lacks the keys that were added since:  take them
+ * from the example, so the build stops with its own messages and not at a missing property.  Gradle
+ * reads its own settings (org.gradle.*) before this, so a site copies those.
+ */
+Properties exampleProperties = new Properties()
+file('gradle.properties.example').withInputStream { exampleProperties.load(it) }
+gradle.rootProject { Project project ->
+    exampleProperties.findAll { !it.key.startsWith('org.gradle.') && !project.hasProperty(it.key) }
+            .each { project.ext.set(it.key, it.value) }
+    project.ext.exampleTomcatVersion = exampleProperties.getProperty('tomcatVersion')
+}

@@ -1,0 +1,11 @@
+# Added online so the memberof overlay computes each member's memberOf.
+# cn=chemists holds the person directly; cn=scientists holds cn=chemists (the group in a group).
+dn: cn=chemists,ou=groups,dc=example,dc=edu
+objectClass: groupOfNames
+cn: chemists
+member: uid=ldapfaculty,ou=people,dc=example,dc=edu
+
+dn: cn=scientists,ou=groups,dc=example,dc=edu
+objectClass: groupOfNames
+cn: scientists
+member: cn=chemists,ou=groups,dc=example,dc=edu

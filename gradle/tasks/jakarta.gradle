@@ -1,0 +1,35 @@
+import org.apereo.portal.start.gradle.plugins.JakartaTransformPlugin
+import org.apereo.portal.start.gradle.plugins.JakartaWarTask
+
+/*
+ * The javax to jakarta WAR transform (ADR 0011), for any WAR or jar:  an adopter's own portlet, a
+ * bundled WAR built elsewhere, or a jar for Tomcat's shared/lib.  It is the same step 'jakartaWar'
+ * runs on each overlay.
+ *
+ *   ./gradlew jakartaTransformWar -PjakartaWar=/path/to/MyPortlet.war
+ *
+ * writes build/jakarta/MyPortlet.war and build/reports/jakarta-transform-MyPortlet.txt.  Excludes
+ * for it go in overlays/jakarta-transform-excludes.txt under the file name without .war or .jar
+ * (MyPortlet).  A build for uPortal 5 has the task only with -PjakartaTransform.
+ */
+if (!jakarta) {
+    return
+}
+tasks.register('jakartaTransformWar', JakartaWarTask) {
+    usesService(JakartaTransformPlugin.oneAtATime(project))
+    group = 'Jakarta'
+    description = 'Transforms the WAR given with -PjakartaWar=<path> from javax to jakarta (ADR 0011)'
+    String path = findProperty('jakartaWar')
+    File source = path ? file(path) : null
+    String name = source ? source.name.replaceFirst(/\.(war|jar)$/, '') : 'unset'
+    war.set(source)
+    webapp.set(name)
+    excludes.set(file('overlays/jakarta-transform-excludes.txt'))
+    destination.set(layout.buildDirectory.file("jakarta/${source ? source.name : 'unset.war'}"))
+    report.set(layout.buildDirectory.file("reports/jakarta-transform-${name}.txt"))
+    doFirst {
+        if (source == null) {
+            throw new GradleException('Give the WAR to transform:  -PjakartaWar=/path/to/MyPortlet.war')
+        }
+    }
+}

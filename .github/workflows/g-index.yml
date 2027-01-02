@@ -1,0 +1,338 @@
+name: G-index
+#
+# G-index (MOD-D12): a large-campus database workload and index audit. tests/db/gindex/gindex.sh
+# loads a seeded synthetic campus (tests/db/gindex/generate.py) into the database with the vendor's
+# bulk loader, runs the whole Playwright suite, a concurrent browsing and login driver and the
+# analytics jobs against uPortal built from source, captures every statement, and fails on
+# sequential scans of large tables, foreign keys without an index and duplicate or redundant
+# indexes that tests/db/gindex/allowlist.txt does not list (docs/g-index.md).
+#
+#   push      PostgreSQL 18 at 1/100 of the MOD-Q7 campus (1,000 users, 50,000 raw events a day
+#             for 31 days, 2 years of aggregations), then the same database with seeded faults
+#             (a dropped index the workload needs, a duplicate index), which must fail the audit
+#   nightly   PostgreSQL 18 and MariaDB 12.3 at 1/20 (5,000 users, 250,000 raw events a day), on
+#             the schedule or a manual run with "nightly". A third job loads the people and groups
+#             of the full campus, without the events, and checks how many statements a sign-in runs
+#
+# The full campus (scale 1: 100,000 users, 155 million raw events) does not fit a GitHub runner;
+# docs/g-index.md describes running it on real hardware.
+#
+on:
+  push:
+    branches:
+      - master
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+    inputs:
+      nightly:
+        description: 'Run the nightly set (PostgreSQL 18 and MariaDB 12.3 at 1/20 scale)'
+        type: boolean
+        required: false
+        default: false
+      scale:
+        description: 'Scale for every vendor of the set (fraction of the MOD-Q7 campus); empty keeps the set default'
+        required: false
+        default: ''
+      uportal-repository:
+        description: 'uPortal repository (owner/name) to build; empty means <this owner>/uPortal'
+        required: false
+        default: ''
+      uportal-ref:
+        description: 'Branch, tag or commit of uPortal to build; empty means the branch of the same name, else master'
+        required: false
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  # One group per workflow, branch and event, so that a push never cancels a manual or scheduled
+  # run. A running run is never cancelled; GitHub still replaces an older waiting run of the same
+  # group with a newer one.
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  uportal:
+    name: "Build uPortal"
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read # to check out the repository
+      actions: read # to list and download earlier runs' uPortal builds (find-uportal-build.sh, MOD-I342)
+    outputs:
+      artifact: ${{ steps.reuse.outputs.artifact }}
+      version: ${{ steps.uportal.outputs.version }}
+      runs: ${{ steps.runs.outputs.runs }}
+    steps:
+      # The planning of the G-index runs (MOD-I303) runs first in this job, not in a job of its own
+      # that the build would wait for.
+      - name: Checkout the scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+          path: plan
+      - name: Choose the push or the nightly set
+        id: runs
+        env:
+          NIGHTLY: ${{ github.event_name == 'schedule' || inputs.nightly == true }}
+          SCALE: ${{ inputs.scale }}
+        run: |
+          if [ -n "$SCALE" ] && ! [[ "$SCALE" =~ ^(0\.[0-9]+|1(\.0+)?)$ ]]; then
+            echo "Unexpected scale '$SCALE'" >&2
+            exit 1
+          fi
+          if [ "$NIGHTLY" = true ]; then
+            runs='[{"vendor":"postgres-18","scale":"0.05","duration":"600","faults":false},{"vendor":"mariadb-12.3","scale":"0.05","duration":"600","faults":false},{"vendor":"postgres-18","scale":"1","duration":"0","faults":false,"signIn":true}]'
+          else
+            runs='[{"vendor":"postgres-18","scale":"0.01","duration":"240","faults":true}]'
+          fi
+          if [ -n "$SCALE" ]; then
+            runs=$(jq -c --arg s "$SCALE" 'map(if .signIn then . else .scale = $s end)' <<< "$runs")
+          fi
+          echo "runs=$runs" >> "$GITHUB_OUTPUT"
+          echo "G-index runs: $runs" >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=G-index runs::$runs"
+      - name: Choose the uPortal repository and ref
+        id: source
+        env:
+          INPUT_REPOSITORY: ${{ inputs.uportal-repository }}
+          INPUT_REF: ${{ inputs.uportal-ref }}
+          OWNER: ${{ github.repository_owner }}
+          BRANCH: ${{ github.ref_name }}
+        run: plan/.github/scripts/choose-uportal.sh
+      # Reuse an earlier run's build of the same uPortal commit, if there is one (MOD-I342)
+      - name: Find an earlier build of this uPortal commit
+        id: reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          UPORTAL_REPOSITORY: ${{ steps.source.outputs.repository }}
+          UPORTAL_SHA: ${{ steps.source.outputs.sha }}
+          # The workflows of a push start together: wait for Integration's build of the same
+          # commit when it is already running, instead of building it again
+          LEADER_WORKFLOW: ${{ github.event_name == 'push' && 'integration.yml' || '' }}
+          HEAD_SHA: ${{ github.sha }}
+        run: plan/.github/scripts/find-uportal-build.sh
+      - name: Checkout uPortal
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.source.outputs.repository }}
+          ref: ${{ steps.source.outputs.sha || steps.source.outputs.ref }}
+          persist-credentials: false
+      # uPortal's CI matrix includes the JDK its .sdkmanrc pins; build with that major version
+      - name: Read uPortal's JDK
+        id: jdk
+        run: |
+          sdk=$(sed -n 's/^java=//p' .sdkmanrc | tr -d '\r')
+          version=${sdk%%.*}
+          case "${sdk##*-}" in
+            amzn) distribution=corretto ;;
+            zulu) distribution=zulu ;;
+            *) distribution=temurin ;;
+          esac
+          if ! [[ "$version" =~ ^[0-9]+$ ]]; then
+            echo "Cannot read the JDK from uPortal's .sdkmanrc ('$sdk')" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "distribution=$distribution" >> "$GITHUB_OUTPUT"
+      - name: Download the earlier build
+        if: ${{ steps.reuse.outputs.run-id != '' }}
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ steps.reuse.outputs.artifact }}
+          path: ~/.m2/repository/org/jasig/portal
+          run-id: ${{ steps.reuse.outputs.run-id }}
+          github-token: ${{ github.token }}
+      # Used only if it names the chosen repository and commit; otherwise uPortal is built
+      - name: Check the earlier build's commit
+        id: earlier
+        if: ${{ steps.reuse.outputs.run-id != '' }}
+        env:
+          EXPECTED: ${{ steps.source.outputs.repository }}@${{ steps.source.outputs.sha }}
+          RUN: ${{ steps.reuse.outputs.run-id }}
+        run: |
+          built=$(cat ~/.m2/repository/org/jasig/portal/uportal-build.txt 2> /dev/null || true)
+          if [ "$built" = "$EXPECTED" ]; then
+            echo "reused=true" >> "$GITHUB_OUTPUT"
+            echo "::notice title=uPortal build reused::$EXPECTED, built in run $RUN"
+          else
+            echo "The build of run $RUN is of '$built', not $EXPECTED, so uPortal is built"
+            rm -rf ~/.m2/repository/org/jasig/portal
+          fi
+      - name: Setup Java
+        if: ${{ steps.earlier.outputs.reused != 'true' }}
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: ${{ steps.jdk.outputs.distribution }}
+          java-version: ${{ steps.jdk.outputs.version }}
+      - name: Setup Gradle
+        if: ${{ steps.earlier.outputs.reused != 'true' }}
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+          # No Gradle cache for the uPortal build: it saved 0.49 GB per branch, and with
+          # earlier builds reused (MOD-I342) a build is rare (MOD-I348)
+          cache-disabled: true
+      - name: Build and install uPortal
+        if: ${{ steps.earlier.outputs.reused != 'true' }}
+        run: ./gradlew --no-daemon --no-parallel -PquietCompile install
+      - name: Mark the build with its commit
+        if: ${{ steps.earlier.outputs.reused != 'true' }}
+        env:
+          BUILT: ${{ steps.source.outputs.repository }}@${{ steps.source.outputs.sha }}
+        run: echo "$BUILT" > ~/.m2/repository/org/jasig/portal/uportal-build.txt
+      - name: Read the uPortal version
+        id: uportal
+        env:
+          REPOSITORY: ${{ steps.source.outputs.repository }}
+          REF: ${{ steps.source.outputs.ref }}
+        run: |
+          version=$(sed -n 's/^version=//p' gradle.properties | tr -d '\r')
+          if ! [[ "$version" =~ ^[0-9A-Za-z._+-]+$ ]]; then
+            echo "Unexpected uPortal version '$version'" >&2
+            exit 1
+          fi
+          ls ~/.m2/repository/org/jasig/portal/uPortal-webapp/"$version"/
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Built uPortal $version from $REPOSITORY@$REF ($(git rev-parse HEAD))" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the uPortal build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.reuse.outputs.artifact }}
+          path: ~/.m2/repository/org/jasig/portal/
+          if-no-files-found: error
+          retention-days: 7
+      # The last lines of the job's log say which uPortal was built, because the API doesn't return
+      # job summaries (MOD-I307)
+      - name: Say which uPortal was built
+        if: ${{ !cancelled() }}
+        env:
+          UPORTAL: ${{ steps.source.outputs.description }}
+          VERSION: ${{ steps.uportal.outputs.version }}
+          REUSED: ${{ steps.earlier.outputs.reused == 'true' && steps.reuse.outputs.run-id || '' }}
+          RUNS: ${{ steps.runs.outputs.runs }}
+        run: |
+          echo "uPortal under test: ${UPORTAL:-none chosen}"
+          echo "Built uPortal ${VERSION:-(no build)}${REUSED:+ in run $REUSED, reused}"
+          echo "G-index runs: $RUNS"
+
+  g-index:
+    name: "G-index: ${{ matrix.vendor }} at ${{ matrix.scale }}${{ matrix.signIn && ', sign-in' || '' }}"
+    needs: uportal
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.uportal.outputs.runs) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The allowlist's statement ids must survive a Hibernate upgrade (MOD-I240)
+      - name: Test the audit's statement ids
+        run: python3 -B -m unittest discover -s tests/db/gindex -p 'test_*.py'
+      - name: Download the uPortal build
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ needs.uportal.outputs.artifact }}
+          path: ~/.m2/repository/org/jasig/portal
+      - name: Bootstrap gradle.properties for the uPortal build
+        env:
+          UPORTAL_VERSION: ${{ needs.uportal.outputs.version }}
+        run: |
+          cp gradle.properties.example gradle.properties
+          sed -i "s/^uPortalVersion=.*/uPortalVersion=$UPORTAL_VERSION/" gradle.properties
+          grep '^uPortalVersion=' gradle.properties
+      - name: Setup Java
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          # Runs the portal (JAVA_HOME) and the Gradle daemon
+          java-version: 21
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+          cache-read-only: true
+      - name: Point Gradle at the JDK 21 for its daemon
+        run: |
+          gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$gradle_user_home"
+          echo "org.gradle.java.installations.fromEnv=JAVA_HOME_21_X64" >> "$gradle_user_home/gradle.properties"
+      - name: Install npm dependencies
+        run: npm ci
+      # Cached by Playwright version; each install has a time limit and one more try
+      - name: Install Playwright browsers
+        uses: ./.github/actions/playwright-browsers # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
+      - name: Load the campus, run the workload, audit
+        env:
+          VENDOR: ${{ matrix.vendor }}
+          SCALE: ${{ matrix.scale }}
+          DURATION: ${{ matrix.duration }}
+          SIGN_IN: ${{ matrix.signIn }}
+        run: |
+          options=()
+          # Only people, groups and layouts, so scale 1 fits a runner
+          if [ "$SIGN_IN" = true ]; then
+            options=(--sign-in)
+          fi
+          tests/db/gindex/gindex.sh --keep "${options[@]}" --scale "$SCALE" --duration "$DURATION" "$VENDOR" -- -PdbWaitSeconds=600
+      # The audit must fail when an index the workload uses is gone or a duplicate appears
+      - name: Seeded faults must fail the audit
+        if: ${{ matrix.faults }}
+        env:
+          VENDOR: ${{ matrix.vendor }}
+          GINDEX_ANNOTATION_LEVEL: notice
+        run: |
+          if tests/db/gindex/gindex.sh --reuse --no-suite --duration 150 \
+              --fault drop-index:idx_upp_prefs_id --fault duplicate-index:up_user:user_name "$VENDOR"; then
+            echo "::error title=G-index seeded faults::the audit passed with a dropped and a duplicated index"
+            exit 1
+          fi
+          findings="build/g-index/$VENDOR/findings.json"
+          # The catalog checks must catch both faults; a seq-scan finding also appears when the
+          # driver happened to load portlet preferences, and is reported when it does
+          for expected in 'fk-no-index up_portlet_pref.' 'duplicate-index up_user.gx_fault_dup' 'seq-scan up_portlet_pref@'; do
+            check=${expected%% *}
+            subject=${expected#* }
+            if jq -e --arg c "$check" --arg s "$subject" \
+                '[.findings[] | select(.check == $c and (.subject | startswith($s)) and (.allowed | not))] | length > 0' \
+                "$findings" > /dev/null; then
+              echo "Seeded fault caught: $check $subject"
+            elif [ "$check" = seq-scan ]; then
+              echo "No seq-scan of up_portlet_pref in this workload (optional)"
+            else
+              echo "::error title=G-index seeded faults::no failing $check finding on $subject"
+              exit 1
+            fi
+          done
+          echo "### Seeded faults: caught (a dropped index the workload uses, a duplicate index)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Dump the threads at the job's time limit
+        if: cancelled()
+        run: .github/scripts/thread-dumps.sh
+      - name: Remove the database
+        if: always()
+        env:
+          VENDOR: ${{ matrix.vendor }}
+        run: docker rm -f "uportal-dbh-$VENDOR" || true
+      - name: Upload the findings and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: g-index-${{ matrix.vendor }}-${{ matrix.scale }}${{ matrix.signIn && '-sign-in' || '' }}
+          path: |
+            build/g-index/*/*.md
+            build/g-index/*/*.json
+            build/g-index/*/*.log
+            .gradle/tomcat/logs/
+          retention-days: 7
+

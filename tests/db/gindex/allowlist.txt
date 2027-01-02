@@ -1,0 +1,102 @@
+# G-index allowlist (MOD-D12): reviewed findings that do not fail the audit.
+#
+#   <check> <subject> [vendor=<postgres|mariadb>] [required] -- <reason>
+#
+# <subject> is a glob over what the audit reports: <table>.<constraint or index> for fk-no-index,
+# duplicate-index and redundant-index, and <table>@<statement> for seq-scan (the 8 hex digits
+# identify one SQL statement, the same on both vendors' quoting and across Hibernate versions that
+# renumber their aliases; the summary shows its text). Every entry needs a reason. Entries
+# marked "6.0:" are gaps that an open change would close. The R number names it in docs/g-index.md,
+# "Index changes". Delete the entry together with that change.
+# An entry that no longer matches anything is listed under the audit summary; a `required` entry
+# that matches nothing fails the audit, so it is removed when its finding is fixed.
+
+# --- Sequential scans ---------------------------------------------------------------------
+
+# People search (search portlet, /api/v5-0/portal/search?type=people) matches lower(value) LIKE '%term%'
+seq-scan up_person_attr@5762a361 vendor=postgres -- 6.0: R6, the same people search; with hundreds of thousands of attribute rows the planner scans UP_PERSON_ATTR for the ATTR_NAME condition as well
+seq-scan up_person_attr_values@5762a361 vendor=postgres -- 6.0: R6, a leading-wildcard LIKE cannot use a btree; PostgreSQL gets a pg_trgm GIN index on lower(ATTR_VALUE), the other vendors keep the scan (search over local accounts only)
+# The admin attribute list: select distinct ATTR_NAME from UP_PERSON_ATTR (whole table by design)
+seq-scan up_person_attr@4ec4b565 vendor=postgres -- 6.0: R1's index has USER_DIR_ID first; a second index on (ATTR_NAME) turns this into an index-only scan (R6); rare (person directory administration)
+
+# Dimensions: 1,440 time rows and one row per day, read whole by the dimension populator (daily)
+seq-scan up_time_dimension@* -- 1,440 fixed rows (one per minute of the day): the populator reads them all once a day and the aggregation lookups hash them whole; an index would not help
+seq-scan up_date_dimension@* -- the populator reads the date dimensions of a range of years (one row per day) once a day
+# MariaDB
+seq-scan up_person_attr@126e25b8 vendor=mariadb -- as up_person_attr@4ec4b565 on PostgreSQL: the attribute-name list (R6)
+seq-scan up_person_*@9f2f1766 vendor=mariadb -- as up_person_attr_values@5762a361 on PostgreSQL: the people search, leading-wildcard LIKE (R6)
+seq-scan up_event_session@da46a7a6 vendor=mariadb -- the event-session purge reads sessions by LAST_ACCESSED (idx_up_event_session_date); MariaDB scans the small 1/100 table instead; re-check at scale (nightly)
+seq-scan up_event_session@7724b7fc vendor=postgres -- as up_event_session@da46a7a6 on MariaDB: the event-session purge reads sessions by LAST_ACCESSED; idx_up_event_session_date exists and the planner prefers a scan of the 1/20 table; re-check at scale
+
+# Found by the nightly set (MariaDB 12.3 at 1/20 with the whole Playwright suite)
+seq-scan up_group@ad0b3bcf vendor=mariadb -- 6.0: R13, group search by UPPER(GROUP_NAME) = UPPER(?) (groups manager); MariaDB's case-insensitive collation makes UPPER unnecessary there, a code change
+seq-scan up_group@8d7abba3 vendor=mariadb -- 6.0: R13, group search by UPPER(GROUP_NAME) LIKE UPPER(?) (groups manager)
+seq-scan up_user_layout@3c7b211d vendor=mariadb -- R14, the layouts of the system user by USER_ID, read when a user saves a layout for the first time; the primary key is (LAYOUT_ID, USER_ID), and 6.0 gets no index for it
+seq-scan up_person_*@e0c59343 vendor=mariadb -- as up_person_attr_values@5762a361 on PostgreSQL: a people-search variant, leading-wildcard LIKE (R6)
+seq-scan up_person_*@1f975f5f vendor=mariadb -- as up_person_*@e0c59343, with another number of attribute conditions
+seq-scan up_user@c5a1238d vendor=mariadb -- SELECT COUNT(USER_ID) FROM UP_USER counts every user by design (portal statistics); one index pass per call, rare
+seq-scan up_portal_cookies@672fb55d vendor=mariadb -- the hourly expired-cookie purge, DELETE ... WHERE EXPIRES <= ? AND NOT EXISTS (portlet cookies); MariaDB does not use idx_up_prtl_ck_exp for this delete; re-check at full scale, partition or batch the purge (R3)
+seq-scan up_portal_cookies@138a92be vendor=mariadb -- the expired-cookie purge without the portlet-cookie condition, DELETE ... WHERE EXPIRES <= ?; as up_portal_cookies@672fb55d
+
+# Found with executed plans and the whole Playwright suite (PostgreSQL 18 at 1/100 and 1/20)
+seq-scan up_person_*@4712cf2b vendor=postgres -- a people-search variant (several attribute conditions), leading-wildcard LIKE (R6)
+seq-scan up_group@708395f6 vendor=postgres -- 6.0: R13, group search by UPPER(GROUP_NAME) = UPPER(?) (groups manager)
+seq-scan up_group@23b1b30c vendor=postgres -- 6.0: R13, group search by UPPER(GROUP_NAME) LIKE UPPER(?) (groups manager)
+seq-scan up_user@c5a1238d vendor=postgres -- SELECT COUNT(USER_ID) FROM UP_USER counts every user by design (portal statistics); rare
+seq-scan up_user@de2d99a9 vendor=postgres -- 6.0: R15, user search (USER_NAME LIKE ?), about 5 ms for 90,000 users; the unique index on USER_NAME cannot serve LIKE under a non-C collation, a text_pattern_ops index can (prefix patterns only)
+# The people in the open intervals of the statistics, which the aggregation job reads back once a
+# minute. The table grows with the logins of a run, so only runs with many logins have these. At
+# campus size (293,000 rows) PostgreSQL mostly uses the index for an hour or less. A day or month is
+# a fifth of the table or more. A scan takes 40 to 70 ms there, and the index at best 24 ms.
+seq-scan up_unique_str_segment__uids@0ae0dc76 vendor=postgres -- the people of one interval; the scan is cheap at campus size (see above)
+seq-scan up_unique_str_segment__uids@cd7aea0f vendor=postgres -- the people of some intervals; the scan is cheap at campus size (see above)
+seq-scan up_unique_str_segment__uids@2f484067 vendor=postgres -- the logins of an interval with their people; the scan is cheap at campus size (see above)
+seq-scan up_unique_str_segment__uids@dee1f6bf vendor=postgres -- the concurrent users of an interval with their people; the scan is cheap at campus size (see above)
+seq-scan up_portlet_ent@f94710f4 vendor=postgres -- 6.0: R2, a definition's portlet entities by PORTLET_DEF_ID (portlet manager)
+seq-scan up_portlet_ent@44ee6a39 vendor=postgres -- 6.0: R2, as up_portlet_ent@f94710f4
+seq-scan up_portlet_ent@eb3fbf17 vendor=postgres -- 6.0: R2, the foreign-key check when a portlet definition is deleted
+
+# Found by the specs of the old admin pages (the Playwright suite)
+seq-scan up_person_attr_values@c0367b2f vendor=postgres -- 6.0: R6, the user search of User Administration with one condition, leading-wildcard LIKE
+seq-scan up_portlet_layout_aggr@849a4829 vendor=postgres -- 6.0: R7, the groups that the Statistics portlet offers for its report on added portlets, read from the whole aggregation table
+
+# User Administration as an admin page
+seq-scan up_person_dir@d9d98f59 vendor=postgres -- counts the local accounts with a name in any case, by LOWER(USER_NAME) = ?, when an administrator saves a new account; rare, and the table has one row per local account
+seq-scan up_person_dir@dfe68b9e vendor=mariadb -- as up_person_dir@d9d98f59 on PostgreSQL
+
+# Deleting a user (User Administration), which the delete-user specs do. Rare, the tables have a
+# few rows per user with a layout or preferences of their own, and 5.17.9 has the same keys.
+seq-scan up_user_layout@1c1af12e vendor=mariadb -- R14, DELETE ... WHERE USER_ID = ? when a user is deleted; the primary key is (LAYOUT_ID, USER_ID), and 6.0 gets no index for this rare action
+seq-scan up_ss_user_pref*@4e97b0e3 vendor=mariadb -- the stylesheet preferences of a user who is deleted, by USER_ID, with the child tables that the same statement joins (UP_SS_USER_PREF_*); the unique key leads with the profile, and 6.0 gets no index for this rare action
+
+# The nightly set late in the day (UTC): the generator makes the sessions of the current day up to now
+seq-scan up_event_session@d31e1621 vendor=postgres -- the count before the event-session purge, by LAST_ACCESSED, as up_event_session@7724b7fc; idx_up_event_session_date exists, and at 1/20 the table passes 10,000 rows only late in the day
+
+# --- Foreign keys without an index --------------------------------------------------------
+
+# 6.0 adds these: the parent rows are deleted in normal operation, or the column is a join key
+fk-no-index up_portlet_ent.* vendor=postgres -- 6.0: R2, deleting a portlet definition checks UP_PORTLET_ENT (user-scale) on PORTLET_DEF_ID
+fk-no-index up_portlet_cookies.* vendor=postgres -- 6.0: R3, the hourly expired-cookie purge deletes portal cookies, and each delete checks UP_PORTLET_COOKIES on the portal cookie id
+fk-no-index up_unique_str_segment.* vendor=postgres -- 6.0: R4, deleting a UP_UNIQUE_STR row checks its segments
+fk-no-index up_portlet_def_param.* vendor=postgres -- 6.0: R5, a portlet definition's parameters are loaded by PORTLET_DEF_ID (one row set per definition; small, but a join key)
+fk-no-index up_portlet_lifecycle.* vendor=postgres -- 6.0: R5, the lifecycle of a definition is loaded by PORTLET_DEF_ID
+# Parents that are never deleted while the portal runs: the FK check never runs, and every query
+# that filters these tables leads with another indexed column
+fk-no-index up_*_aggr.* vendor=postgres -- time dimensions, portlet and tab mappings are created, never deleted; aggregation queries go through the (date, time, interval, group, ...) keys
+fk-no-index up_event_session_groups.* vendor=postgres -- aggregated group mappings are never deleted; the primary key leads with the session id
+fk-no-index up_event_aggr_conf_* vendor=postgres -- aggregation configuration: a handful of rows, changed only by data import
+fk-no-index up_pags_* vendor=postgres -- PAGS definitions: tens of rows, changed only by an administrator or data import
+fk-no-index up_permission_activity.* vendor=postgres -- permission owners and activities: tens of rows, changed only by data import
+fk-no-index up_portlet_def.* vendor=postgres -- portlet types and definition preferences: one row per portlet definition (hundreds), changed by an administrator
+fk-no-index up_portlet_ent__states.* vendor=postgres -- stylesheet descriptors (five) are never deleted while the portal runs
+fk-no-index up_ss_desc_* vendor=postgres -- stylesheet descriptors: a handful of rows, changed only by data import
+fk-no-index up_ss_user_pref.* vendor=postgres -- stylesheet descriptors are never deleted while the portal runs; lookups go through the (user, profile, descriptor) key
+
+# --- Redundant indexes --------------------------------------------------------------------
+
+# Each aggregation table has an index on AGGR_GROUP_ID that its unique key (AGGR_GROUP_ID, ...)
+# already covers, and portlet/tab "dti" indexes covered by the "dtic" ones (R8)
+redundant-index up_*_aggr.idx_up_*_grp -- 6.0: R8 drops it; the unique key leads with AGGR_GROUP_ID
+redundant-index up_portlet_exec_aggr.idx_up_plt_exec_aggr_dti -- 6.0: R8 drops it; idx_up_plt_exec_aggr_dtic has the same leading columns
+redundant-index up_tab_render_aggr.idx_up_tab_rend_aggr_dti -- 6.0: R8 drops it; idx_up_tab_rend_aggr_dtic has the same leading columns
+redundant-index up_message.idx_message__code -- 6.0: R8 drops it; the (CODE, LOCALE) unique key covers it

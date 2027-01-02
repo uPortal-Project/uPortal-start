@@ -1,0 +1,6 @@
+# Data changes made on purpose since the 5.17 baselines were recorded (uPortal 5.17.9, run
+# 52425107712; see "5.17 reference results" in docs/db-upgrade-harness.md). dbVerify adds each
+# row-count delta to every vendor's baseline before comparing; see "Intended data changes" there.
+# One line per table: <TABLE> rows <+n|-n> <MOD reference>
+# A generator definition removed from the mappings: generators declared -table(<TABLE>) <MOD reference>
+# An index added to the schema: index <NAME> on <TABLE>(<COLUMN>,...) <MOD reference>

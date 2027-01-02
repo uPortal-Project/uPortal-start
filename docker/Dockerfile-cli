@@ -2,28 +2,49 @@
 # within a container.  The portal must be fully assembled (based on tomcatInstall + tomcatDeploy)
 # before building the Docker image.
 
-# This image requires Gradle;  it is not as slim as the web server-only image
-FROM gradle:6.9.1-jdk8-hotspot
+# This image requires Gradle;  it is not as slim as the web server-only image.  The JDK 21 runs the
+# Gradle daemon (see gradle/gradle-daemon-jvm.properties) and the portal's own tools
+FROM eclipse-temurin:21-jdk@sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a58722ab96020cf68d AS os
+# The updates of the base image's packages, and no Pebble (see docker/Dockerfile)
+RUN apt-get update -qq && DEBIAN_FRONTEND="noninteractive" apt-get upgrade -y -qq > /dev/null && \
+    apt-get clean -y && rm -rf /var/lib/apt/lists/* /usr/bin/pebble
 
-# Some of the uPortal tech requires elevated privileges
+FROM os
+# Some of the uPortal tech requires elevated privileges.  The demo image runs as user 1000, so what
+# Gradle and Tomcat write to belongs to that user
 USER root
+WORKDIR /home/gradle
+ENV GRADLE_USER_HOME=/home/gradle/user-home
 
 # We need the fully-assembled Tomcat container
-COPY .gradle/tomcat .gradle/tomcat
+COPY --chown=1000:0 .gradle/tomcat .gradle/tomcat
 
-# We need the complete build system
-COPY buildSrc buildSrc
-COPY gradle/tasks gradle/tasks
-COPY overlays overlays
+# We need the complete build system, including the Gradle Wrapper
+COPY gradlew gradlew
+COPY gradle gradle
+COPY --chown=1000:0 buildSrc buildSrc
+COPY --chown=1000:0 overlays overlays
 COPY build.gradle build.gradle
 COPY gradle.properties gradle.properties
+# buildSrc takes the settings that an older gradle.properties lacks from the example
+COPY gradle.properties.example gradle.properties.example
 COPY settings.gradle settings.gradle
+
+# jarScanCheck, a part of tomcatDeploy and so of dataInit, reads the jars that Tomcat skips
+COPY etc/tomcat/conf/catalina.properties etc/tomcat/conf/catalina.properties
+
+# hsqlStart and hsqlStop connect to the embedded database with it
+COPY etc/hsql etc/hsql
 
 # We need the data sets
 COPY data data
 
+# Download the Gradle distribution now, rather than each time a container starts
+RUN ./gradlew --version && \
+    find . -path ./.gradle/tomcat -prune -o ! -user 1000 -exec chown -h 1000:0 {} +
+
 # Containers based on this image are expected to invoke the Gradle-based CLI
-ENTRYPOINT ["gradle"]
+ENTRYPOINT ["./gradlew"]
 
 # Let the default CMD be 'tasks' -- overriding is easy
 CMD ["tasks"]

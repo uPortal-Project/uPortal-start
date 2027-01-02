@@ -1,20 +1,38 @@
 import java.nio.file.Paths
 
+import org.apereo.portal.start.jdk.PortalJdk
+
 /*
- * Allows a collection of Java versions to be supported.
- * If the currect Java version is unsupported, it will stop the current task execution.
+ * The portal runs on JDK 21 and on JDK 25.  uPortal 6.0 is compiled for Java 21, so an older JDK
+ * would fail later with UnsupportedClassVersionError.
  */
+ext.checkPortalJavaVersion = { int version, String source, String variable ->
+    String problem = PortalJdk.problem(version, [21, 25], source, variable)
+    if (problem != null) {
+        throw new GradleException(problem)
+    }
+    logger.info("Java version OK:  ${version} (${source})")
+}
+
+/*
+ * The java command of the portal's JDK (JAVA_HOME), which need not be the one that runs Gradle, once
+ * its version is known to be supported.  build.gradle's portalJava calls this.
+ */
+boolean portalJavaChecked = false
+ext.checkedPortalJava = {
+    if (!portalJavaChecked) {
+        checkPortalJavaVersion(PortalJdk.featureRelease(portalJavaCommand), portalJavaCommand, 'JAVA_HOME')
+        portalJavaChecked = true
+    }
+    portalJavaCommand
+}
+
 task javaVersionCheck() {
-    group 'Verification'
-    description 'Ensures the current Java version is supported'
+    group = 'Verification'
+    description = "Ensures that the portal's JDK (JAVA_HOME) is supported"
 
     doLast {
-        def supportedJavaVersions = [ JavaVersion.VERSION_1_8, JavaVersion.VERSION_11 ];
-        def currentJavaVersion = JavaVersion.current();
-        if (!supportedJavaVersions.contains(currentJavaVersion)) {
-            throw new GradleException("Incorrect Java version; found ${currentJavaVersion} but supported versions are:  ${supportedJavaVersions}");
-        }
-        logger.lifecycle("Java version OK:  ${currentJavaVersion}" )
+        logger.lifecycle("Java version OK:  ${checkedPortalJava()}")
     }
 }
 
@@ -32,8 +50,8 @@ task javaVersionCheck() {
  * calculated.
  */
 task portalProperties() {
-    group 'Portal'
-    description 'Loads properties for the CLI tools for Packaging, Deploying, and Database Import/Export'
+    group = 'Portal'
+    description = 'Loads properties for the CLI tools for Packaging, Deploying, and Database Import/Export'
 
     configure {
 

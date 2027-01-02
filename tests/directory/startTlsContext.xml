@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Licensed to Apereo under one or more contributor license
+    agreements. See the NOTICE file distributed with this work
+    for additional information regarding copyright ownership.
+    Apereo licenses this file to you under the Apache License,
+    Version 2.0 (the "License"); you may not use this file
+    except in compliance with the License.  You may obtain a
+    copy of the License at the following location:
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied.  See the License for the
+    specific language governing permissions and limitations
+    under the License.
+
+-->
+<!-- StartTLS. uPortal has no setting for it, so this replaces the connections of its ldapContext.xml. -->
+<beans xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xmlns="http://www.springframework.org/schema/beans"
+       xsi:schemaLocation="
+           http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd">
+    <bean id="startTls" class="org.springframework.ldap.core.support.DefaultTlsDirContextAuthenticationStrategy"/>
+
+    <!-- For the attributes and SmartLDAP -->
+    <bean id="defaultLdapContext_target" class="org.springframework.ldap.core.support.LdapContextSource">
+        <property name="url" value="${ldap.defaultLdapContext.url}"/>
+        <property name="base" value="${ldap.defaultLdapContext.baseDn}"/>
+        <property name="userDn" value="${ldap.defaultLdapContext.user}"/>
+        <property name="password" value="${ldap.defaultLdapContext.password}"/>
+        <property name="pooled" value="false"/>
+        <property name="baseEnvironmentProperties" ref="ldapTimeouts"/>
+        <property name="authenticationStrategy" ref="startTls"/>
+    </bean>
+
+    <!-- For the sign-in -->
+    <bean id="defaultLdapServer" class="org.apereo.portal.ldap.ContextSourceLdapServerImpl">
+        <property name="contextSource">
+            <bean class="org.springframework.ldap.core.support.LdapContextSource">
+                <property name="url" value="${ldap.defaultLdapContext.url}"/>
+                <property name="userDn" value="${ldap.defaultLdapContext.user}"/>
+                <property name="password" value="${ldap.defaultLdapContext.password}"/>
+                <property name="pooled" value="false"/>
+                <property name="baseEnvironmentProperties" ref="ldapTimeouts"/>
+                <property name="authenticationStrategy" ref="startTls"/>
+            </bean>
+        </property>
+        <property name="uidAttribute" value="uid"/>
+        <property name="baseDN" value="${ldap.defaultLdapContext.baseDn}"/>
+    </bean>
+</beans>

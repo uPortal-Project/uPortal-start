@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Licensed to Apereo under one or more contributor license
+    agreements. See the NOTICE file distributed with this work
+    for additional information regarding copyright ownership.
+    Apereo licenses this file to you under the Apache License,
+    Version 2.0 (the "License"); you may not use this file
+    except in compliance with the License.  You may obtain a
+    copy of the License at the following location:
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied.  See the License for the
+    specific language governing permissions and limitations
+    under the License.
+-->
+<!-- For person-attributes.spec.ts, in place of directoryContext.xml. The first source is the one of
+     docs/implement/user-attributes/ldap.md in uPortal, the second reads Active Directory accounts. -->
+<beans xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xmlns="http://www.springframework.org/schema/beans"
+       xsi:schemaLocation="
+           http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd">
+    <bean id="uPortalLdapAttributeSource" class="org.apereo.services.persondir.support.ldap.LdapPersonAttributeDao">
+        <property name="contextSource" ref="defaultLdapContext"/>
+        <property name="baseDN" value="ou=people"/>
+        <property name="queryAttributeMapping">
+            <map>
+                <entry key="username" value="uid"/>
+                <entry key="cn" value="cn"/>
+                <entry key="givenName" value="givenName"/>
+                <entry key="sn" value="sn"/>
+                <entry key="mail" value="mail"/>
+            </map>
+        </property>
+        <property name="queryType" value="OR"/>
+        <property name="resultAttributeMapping">
+            <map>
+                <entry key="uid"><set><value>uid</value><value>username</value><value>user.login.id</value></set></entry>
+                <entry key="cn"><value>cn</value></entry>
+                <entry key="displayName"><value>displayName</value></entry>
+                <entry key="givenName"><set><value>givenName</value><value>user.name.given</value></set></entry>
+                <entry key="sn"><set><value>sn</value><value>user.name.family</value></set></entry>
+                <entry key="mail"><value>mail</value></entry>
+                <entry key="employeeType"><value>employeeType</value></entry>
+                <entry key="telephoneNumber"><value>telephoneNumber</value></entry>
+                <entry key="employeeNumber"><value>badge</value></entry>
+            </map>
+        </property>
+    </bean>
+
+    <bean id="activeDirectoryAttributeSource" class="org.apereo.services.persondir.support.ldap.LdapPersonAttributeDao">
+        <property name="contextSource" ref="defaultLdapContext"/>
+        <property name="baseDN" value="ou=accounts"/>
+        <property name="queryTemplate" value="(&amp;(objectClass=user){0})"/>
+        <property name="queryAttributeMapping">
+            <map>
+                <entry key="username" value="sAMAccountName"/>
+                <entry key="givenName" value="givenName"/>
+                <entry key="sn" value="sn"/>
+            </map>
+        </property>
+        <property name="queryType" value="OR"/>
+        <!-- The user name of somebody whom a search for a name has found -->
+        <property name="unmappedUsernameAttribute" value="sAMAccountName"/>
+        <property name="resultAttributeMapping">
+            <map>
+                <entry key="sAMAccountName"><set><value>uid</value><value>username</value><value>user.login.id</value></set></entry>
+                <entry key="userPrincipalName"><value>eduPersonPrincipalName</value></entry>
+                <entry key="displayName"><value>displayName</value></entry>
+                <entry key="givenName"><value>givenName</value></entry>
+                <entry key="sn"><value>sn</value></entry>
+                <entry key="mail"><value>mail</value></entry>
+                <entry key="department"><value>department</value></entry>
+            </map>
+        </property>
+    </bean>
+</beans>

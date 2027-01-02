@@ -1,0 +1,36 @@
+<portlet-definition version="5.0" xsi:schemaLocation="https://source.jasig.org/schemas/uportal/io/portlet-definition https://source.jasig.org/schemas/uportal/io/portlet-definition/portlet-definition-5.0.xsd">
+  <title>Fixture Old Search Launcher</title>
+  <name>Fixture Old Search Launcher</name>
+  <fname>fixture-old-search-launcher</fname>
+  <desc>A portlet that 6.0 replaced with a web component</desc>
+  <type>Portlet</type>
+  <timeout>30000</timeout>
+  <portlet-descriptor>
+    <up:isFramework>true</up:isFramework>
+    <up:portletName>Search</up:portletName>
+  </portlet-descriptor>
+  <lifecycle>
+    <entry name="PUBLISHED" user="admin">2023-02-01T00:00:00Z</entry>
+  </lifecycle>
+  <category>Testing</category>
+  <group>Everyone</group>
+  <permissions>
+    <permission activity="BROWSE" system="UP_PORTLET_SUBSCRIBE">
+      <group>Students</group>
+    </permission>
+  </permissions>
+  <parameter>
+    <name>role</name>
+    <value>searchLauncher</value>
+  </parameter>
+  <portlet-preference>
+    <name>autoSuggestResultsProcessor</name>
+    <readOnly>false</readOnly>
+    <value>portletListProcessor</value>
+  </portlet-preference>
+  <portlet-preference>
+    <name>searchLaunchFname</name>
+    <readOnly>true</readOnly>
+    <value>search</value>
+  </portlet-preference>
+</portlet-definition>

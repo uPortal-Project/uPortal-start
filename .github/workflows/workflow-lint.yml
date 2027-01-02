@@ -1,0 +1,60 @@
+name: Workflow lint
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - '.github/**'
+      # db-container.test.sh tests it
+      - 'tests/db/lib.sh'
+  pull_request:
+    paths:
+      - '.github/**'
+      # db-container.test.sh tests it
+      - 'tests/db/lib.sh'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  # One group per workflow, branch and event, so that a push never cancels a manual or scheduled
+  # run. A newer push to a pull request cancels its older run. A running run of any other event is
+  # never cancelled; GitHub still replaces an older waiting run of the same group with a newer one.
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  zizmor:
+    name: zizmor
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run zizmor
+        uses: zizmorcore/zizmor-action@cc914d7f3750a2d13d75c7f184a1060aa0e9d482 # v0.6.4
+        with:
+          advanced-security: false
+      # The workflow that can push to Docker Hub has to pass everything that zizmor knows
+      - name: Run zizmor on the publishing workflow, in its strictest mode
+        uses: zizmorcore/zizmor-action@cc914d7f3750a2d13d75c7f184a1060aa0e9d482 # v0.6.4
+        with:
+          advanced-security: false
+          inputs: .github/workflows/publish-demo-image.yml
+          persona: auditor
+
+  actionlint:
+    name: actionlint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run actionlint
+        uses: docker://rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 # 1.7.12
+        with:
+          args: -color
+      # The script finds the tests by name (check-uportal-downloads.py and every *.test.sh).
+      # Run it locally for the same checks.
+      - name: Test the scripts
+        run: .github/scripts/check-workflows.sh tests

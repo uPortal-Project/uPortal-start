@@ -9,7 +9,7 @@ export async function createPortletList(
   portletListName: string,
   items: Array<Record<string, string>>
 ): Promise<string> {
-  const response = await request.post(`${config.url}api/portlet-list/`, {
+  const response = await request.post<unknown>(`${config.url}api/portlet-list/`, {
     data: {
       name: portletListName,
       items: items,
@@ -31,7 +31,7 @@ export async function createPortletListWithOwner(
   ownerUsername: string,
   items: Array<Record<string, string>>
 ): Promise<string> {
-  const response = await request.post(`${config.url}api/portlet-list/`, {
+  const response = await request.post<unknown>(`${config.url}api/portlet-list/`, {
     data: {
       name: portletListName,
       ownerUsername: ownerUsername,
@@ -59,7 +59,7 @@ export async function updatePortletList(
     items: items,
   };
 
-  const response = await request.put(
+  const response = await request.put<unknown>(
     `${config.url}api/portlet-list/${portletListUuid}`,
     {
       data: payload,
@@ -75,7 +75,7 @@ export async function removePortletList(
   request: APIRequestContext,
   portletListUuid: string
 ): Promise<void> {
-  const response = await request.delete(
+  const response = await request.delete<unknown>(
     `${config.url}api/portlet-list/${portletListUuid}`
   );
   expect(response.status()).toEqual(200);
@@ -87,10 +87,12 @@ export async function removePortletList(
 export async function getAllPortletLists(
   request: APIRequestContext
 ): Promise<Array<Record<string, unknown>>> {
-  const response = await request.get(`${config.url}api/portlet-list/`);
-  expect(response.status()).toEqual(200);
   // Future improvement - instead of 'unknown', leverage interfaces with a tool like https://zod.dev/
-  const json = (await response.json()) as Array<Record<string, unknown>>;
+  const response = await request.get<Array<Record<string, unknown>>>(
+    `${config.url}api/portlet-list/`
+  );
+  expect(response.status()).toEqual(200);
+  const json = await response.json();
   return json;
 }
 
@@ -101,21 +103,28 @@ export async function getPortletList(
   request: APIRequestContext,
   id: string
 ): Promise<Record<string, unknown>> {
-  const response = await request.get(`${config.url}api/portlet-list/${id}`);
-  expect(response.status()).toEqual(200);
   // Future improvement - instead of 'unknown', leverage interfaces with a tool like https://zod.dev/
-  const json = (await response.json()) as Record<string, unknown>;
+  const response = await request.get<Record<string, unknown>>(
+    `${config.url}api/portlet-list/${id}`
+  );
+  expect(response.status()).toEqual(200);
+  const json = await response.json();
   return json;
 }
 
+/*
+ * POST a portlet-list that fails validation. `rule` is the end of the message, such as
+ * "must have 1 to 100 characters and no spaces."
+ */
 export async function createPortletListFailsWith409(
   request: APIRequestContext,
   inputTypeToFail: string,
+  rule: string,
   ownerUsername: string,
   portletListName: string,
   items: Array<Record<string, string>>
 ): Promise<void> {
-  const responseCreation = await request.post(
+  const responseCreation = await request.post<unknown>(
     `${config.url}api/portlet-list/`,
     {
       data: {
@@ -127,19 +136,23 @@ export async function createPortletListFailsWith409(
   );
   expect(responseCreation.status()).toEqual(409);
   expect(await responseCreation.json()).toEqual({
-    message: `Specified ${inputTypeToFail} is not the correct length or has invalid characters.`,
+    message: `Specified ${inputTypeToFail} ${rule}`,
   });
 }
 
+/*
+ * PUT a portlet-list change that fails validation. `rule` is the end of the message.
+ */
 export async function updatePortletListFailsWith409(
   request: APIRequestContext,
   portletListUuid: string,
   inputTypeToFail: string,
+  rule: string,
   ownerUsername: string,
   portletListName: string,
   items: Array<Record<string, string>>
 ): Promise<void> {
-  const responseCreation = await request.put(
+  const responseCreation = await request.put<unknown>(
     `${config.url}api/portlet-list/${portletListUuid}`,
     {
       data: {
@@ -151,6 +164,50 @@ export async function updatePortletListFailsWith409(
   );
   expect(responseCreation.status()).toEqual(409);
   expect(await responseCreation.json()).toEqual({
-    message: `Specified ${inputTypeToFail} is not the correct length or has invalid characters.`,
+    message: `Specified ${inputTypeToFail} ${rule}`,
   });
+}
+
+/*
+ * Epoch milliseconds of a portlet-list audit timestamp such as
+ * "2026-10-10 06:01:39 +0000" (config.formats.auditDateTimeTz).
+ */
+function auditTimestampMillis(value: unknown): number {
+  const match =
+    typeof value === "string"
+      ? config.formats.auditDateTimeTz.exec(value)
+      : undefined;
+  if (!match) throw new Error(`Not an audit timestamp: ${String(value)}`);
+  const [, year, month, day, hour, minute, second, zone] = match;
+  return Date.parse(
+    `${year}-${month}-${day}T${hour}:${minute}:${second}` +
+      `+${zone.slice(0, 2)}:${zone.slice(2)}`
+  );
+}
+
+/*
+ * Assert that `current` equals `expected` in every field but updatedOn.
+ *
+ * The server stamps updatedOn on every successful PUT, at one-second
+ * resolution, so two writes a few milliseconds apart get the same value
+ * unless a second boundary falls between them. updatedOn must therefore
+ * be no earlier than `previousUpdatedOn` (the value written before the
+ * PUTs under test) and later by at most the whole seconds the caller
+ * measured around those writes (`elapsedMs`).
+ */
+export function expectEqualExceptUpdatedOn(
+  current: Record<string, unknown>,
+  expected: Record<string, unknown>,
+  previousUpdatedOn: unknown,
+  elapsedMs: number
+): void {
+  expect(current).toEqual({
+    ...expected,
+    updatedOn: expect.stringMatching(config.formats.auditDateTimeTz),
+  });
+  const advancedBy =
+    auditTimestampMillis(current.updatedOn) -
+    auditTimestampMillis(previousUpdatedOn);
+  expect(advancedBy).toBeGreaterThanOrEqual(0);
+  expect(advancedBy).toBeLessThanOrEqual(Math.ceil(elapsedMs / 1000) * 1000);
 }

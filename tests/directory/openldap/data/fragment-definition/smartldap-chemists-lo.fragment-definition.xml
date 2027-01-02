@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<fragment-definition xmlns:dlm="http://org.apereo.portal.layout.dlm.config" script="classpath://org/jasig/portal/io/import-fragment-definition_v3-1.crn">
+  <dlm:fragment name="SmartLdap chemists" ownerID="smartldap-chemists-lo" precedence="35">
+    <dlm:audience evaluatorFactory="org.apereo.portal.layout.dlm.providers.GroupMembershipEvaluatorFactory">
+      <paren mode="OR">
+        <attribute mode="deepMemberOf" name="cn=chemists,ou=groups,dc=example,dc=edu"/>
+      </paren>
+    </dlm:audience>
+  </dlm:fragment>
+</fragment-definition>
