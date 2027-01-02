@@ -29,6 +29,8 @@ interface KeyPage {
   user?: keyof typeof config.users;
   path: string;
   maskPortletContent: boolean;
+  /** Shows late, and the page's height depends on it */
+  content?: string;
 }
 
 const KEY_PAGES: KeyPage[] = [
@@ -38,7 +40,13 @@ const KEY_PAGES: KeyPage[] = [
     maskPortletContent: true,
   },
   { name: "student-home", user: "student", path: "", maskPortletContent: true },
-  { name: "admin-home", user: "admin", path: "", maskPortletContent: true },
+  {
+    name: "admin-home",
+    user: "admin",
+    path: "",
+    maskPortletContent: true,
+    content: "esco-content-grid .portlet-card-title",
+  },
   {
     name: "admin-portlet-manager",
     user: "admin",
@@ -59,10 +67,15 @@ async function open(page: Page, keyPage: KeyPage): Promise<void> {
     await page.goto(`${config.url}${keyPage.path}`);
   } else {
     await loginViaUrl(page, config.users[keyPage.user]);
-    if (keyPage.path === "") return;
-    await page.goto(`${config.url}${keyPage.path}`);
+    // The sign-in leads to the home page
+    if (keyPage.path !== "") await page.goto(`${config.url}${keyPage.path}`);
+    // The web components load their data from the REST API after the page
+    await expect(page.locator("notification-icon .count")).toBeVisible();
   }
   await waitForPortalRequestsToSettle(page);
+  if (keyPage.content) {
+    await expect(page.locator(keyPage.content).first()).toBeVisible();
+  }
   await page.evaluate(async () => document.fonts.ready);
 }
 
