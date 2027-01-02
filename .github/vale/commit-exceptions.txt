@@ -1,0 +1,3 @@
+# Pushed commits that `vale.sh commits` skips. Shared history isn't rewritten, so a message with a
+# finding stays. List it here so that a range that includes it, such as a pull request, can pass.
+# Format: full SHA, a space, then the reason.
