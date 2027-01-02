@@ -433,3 +433,9 @@ modules.xml
 ### Playwright ###
 test-results/
 playwright-report/
+
+### Vale: downloaded by .github/scripts/vale.sh ###
+.github/vale/bin/
+.github/vale/styles/ai-tells/
+.github/vale/styles/ai-tells-commits/
+.github/vale/styles/.version
